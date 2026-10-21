@@ -319,38 +319,40 @@ export const CrystalGlobes = () => {
                                     </div>
 
                                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        {grosGlobes.map(g => (
-                                            <div
-                                                key={g.id}
-                                                className="p-6 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-transparent relative overflow-hidden group shadow-xl shadow-amber-500/5"
-                                            >
-                                                <div className="flex items-start justify-between gap-4">
-                                                    <div>
-                                                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-black bg-amber-500 text-slate-950 uppercase tracking-wider mb-2">
-                                                            🏆 Gros Globe {g.year}
+                                        {grosGlobes.flatMap(g =>
+                                            g.winners.map(winner => (
+                                                <div
+                                                    key={`${g.id}-${winner.id}`}
+                                                    className="p-6 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-transparent relative overflow-hidden group shadow-xl shadow-amber-500/5"
+                                                >
+                                                    <div className="flex items-start justify-between gap-4">
+                                                        <div>
+                                                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-black bg-amber-500 text-slate-950 uppercase tracking-wider mb-2">
+                                                                🏆 Gros Globe {g.year}
+                                                            </div>
+                                                            <h3 className="text-2xl font-black text-white group-hover:text-amber-300 transition-colors">
+                                                                {winner.name}
+                                                            </h3>
+                                                            <p className="text-xs text-amber-200/80 mt-1">
+                                                                {g.subtitle}
+                                                            </p>
                                                         </div>
-                                                        <h3 className="text-2xl font-black text-white group-hover:text-amber-300 transition-colors">
-                                                            {g.winners.map(w => w.name).join(' & ')}
-                                                        </h3>
-                                                        <p className="text-xs text-amber-200/80 mt-1">
-                                                            {g.subtitle}
-                                                        </p>
-                                                    </div>
-                                                    <div className="text-right">
-                                                        <div className="text-3xl font-black text-amber-400 font-mono">
-                                                            {g.points} <span className="text-sm font-bold text-amber-300/80">pts</span>
+                                                        <div className="text-right">
+                                                            <div className="text-3xl font-black text-amber-400 font-mono">
+                                                                {g.points} <span className="text-sm font-bold text-amber-300/80">pts</span>
+                                                            </div>
                                                         </div>
                                                     </div>
-                                                </div>
 
-                                                {g.isTie && (
-                                                    <div className="mt-4 pt-3 border-t border-amber-500/30 flex items-center gap-2 text-xs font-bold text-amber-300">
-                                                        <span>🤝</span>
-                                                        <span>Égalité parfaite de points au sommet : Globe partagé !</span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ))}
+                                                    {g.isTie && (
+                                                        <div className="mt-4 pt-3 border-t border-amber-500/30 flex items-center gap-2 text-xs font-bold text-amber-300">
+                                                            <span>🤝</span>
+                                                            <span>Égalité parfaite de points au sommet : Globe partagé !</span>
+                                                        </div>
+                                                    )}
+                                                </div>
+                                            ))
+                                        )}
                                     </div>
                                 </div>
                             )}
@@ -364,34 +366,31 @@ export const CrystalGlobes = () => {
                                     </div>
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {petitsGlobesLieu.map(g => (
-                                            <div
-                                                key={g.id}
-                                                className="p-5 rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/10 via-slate-900/60 to-transparent hover:border-cyan-400/50 transition-all group"
-                                            >
-                                                <div className="flex items-start justify-between">
-                                                    <div>
-                                                        <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 mb-2">
-                                                            Globe Lieu
-                                                        </span>
-                                                        <div className="text-lg font-black text-white group-hover:text-cyan-300 transition-colors">
-                                                            {g.winners.map(w => w.name).join(' & ')}
+                                        {petitsGlobesLieu.flatMap(g =>
+                                            g.winners.map(winner => (
+                                                <div
+                                                    key={`${g.id}-${winner.id}`}
+                                                    className="p-5 rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/10 via-slate-900/60 to-transparent hover:border-cyan-400/50 transition-all group"
+                                                >
+                                                    <div className="flex items-start justify-between">
+                                                        <div>
+                                                            <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 mb-2">
+                                                                Globe Lieu
+                                                            </span>
+                                                            <div className="text-lg font-black text-white group-hover:text-cyan-300 transition-colors">
+                                                                {winner.name}
+                                                            </div>
+                                                            <div className="text-xs text-slate-400 mt-0.5 font-medium">
+                                                                {g.location} ({g.year})
+                                                            </div>
                                                         </div>
-                                                        <div className="text-xs text-slate-400 mt-0.5 font-medium">
-                                                            {g.location} ({g.year})
+                                                        <div className="text-right font-mono font-black text-cyan-400 text-lg">
+                                                            {g.points} <span className="text-xs font-normal text-cyan-300/70">pts</span>
                                                         </div>
-                                                    </div>
-                                                    <div className="text-right font-mono font-black text-cyan-400 text-lg">
-                                                        {g.points} <span className="text-xs font-normal text-cyan-300/70">pts</span>
                                                     </div>
                                                 </div>
-                                                {g.isTie && (
-                                                    <div className="mt-3 pt-2 border-t border-cyan-500/20 text-[11px] font-semibold text-cyan-300 flex items-center gap-1">
-                                                        <span>🤝</span> Ex-æquo
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ))}
+                                            ))
+                                        )}
                                     </div>
                                 </div>
                             )}
@@ -405,34 +404,31 @@ export const CrystalGlobes = () => {
                                     </div>
 
                                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {petitsGlobesDiscipline.map(g => (
-                                            <div
-                                                key={g.id}
-                                                className="p-5 rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/10 via-slate-900/60 to-transparent hover:border-purple-400/50 transition-all group"
-                                            >
-                                                <div className="flex items-start justify-between">
-                                                    <div>
-                                                        <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30 mb-2">
-                                                            {g.discipline}
-                                                        </span>
-                                                        <div className="text-lg font-black text-white group-hover:text-purple-300 transition-colors">
-                                                            {g.winners.map(w => w.name).join(' & ')}
+                                        {petitsGlobesDiscipline.flatMap(g =>
+                                            g.winners.map(winner => (
+                                                <div
+                                                    key={`${g.id}-${winner.id}`}
+                                                    className="p-5 rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/10 via-slate-900/60 to-transparent hover:border-purple-400/50 transition-all group"
+                                                >
+                                                    <div className="flex items-start justify-between">
+                                                        <div>
+                                                            <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30 mb-2">
+                                                                {g.discipline}
+                                                            </span>
+                                                            <div className="text-lg font-black text-white group-hover:text-purple-300 transition-colors">
+                                                                {winner.name}
+                                                            </div>
+                                                            <div className="text-xs text-slate-400 mt-0.5 font-medium">
+                                                                {g.location}
+                                                            </div>
                                                         </div>
-                                                        <div className="text-xs text-slate-400 mt-0.5 font-medium">
-                                                            {g.location}
+                                                        <div className="text-right font-mono font-black text-purple-400 text-lg">
+                                                            {g.points} <span className="text-xs font-normal text-purple-300/70">pts</span>
                                                         </div>
-                                                    </div>
-                                                    <div className="text-right font-mono font-black text-purple-400 text-lg">
-                                                        {g.points} <span className="text-xs font-normal text-purple-300/70">pts</span>
                                                     </div>
                                                 </div>
-                                                {g.isTie && (
-                                                    <div className="mt-3 pt-2 border-t border-purple-500/20 text-[11px] font-semibold text-purple-300 flex items-center gap-1">
-                                                        <span>🤝</span> Ex-æquo
-                                                    </div>
-                                                )}
-                                            </div>
-                                        ))}
+                                            ))
+                                        )}
                                     </div>
                                 </div>
                             )}

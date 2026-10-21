@@ -463,7 +463,7 @@ const CompetitorPalmaresView = ({
                                         </span>
                                     </div>
 
-                                    {g.isTie && (
+                                    {isGros && g.isTie && (
                                         <div className="mt-3 pt-2 border-t border-white/10 text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
                                             <span>🤝</span>
                                             <span>
