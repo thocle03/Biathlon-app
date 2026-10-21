@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { Trophy, Star, Timer, Target, ArrowLeft, Snowflake } from 'lucide-react';
+import { Trophy, Timer, Target, ArrowLeft, Snowflake } from 'lucide-react';
 import { useLocation } from '../context/LocationContext';
 import clsx from 'clsx';
 

@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavLink, Outlet, Link } from 'react-router-dom';
-import { LayoutDashboard, Users, Timer, Trophy, Settings, MapPin } from 'lucide-react';
+import { LayoutDashboard, Users, Timer, Trophy, Settings, MapPin, Star } from 'lucide-react';
 import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 
@@ -76,6 +76,17 @@ export const Layout = () => {
                             <NavItem to="/stats/pursuit" icon={Trophy} label="Poursuite" />
                             <NavItem to="/stats/relay" icon={Trophy} label="Relais" />
                             <NavItem to="/stats/individual" icon={Trophy} label="Individuel" />
+                        </div>
+                    </div>
+
+                    {/* Archives */}
+                    <div className="pt-4 pb-2">
+                        <div className="px-4 text-xs font-semibold text-slate-500 uppercase tracking-wider mb-2">
+                            Archives
+                        </div>
+                        <div className="space-y-1">
+                            <NavItem to="/hall-of-fame" icon={Star} label="Palmarès & Records" />
+                            <NavItem to="/globes" icon={Trophy} label="Tableau des Globes" />
                         </div>
                     </div>
                 </nav>

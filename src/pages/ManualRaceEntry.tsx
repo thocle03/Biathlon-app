@@ -203,7 +203,7 @@ export const ManualRaceEntry = () => {
     );
 };
 
-const InputGroup = ({ label, value, onChange, color = 'blue', isFinal = false }: any) => (
+const InputGroup = ({ label, value, onChange, isFinal = false }: any) => (
     <div>
         <label className={clsx("block text-xs mb-1", isFinal ? "font-bold text-emerald-400" : "text-slate-500")}>{label}</label>
         <input

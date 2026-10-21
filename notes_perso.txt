@@ -16,3 +16,6 @@ je veux juste apres avoir creer des evenements avoir team 1 et team 2 puis pouvo
 
 revoir les temps bizarre qu’il me met apres avoir fini une course 
 stats en plus dans perso avoir un autre page avec tous ses meilleurs temps de tirs et de course repartis par années
+
+nouvelle idée pour poursuite avoir des minis qualifs voir le format qui ne compte pas dans des stats mais qui servent juste a faire un classement
+puis par 3 les manches s'enchainent : les 3 premiers de la qualif font la course ensemble puis les 3 suivants et ainsi de suite 

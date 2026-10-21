@@ -5,6 +5,8 @@ import { Home } from './pages/Home';
 import { Competitors } from './pages/Competitors';
 import { CompetitorProfile } from './pages/CompetitorProfile';
 import { CompetitorRaceAnalysis } from './pages/CompetitorRaceAnalysis';
+import { HallOfFame } from './pages/HallOfFame';
+import { CrystalGlobes } from './pages/CrystalGlobes';
 import { Events } from './pages/Events';
 import { SprintEvents } from './pages/SprintEvents';
 import { PursuitEvents } from './pages/PursuitEvents';
@@ -70,6 +72,9 @@ function App() {
             <Route path="stats/pursuit" element={<PursuitStats />} />
             <Route path="stats/relay" element={<RelayStats />} />
             <Route path="stats/individual" element={<IndividualStats />} />
+            <Route path="hall-of-fame" element={<HallOfFame />} />
+            <Route path="globes" element={<CrystalGlobes />} />
+            <Route path="crystal-globes" element={<CrystalGlobes />} />
             <Route path="settings" element={<Settings />} />
           </Route>
         </Routes>
