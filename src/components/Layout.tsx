@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, Link, useLocation as useRouteLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, Timer, Trophy, Settings, MapPin, Menu, X, Star, ChevronDown, Globe } from 'lucide-react';
+import { LayoutDashboard, Users, Timer, Trophy, Settings, MapPin, Menu, X, Star, ChevronDown, Globe, Brain } from 'lucide-react';
 import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 
@@ -9,13 +9,15 @@ const NavItem = ({
     icon: Icon,
     label,
     onClick,
-    accent = false
+    accent = false,
+    ai = false
 }: {
     to: string;
     icon: React.ElementType;
     label: string;
     onClick?: () => void;
     accent?: boolean;
+    ai?: boolean;
 }) => (
     <NavLink
         to={to}
@@ -26,10 +28,14 @@ const NavItem = ({
                 isActive
                     ? accent
                         ? "bg-yellow-500 text-slate-950 font-bold shadow-lg shadow-yellow-500/20"
-                        : "bg-blue-600 text-white shadow-lg shadow-blue-900/20"
+                        : ai
+                            ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold shadow-lg shadow-violet-600/25"
+                            : "bg-blue-600 text-white shadow-lg shadow-blue-900/20"
                     : accent
                         ? "text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10"
-                        : "text-slate-400 hover:text-white hover:bg-white/5"
+                        : ai
+                            ? "text-violet-300 hover:text-white hover:bg-violet-500/15"
+                            : "text-slate-400 hover:text-white hover:bg-white/5"
             )
         }
     >
@@ -191,13 +197,20 @@ export const Layout = () => {
                         )}
                     </div>
 
-                    {/* Super Classement Général */}
-                    <div className="pt-2">
+                    {/* Super Classement Général & IA */}
+                    <div className="pt-2 space-y-1">
                         <NavItem
                             to="/global-rankings"
                             icon={Globe}
                             label="Super Classement Général"
                             accent
+                            onClick={() => setIsSidebarOpen(false)}
+                        />
+                        <NavItem
+                            to="/ai-predictions"
+                            icon={Brain}
+                            label="IA & Prédictions"
+                            ai
                             onClick={() => setIsSidebarOpen(false)}
                         />
                     </div>
