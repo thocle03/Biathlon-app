@@ -48,7 +48,6 @@ function App() {
         />
         <Routes>
           <Route path="/select-location" element={<SelectLocation />} />
-          <Route path="/global-rankings" element={<GlobalRankings />} />
           <Route path="/" element={<Layout />}>
             <Route index element={<Home />} />
             <Route path="competitors" element={<Competitors />} />
@@ -72,6 +71,7 @@ function App() {
             <Route path="stats/pursuit" element={<PursuitStats />} />
             <Route path="stats/relay" element={<RelayStats />} />
             <Route path="stats/individual" element={<IndividualStats />} />
+            <Route path="global-rankings" element={<GlobalRankings />} />
             <Route path="hall-of-fame" element={<HallOfFame />} />
             <Route path="globes" element={<CrystalGlobes />} />
             <Route path="crystal-globes" element={<CrystalGlobes />} />

@@ -135,13 +135,10 @@ export const GlobalRankings = () => {
     const { stats, availableYears } = getStats();
 
     return (
-        <div className="min-h-screen bg-slate-900 text-slate-100 flex flex-col items-center justify-start p-4 md:p-8 bg-[url('/biathlon_bg.png')] bg-cover bg-center overflow-x-hidden">
-            <div className="fixed inset-0 bg-slate-900/90 backdrop-blur-sm" />
-
-            <div className="relative z-10 w-full max-w-5xl space-y-6 md:space-y-8">
+        <div className="w-full max-w-5xl mx-auto space-y-6 md:space-y-8 pb-12">
 
                 <button
-                    onClick={() => navigate('/select-location')}
+                    onClick={() => navigate(-1)}
                     className="flex items-center gap-2 text-slate-400 hover:text-white transition-colors mb-2 md:mb-4"
                 >
                     <ArrowLeft className="w-5 h-5" />
@@ -265,8 +262,6 @@ export const GlobalRankings = () => {
                         </div>
                     </div>
                 </div>
-
-            </div>
         </div>
     );
 };
