@@ -6,6 +6,7 @@ import { db, type Competitor, type RaceMode } from '../db/db';
 import { RelayTeamSetup } from '../components/RelayTeamSetup';
 import { useLocation } from '../context/LocationContext';
 import toast from 'react-hot-toast';
+import { getFirstName } from '../utils/formatName';
 
 interface Duel {
     p1: Competitor;
@@ -275,7 +276,7 @@ export const EventCreate = () => {
                                             : 'bg-slate-800/50 border border-transparent hover:bg-slate-800'
                                             }`}
                                     >
-                                        <span className="font-medium">{c.name}</span>
+                                        <span className="font-medium">{getFirstName(c.name)}</span>
                                         {selectedIds.includes(c.id!) && <div className="w-2 h-2 bg-blue-500 rounded-full" />}
                                     </div>
                                 ))}
@@ -327,11 +328,11 @@ export const EventCreate = () => {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         {duels.map((duel, idx) => (
                             <div key={idx} className="bg-slate-800/50 border border-white/5 p-4 rounded-xl flex items-center justify-center gap-4">
-                                <span className="font-medium text-white">{duel.p1.name}</span>
+                                <span className="font-medium text-white">{getFirstName(duel.p1.name)}</span>
                                 {duel.p2 ? (
                                     <>
                                         <span className="text-slate-500 text-xs font-bold uppercase tracking-wider">VS</span>
-                                        <span className="font-medium text-white">{duel.p2.name}</span>
+                                        <span className="font-medium text-white">{getFirstName(duel.p2.name)}</span>
                                     </>
                                 ) : (
                                     <em className="text-slate-500 text-sm">Solo</em>

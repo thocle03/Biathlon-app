@@ -5,6 +5,7 @@ import { db, type RaceMode } from '../db/db';
 import { Trophy, Star, Timer, Target, Snowflake, Zap } from 'lucide-react';
 
 import { useLocation } from '../context/LocationContext';
+import { getFirstName } from '../utils/formatName';
 
 interface StatsByTypeProps {
     type: RaceMode;
@@ -245,7 +246,10 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
             {/* Top Cards Summary */}
             {competitorStats.length > 0 && type !== 'relay' && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <div className="glass-panel p-6 rounded-2xl border-l-4 border-l-emerald-500 bg-emerald-500/5">
+                    <div
+                        onClick={() => bestTimeOverall?.competitorId && navigate(`/competitors/${bestTimeOverall.competitorId}`)}
+                        className="glass-panel p-6 rounded-2xl border-l-4 border-l-emerald-500 bg-emerald-500/5 cursor-pointer hover:bg-emerald-500/10 transition-colors"
+                    >
                         <div className="flex items-center gap-3 text-emerald-400 mb-2">
                             <Timer className="w-5 h-5" />
                             <span className="text-sm font-bold uppercase tracking-wider">Meilleur Temps Final</span>
@@ -253,12 +257,15 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                         <div className="text-3xl font-black font-mono text-white mb-1">
                             {formatTime(bestTimeOverall?.totalTime || 0)}
                         </div>
-                        <div className="text-sm text-slate-400">
-                            {competitors.find(c => c.id === bestTimeOverall?.competitorId)?.name || '-'}
+                        <div className="text-sm text-slate-400 hover:text-white transition-colors">
+                            {getFirstName(competitors.find(c => c.id === bestTimeOverall?.competitorId)?.name) || '-'}
                         </div>
                     </div>
 
-                    <div className="glass-panel p-6 rounded-2xl border-l-4 border-l-blue-500 bg-blue-500/5">
+                    <div
+                        onClick={() => bestShooterOverall?.id && navigate(`/competitors/${bestShooterOverall.id}`)}
+                        className="glass-panel p-6 rounded-2xl border-l-4 border-l-blue-500 bg-blue-500/5 cursor-pointer hover:bg-blue-500/10 transition-colors"
+                    >
                         <div className="flex items-center gap-3 text-blue-400 mb-2">
                             <Target className="w-5 h-5" />
                             <span className="text-sm font-bold uppercase tracking-wider">Précision Max</span>
@@ -266,12 +273,15 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                         <div className="text-3xl font-black font-mono text-white mb-1">
                             {bestShooterOverall?.accuracy.toFixed(1) || '0.0'}%
                         </div>
-                        <div className="text-sm text-slate-400">
-                            {bestShooterOverall?.name || '-'}
+                        <div className="text-sm text-slate-400 hover:text-white transition-colors">
+                            {getFirstName(bestShooterOverall?.name) || '-'}
                         </div>
                     </div>
 
-                    <div className="glass-panel p-6 rounded-2xl border-l-4 border-l-cyan-400 bg-cyan-400/5">
+                    <div
+                        onClick={() => bestLapOverall?.competitorId && navigate(`/competitors/${bestLapOverall.competitorId}`)}
+                        className="glass-panel p-6 rounded-2xl border-l-4 border-l-cyan-400 bg-cyan-400/5 cursor-pointer hover:bg-cyan-400/10 transition-colors"
+                    >
                         <div className="flex items-center gap-3 text-cyan-400 mb-2">
                             <Snowflake className="w-5 h-5" />
                             <span className="text-sm font-bold uppercase tracking-wider">Meilleur Tour Course</span>
@@ -279,8 +289,8 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                         <div className="text-3xl font-black font-mono text-white mb-1">
                             {formatTime(bestLapOverall?.time || 0)}
                         </div>
-                        <div className="text-sm text-slate-400">
-                            {competitors.find(c => c.id === bestLapOverall?.competitorId)?.name || '-'}
+                        <div className="text-sm text-slate-400 hover:text-white transition-colors">
+                            {getFirstName(competitors.find(c => c.id === bestLapOverall?.competitorId)?.name) || '-'}
                         </div>
                     </div>
                 </div>
@@ -316,7 +326,7 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                                                         <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${idx === 0 ? 'bg-yellow-500/20 text-yellow-500' : idx === 1 ? 'bg-slate-400/20 text-slate-400' : idx === 2 ? 'bg-amber-700/20 text-amber-700' : 'bg-white/5 text-slate-400'}`}>
                                                             {idx + 1}
                                                         </div>
-                                                        <span className="font-medium">{competitor?.name}</span>
+                                                        <span className="font-medium">{getFirstName(competitor?.name)}</span>
                                                     </div>
                                                     <span className="font-mono text-emerald-400 font-bold">
                                                         {formatTime(race.totalTime || 0)}
@@ -343,7 +353,15 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                                                         {idx + 1}
                                                     </div>
                                                     <div>
-                                                        <div className="font-medium text-sm leading-tight">{competitor?.name}</div>
+                                                        <div
+                                                            onClick={(e) => {
+                                                                e.stopPropagation();
+                                                                if (competitor?.id) navigate(`/competitors/${competitor.id}`);
+                                                            }}
+                                                            className="font-medium text-sm leading-tight hover:text-cyan-400 transition-colors"
+                                                        >
+                                                            {getFirstName(competitor?.name)}
+                                                        </div>
                                                         <div className="text-[10px] text-slate-500 uppercase tracking-tighter">Tour {lap.lapNum}</div>
                                                     </div>
                                                 </div>
@@ -369,7 +387,7 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                                                 <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm ${idx === 0 ? 'bg-yellow-500/20 text-yellow-500' : idx === 1 ? 'bg-slate-400/20 text-slate-400' : idx === 2 ? 'bg-amber-700/20 text-amber-700' : 'bg-white/5 text-slate-400'}`}>
                                                     {idx + 1}
                                                 </div>
-                                                <span className="font-medium">{c.name}</span>
+                                                <span className="font-medium">{getFirstName(c.name)}</span>
                                             </div>
                                             <span className="font-bold text-blue-400">
                                                 {c.accuracy.toFixed(1)}%
@@ -414,7 +432,7 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                                                         </div>
                                                     </td>
                                                     <td className="py-4">
-                                                        <div className="font-semibold text-lg">{c.name}</div>
+                                                        <div className="font-semibold text-lg">{getFirstName(c.name)}</div>
                                                     </td>
                                                     <td className="py-4 text-center text-slate-300">{c.racesCount}</td>
                                                     <td className="py-4 text-center">
@@ -456,7 +474,15 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                                                             {idx + 1}
                                                         </div>
                                                         <div>
-                                                            <div className="font-semibold">{competitor?.name}</div>
+                                                            <div
+                                                                onClick={(e) => {
+                                                                    e.stopPropagation();
+                                                                    if (competitor?.id) navigate(`/competitors/${competitor.id}`);
+                                                                }}
+                                                                className="font-semibold hover:text-emerald-400 transition-colors"
+                                                            >
+                                                                {getFirstName(competitor?.name)}
+                                                            </div>
                                                             <div className="text-[10px] text-slate-500 uppercase">Moyenne / tour</div>
                                                         </div>
                                                     </div>

@@ -5,6 +5,7 @@ import { db } from '../db/db';
 import { Trophy, Star, Timer, Target } from 'lucide-react';
 
 import { useLocation } from '../context/LocationContext';
+import { getFirstName } from '../utils/formatName';
 
 export const Stats = () => {
     const navigate = useNavigate();
@@ -116,14 +117,18 @@ export const Stats = () => {
             {competitorStats.length > 0 ? (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
                     {competitorStats.slice(0, 3).map((stat, idx) => (
-                        <div key={stat.id} className={`glass-panel p-6 rounded-2xl border-t-4 ${idx === 0 ? 'border-yellow-500' : idx === 1 ? 'border-slate-400' : 'border-amber-700'} relative overflow-hidden`}>
+                        <div
+                            key={stat.id}
+                            onClick={() => navigate(`/competitors/${stat.id}`)}
+                            className={`glass-panel p-6 rounded-2xl border-t-4 ${idx === 0 ? 'border-yellow-500' : idx === 1 ? 'border-slate-400' : 'border-amber-700'} relative overflow-hidden cursor-pointer hover:scale-[1.02] transition-transform`}
+                        >
                             <div className="absolute top-0 right-0 p-4 opacity-5">
                                 <Trophy className="w-24 h-24" />
                             </div>
                             <div className="relative z-10">
                                 <div className="text-4xl font-black mb-2 flex items-center gap-3">
                                     <span className={idx === 0 ? 'text-yellow-500' : idx === 1 ? 'text-slate-400' : 'text-amber-700'}>#{idx + 1}</span>
-                                    <span className="text-xl text-white font-bold truncate">{stat.name}</span>
+                                    <span className="text-xl text-white font-bold truncate">{getFirstName(stat.name)}</span>
                                 </div>
                                 <div className="text-3xl font-bold text-white mb-1">{stat.totalPoints} <span className="text-sm font-normal text-slate-400">pts</span></div>
                                 <div className="flex gap-4 text-sm text-slate-400 mt-4">
@@ -153,11 +158,15 @@ export const Stats = () => {
                                 const competitor = competitors?.find(c => c.id === race.competitorId);
                                 const event = events?.find(e => e.id === race.eventId);
                                 return (
-                                    <div key={race.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5">
+                                    <div
+                                        key={race.id}
+                                        onClick={() => competitor?.id && navigate(`/competitors/${competitor.id}`)}
+                                        className="flex items-center justify-between p-3 rounded-lg bg-white/5 hover:bg-white/10 transition-colors cursor-pointer"
+                                    >
                                         <div className="flex gap-3">
                                             <span className="font-mono text-slate-500">#{idx + 1}</span>
                                             <div>
-                                                <div className="font-medium text-white">{competitor?.name}</div>
+                                                <div className="font-medium text-white">{getFirstName(competitor?.name)}</div>
                                                 <div className="text-xs text-slate-500">{event?.name}</div>
                                             </div>
                                         </div>
@@ -195,10 +204,14 @@ export const Stats = () => {
                             .sort((a, b) => b.accuracy - a.accuracy)
                             .slice(0, 5)
                             .map((c, idx) => (
-                                <div key={c.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5">
+                                <div
+                                    key={c.id}
+                                    onClick={() => navigate(`/competitors/${c.id}`)}
+                                    className="flex items-center justify-between p-3 rounded-lg bg-white/5 hover:bg-white/10 transition-colors cursor-pointer"
+                                >
                                     <div className="flex gap-3">
                                         <span className="font-mono text-slate-500">#{idx + 1}</span>
-                                        <div className="font-medium text-white">{c.name}</div>
+                                        <div className="font-medium text-white">{getFirstName(c.name)}</div>
                                     </div>
                                     <div className="flex items-center gap-3">
                                         <span className="text-xs text-slate-500">{c.shots} tirs</span>
@@ -231,7 +244,7 @@ export const Stats = () => {
                                     className="hover:bg-white/5 transition-colors cursor-pointer"
                                 >
                                     <td className="p-4 font-mono text-slate-400">#{idx + 1}</td>
-                                    <td className="p-4 font-medium">{stat.name}</td>
+                                    <td className="p-4 font-medium">{getFirstName(stat.name)}</td>
                                     <td className="p-4 text-center text-slate-400">{stat.racesCount}</td>
                                     <td className="p-4 text-center text-slate-400">{stat.podiums}</td>
                                     <td className="p-4 text-right font-bold text-yellow-500">{stat.totalPoints}</td>

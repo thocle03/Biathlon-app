@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import { Trophy, Target, Medal, Snowflake, Globe, ArrowLeft } from 'lucide-react';
 import clsx from 'clsx';
+import { getFirstName } from '../utils/formatName';
 
 const POINTS_SYSTEM = {
     0: [5, 3, 1],
@@ -157,13 +158,13 @@ export const HallOfFame = () => {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 <RecordSection title="Course aux Victoires" icon={<CrownIcon className="text-yellow-500" />}>
                     {topWins.map((c, idx) => (
-                        <RecordRow key={c.id} rank={idx + 1} name={c.name} value={`${c.wins} victoires`} subValue={`${c.podiums} podiums`} />
+                        <RecordRow key={c.id} rank={idx + 1} name={getFirstName(c.name)} value={`${c.wins} victoires`} subValue={`${c.podiums} podiums`} onClick={() => navigate(`/competitors/${c.id}`)} />
                     ))}
                 </RecordSection>
 
                 <RecordSection title="Maîtres du Podium" icon={<Medal className="text-slate-300" />}>
                     {topPodiums.map((c, idx) => (
-                        <RecordRow key={c.id} rank={idx + 1} name={c.name} value={`${c.podiums} podiums`} subValue={`${c.wins} victoires`} />
+                        <RecordRow key={c.id} rank={idx + 1} name={getFirstName(c.name)} value={`${c.podiums} podiums`} subValue={`${c.wins} victoires`} onClick={() => navigate(`/competitors/${c.id}`)} />
                     ))}
                 </RecordSection>
             </div>
@@ -175,9 +176,9 @@ export const HallOfFame = () => {
                     Records au Pas de Tir
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <ShootingColumn title="Précision Couché" data={topProne} type="prone" />
-                    <ShootingColumn title="Précision Debout" data={topStand} type="stand" />
-                    <ShootingColumn title="Précision Totale" data={topTotal} type="total" />
+                    <ShootingColumn title="Précision Couché" data={topProne} type="prone" navigate={navigate} />
+                    <ShootingColumn title="Précision Debout" data={topStand} type="stand" navigate={navigate} />
+                    <ShootingColumn title="Précision Totale" data={topTotal} type="total" navigate={navigate} />
                 </div>
             </div>
 
@@ -191,19 +192,19 @@ export const HallOfFame = () => {
                 <div className="space-y-4">
                     <h3 className="text-lg font-bold text-slate-400 uppercase tracking-widest border-l-4 border-cyan-500 pl-3">Feucherolles</h3>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                        <LapColumn title="Sprint" data={recordsSprintFeuch} />
-                        <LapColumn title="Individuel" data={recordsIndivFeuch} />
+                        <LapColumn title="Sprint" data={recordsSprintFeuch} navigate={navigate} />
+                        <LapColumn title="Individuel" data={recordsIndivFeuch} navigate={navigate} />
                     </div>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                     <div className="space-y-4">
                         <h3 className="text-lg font-bold text-slate-400 uppercase tracking-widest border-l-4 border-emerald-500 pl-3">Le Home</h3>
-                        <LapColumn title="Sprint" data={recordsSprintHome} color="emerald" />
+                        <LapColumn title="Sprint" data={recordsSprintHome} color="emerald" navigate={navigate} />
                     </div>
                     <div className="space-y-4">
                         <h3 className="text-lg font-bold text-slate-400 uppercase tracking-widest border-l-4 border-purple-500 pl-3">Méribel</h3>
-                        <LapColumn title="Sprint" data={recordsSprintMeribel} color="purple" />
+                        <LapColumn title="Sprint" data={recordsSprintMeribel} color="purple" navigate={navigate} />
                     </div>
                 </div>
             </div>
@@ -216,12 +217,16 @@ export const HallOfFame = () => {
                 </h2>
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
                     {pastYearWinners.map(y => (
-                        <div key={y.year} className="glass-panel p-6 rounded-2xl relative overflow-hidden group hover:scale-105 transition-all cursor-pointer border border-white/5 bg-white/5">
+                        <div
+                            key={y.year}
+                            onClick={() => navigate(`/competitors/${y.winner.id}?tab=palmares`)}
+                            className="glass-panel p-6 rounded-2xl relative overflow-hidden group hover:scale-105 transition-all cursor-pointer border border-white/5 bg-white/5"
+                        >
                             <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity text-yellow-500">
                                 <Trophy className="w-16 h-16" />
                             </div>
                             <div className="text-3xl font-black text-slate-700 mb-1">{y.year}</div>
-                            <div className="text-xl font-bold text-yellow-500">{y.winner.name}</div>
+                            <div className="text-xl font-bold text-yellow-500">{getFirstName(y.winner.name)}</div>
                             <div className="text-sm text-slate-400 font-medium">{y.winner.points} points</div>
                         </div>
                     ))}
@@ -248,8 +253,11 @@ const RecordSection = ({ title, icon, children }: any) => (
     </div>
 );
 
-const RecordRow = ({ rank, name, value, subValue }: any) => (
-    <div className="flex items-center justify-between p-4 rounded-2xl bg-white/5 hover:bg-white/10 transition-all group border border-white/5">
+const RecordRow = ({ rank, name, value, subValue, onClick }: any) => (
+    <div
+        onClick={onClick}
+        className="flex items-center justify-between p-4 rounded-2xl bg-white/5 hover:bg-white/10 transition-all group border border-white/5 cursor-pointer"
+    >
         <div className="flex items-center gap-4">
             <div className={clsx(
                 "w-10 h-10 rounded-full flex items-center justify-center font-black text-lg shadow-inner",
@@ -268,14 +276,18 @@ const RecordRow = ({ rank, name, value, subValue }: any) => (
     </div>
 );
 
-const ShootingColumn = ({ title, data, type }: any) => (
+const ShootingColumn = ({ title, data, type, navigate }: any) => (
     <div className="glass-panel p-4 rounded-2xl border-t-2 border-t-emerald-500 bg-emerald-500/5 border border-white/5">
         <h4 className="text-center font-bold text-slate-300 mb-4">{title}</h4>
         <div className="space-y-2">
             {data.map((c: any, idx: number) => (
-                <div key={c.id} className="flex items-center justify-between p-2 rounded-lg bg-white/5 text-sm border border-white/5">
+                <div
+                    key={c.id}
+                    onClick={() => navigate(`/competitors/${c.id}`)}
+                    className="flex items-center justify-between p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors text-sm border border-white/5 cursor-pointer"
+                >
                     <span className="text-slate-400 font-bold w-4">{idx + 1}</span>
-                    <span className="flex-1 font-medium px-2 uppercase text-xs">{c.name}</span>
+                    <span className="flex-1 font-medium px-2 uppercase text-xs hover:text-emerald-300 transition-colors">{getFirstName(c.name)}</span>
                     <span className="font-black text-emerald-400">
                         {type === 'prone' ? c.proneAcc.toFixed(1) : type === 'stand' ? c.standAcc.toFixed(1) : c.totalAcc.toFixed(1)}%
                     </span>
@@ -285,7 +297,7 @@ const ShootingColumn = ({ title, data, type }: any) => (
     </div>
 );
 
-const LapColumn = ({ title, data, color = 'cyan' }: any) => (
+const LapColumn = ({ title, data, color = 'cyan', navigate }: any) => (
     <div className={clsx(
         "glass-panel p-4 rounded-2xl border-t-2 border border-white/5",
         color === 'cyan' ? "border-t-cyan-500 bg-cyan-500/5" :
@@ -295,9 +307,13 @@ const LapColumn = ({ title, data, color = 'cyan' }: any) => (
         <h4 className="text-center font-bold text-slate-300 mb-4">{title}</h4>
         <div className="space-y-2 text-xs">
             {data.map((r: any, idx: number) => (
-                <div key={idx} className="flex items-center justify-between p-2 rounded-lg bg-white/5 border border-white/5">
+                <div
+                    key={idx}
+                    onClick={() => navigate(`/competitors/${r.competitor.id}`)}
+                    className="flex items-center justify-between p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors border border-white/5 cursor-pointer"
+                >
                     <span className="text-slate-400 font-bold w-4">{idx + 1}</span>
-                    <span className="flex-1 font-bold px-2 uppercase">{r.competitor.name}</span>
+                    <span className="flex-1 font-bold px-2 uppercase hover:text-white transition-colors">{getFirstName(r.competitor.name)}</span>
                     <span className={clsx(
                         "font-mono font-black",
                         color === 'cyan' ? "text-cyan-400" :

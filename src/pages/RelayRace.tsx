@@ -6,6 +6,7 @@ import { Play, Square, Flag, CheckCircle, Timer } from 'lucide-react';
 import toast from 'react-hot-toast';
 // @ts-ignore
 import confetti from 'canvas-confetti';
+import { getFirstName } from '../utils/formatName';
 
 export const RelayRace = () => {
     const { id } = useParams();
@@ -66,7 +67,7 @@ export const RelayRace = () => {
         setIsRunning(true);
     };
 
-    const getName = (id: number) => competitors?.find(c => c.id === id)?.name || 'Inconnu';
+    const getName = (id: number) => getFirstName(competitors?.find(c => c.id === id)?.name) || 'Inconnu';
 
     const handleRecordSplit = async (teamId: 1 | 2, action: 'lap1' | 'shoot1' | 'finish', value?: number) => {
         if (!startTime) return;

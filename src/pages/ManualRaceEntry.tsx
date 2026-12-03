@@ -5,6 +5,7 @@ import { db } from '../db/db';
 import { ArrowLeft, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
+import { getFirstName } from '../utils/formatName';
 
 const parseTimeInput = (input: string): number | null => {
     if (!input) return null;
@@ -151,7 +152,7 @@ export const ManualRaceEntry = () => {
 
             <div className="glass-panel p-6 rounded-2xl space-y-6">
                 <div className="border-b border-white/10 pb-4">
-                    <h2 className="text-xl font-bold">{competitor.name}</h2>
+                    <h2 className="text-xl font-bold">{getFirstName(competitor.name)}</h2>
                     <p className="text-slate-400 text-sm capitalize">{race.mode} - MM:SS.t (Cumulés)</p>
                 </div>
 

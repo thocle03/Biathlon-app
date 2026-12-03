@@ -5,6 +5,7 @@ import { ArrowLeft, Play, Flag, Edit, Trash2, Save, Plus } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { Modal } from '../components/ui/Modal';
 import { useState } from 'react';
+import { getFirstName } from '../utils/formatName';
 
 export const EventDashboard = () => {
     const { id } = useParams();
@@ -132,9 +133,9 @@ export const EventDashboard = () => {
                 if (processedIds.has(race.id!)) continue;
                 const duel = {
                     race1: race,
-                    r1Name: compMap.get(race.competitorId)?.name,
+                    r1Name: getFirstName(compMap.get(race.competitorId)?.name),
                     race2: race.opponentId ? races.find(r => r.id !== race.id && r.competitorId === race.opponentId) : null,
-                    r2Name: race.opponentId ? compMap.get(race.opponentId)?.name : 'Solo',
+                    r2Name: race.opponentId ? getFirstName(compMap.get(race.opponentId)?.name) : 'Solo',
                 };
                 processedIds.add(race.id!);
                 if (duel.race2) processedIds.add(duel.race2.id!);
@@ -260,9 +261,13 @@ export const EventDashboard = () => {
                                             {teamRaces.map((r, idx) => {
                                                 const c = competitors?.find(c => c.id === r.competitorId);
                                                 return (
-                                                    <div key={r.id} className="flex items-center gap-2 text-slate-300">
+                                                    <div
+                                                        key={r.id}
+                                                        onClick={() => navigate(`/competitors/${r.competitorId}`)}
+                                                        className="flex items-center gap-2 text-slate-300 hover:text-white cursor-pointer transition-colors"
+                                                    >
                                                         <span className="w-6 h-6 rounded-full bg-white/10 flex items-center justify-center text-xs font-bold">{idx + 1}</span>
-                                                        <span>{c?.name}</span>
+                                                        <span>{getFirstName(c?.name)}</span>
                                                     </div>
                                                 );
                                             })}
@@ -293,11 +298,21 @@ export const EventDashboard = () => {
                                     </button>
 
                                     <div className="flex-1 flex items-center justify-between gap-8">
-                                        <div className="flex-1 text-right font-semibold text-lg">{duel.r1Name}</div>
+                                        <div
+                                            onClick={() => navigate(`/competitors/${duel.race1.competitorId}`)}
+                                            className="flex-1 text-right font-semibold text-lg hover:text-blue-400 cursor-pointer transition-colors"
+                                        >
+                                            {duel.r1Name}
+                                        </div>
                                         {!isMassStart && (
                                             <>
                                                 <div className="px-3 py-1 bg-white/5 rounded text-xs font-bold text-slate-500 uppercase">VS</div>
-                                                <div className="flex-1 text-left font-semibold text-lg text-slate-300">{duel.r2Name}</div>
+                                                <div
+                                                    onClick={() => duel.race2 && navigate(`/competitors/${duel.race2.competitorId}`)}
+                                                    className={`flex-1 text-left font-semibold text-lg text-slate-300 ${duel.race2 ? 'hover:text-blue-400 cursor-pointer transition-colors' : ''}`}
+                                                >
+                                                    {duel.r2Name}
+                                                </div>
                                             </>
                                         )}
                                         {isMassStart && <div className="flex-1"></div>}
@@ -371,8 +386,12 @@ export const EventDashboard = () => {
                                                 </div>
                                                 <div className="space-y-1 pl-4 border-l border-white/10">
                                                     {teamRaces.map(r => (
-                                                        <div key={r.id} className="text-sm text-slate-300">
-                                                            {competitors?.find(c => c.id === r.competitorId)?.name}
+                                                        <div
+                                                            key={r.id}
+                                                            onClick={() => navigate(`/competitors/${r.competitorId}`)}
+                                                            className="text-sm text-slate-300 hover:text-white cursor-pointer transition-colors"
+                                                        >
+                                                            {getFirstName(competitors?.find(c => c.id === r.competitorId)?.name)}
                                                         </div>
                                                     ))}
                                                 </div>
@@ -391,10 +410,14 @@ export const EventDashboard = () => {
                                     {races?.filter(r => r.totalTime).sort((a, b) => (a.totalTime || 0) - (b.totalTime || 0)).map((race, idx) => {
                                         const competitor = competitors?.find(c => c.id === race.competitorId);
                                         return (
-                                            <div key={race.id} className="flex items-center justify-between p-3 rounded-lg bg-white/5 border border-white/5">
+                                            <div
+                                                key={race.id}
+                                                onClick={() => competitor?.id && navigate(`/competitors/${competitor.id}`)}
+                                                className="flex items-center justify-between p-3 rounded-lg bg-white/5 hover:bg-white/10 border border-white/5 cursor-pointer transition-colors"
+                                            >
                                                 <div className="flex items-center gap-3">
                                                     <div className="font-bold text-slate-400 w-6">#{idx + 1}</div>
-                                                    <div className="font-medium text-white">{competitor?.name}</div>
+                                                    <div className="font-medium text-white">{getFirstName(competitor?.name)}</div>
                                                 </div>
                                                 <div className="text-right">
                                                     <div className="font-mono font-bold text-emerald-400">
@@ -503,7 +526,7 @@ export const EventDashboard = () => {
                             >
                                 <option value="">Sélectionner...</option>
                                 {competitors?.map(c => (
-                                    <option key={c.id} value={c.id}>{c.name}</option>
+                                    <option key={c.id} value={c.id}>{getFirstName(c.name)}</option>
                                 ))}
                             </select>
                         </div>
@@ -520,7 +543,7 @@ export const EventDashboard = () => {
                                     >
                                         <option value="">Solo</option>
                                         {competitors?.filter(c => c.id !== newDuelP1).map(c => (
-                                            <option key={c.id} value={c.id}>{c.name}</option>
+                                            <option key={c.id} value={c.id}>{getFirstName(c.name)}</option>
                                         ))}
                                     </select>
                                 </div>

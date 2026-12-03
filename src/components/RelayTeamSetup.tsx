@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import type { Competitor } from '../db/db';
+import { getFirstName } from '../utils/formatName';
 import { Plus, X, ArrowUp, ArrowDown, Users } from 'lucide-react';
 
 interface RelayTeamSetupProps {
@@ -65,7 +66,7 @@ export const RelayTeamSetup = ({ competitors, team1, team2, onTeam1Change, onTea
     };
 
     const getCompetitorName = (id: number) => {
-        return competitors.find(c => c.id === id)?.name || 'Inconnu';
+        return getFirstName(competitors.find(c => c.id === id)?.name) || 'Inconnu';
     };
 
     return (
@@ -92,7 +93,7 @@ export const RelayTeamSetup = ({ competitors, team1, team2, onTeam1Change, onTea
                         >
                             <option value="">Sélectionner un coureur</option>
                             {competitors.map(c => (
-                                <option key={c.id} value={c.id}>{c.name}</option>
+                                <option key={c.id} value={c.id}>{getFirstName(c.name)}</option>
                             ))}
                         </select>
                         <button
@@ -158,7 +159,7 @@ export const RelayTeamSetup = ({ competitors, team1, team2, onTeam1Change, onTea
                         >
                             <option value="">Sélectionner un coureur</option>
                             {competitors.map(c => (
-                                <option key={c.id} value={c.id}>{c.name}</option>
+                                <option key={c.id} value={c.id}>{getFirstName(c.name)}</option>
                             ))}
                         </select>
                         <button

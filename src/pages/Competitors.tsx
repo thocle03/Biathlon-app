@@ -7,6 +7,7 @@ import { Modal } from '../components/ui/Modal';
 import { CompetitorForm } from '../components/competitors/CompetitorForm';
 
 import { useLocation } from '../context/LocationContext';
+import { getFirstName } from '../utils/formatName';
 
 export const Competitors = () => {
     const navigate = useNavigate();
@@ -108,7 +109,7 @@ export const Competitors = () => {
                         <div className="flex items-start justify-between mb-4">
                             <div>
                                 <h3 className="text-lg font-bold text-white group-hover:text-blue-400 transition-colors">
-                                    {competitor.name}
+                                    {getFirstName(competitor.name)}
                                 </h3>
                                 <p className="text-sm text-slate-500">
                                     ID: #{competitor.id}

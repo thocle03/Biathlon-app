@@ -5,6 +5,7 @@ import { db } from '../db/db';
 import { Trophy, Star, Crown } from 'lucide-react';
 
 import { useLocation } from '../context/LocationContext';
+import { getFirstName } from '../utils/formatName';
 
 export const GeneralStats = () => {
     const navigate = useNavigate();
@@ -183,7 +184,7 @@ export const GeneralStats = () => {
                                         <div className="w-14 h-14 md:w-20 md:h-20 mx-auto rounded-full bg-slate-400/20 flex items-center justify-center mb-3">
                                             <span className="text-2xl md:text-4xl font-black text-slate-400">2</span>
                                         </div>
-                                        <h3 className="text-lg md:text-2xl font-bold mb-1">{top3[1].name}</h3>
+                                        <h3 className="text-lg md:text-2xl font-bold mb-1">{getFirstName(top3[1].name)}</h3>
                                         <div className="text-3xl md:text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-slate-300 to-slate-500 mb-3">
                                             {top3[1].totalPoints}
                                         </div>
@@ -210,7 +211,7 @@ export const GeneralStats = () => {
                                         <div className="w-16 h-16 md:w-24 md:h-24 mx-auto rounded-full bg-yellow-500/20 flex items-center justify-center mb-3 ring-4 ring-yellow-500/30">
                                             <span className="text-3xl md:text-5xl font-black text-yellow-500">1</span>
                                         </div>
-                                        <h3 className="text-xl md:text-3xl font-bold mb-1">{top3[0].name}</h3>
+                                        <h3 className="text-xl md:text-3xl font-bold mb-1">{getFirstName(top3[0].name)}</h3>
                                         <div className="text-4xl md:text-6xl font-black bg-clip-text text-transparent bg-gradient-to-r from-yellow-200 to-yellow-500 mb-3">
                                             {top3[0].totalPoints}
                                         </div>
@@ -235,7 +236,7 @@ export const GeneralStats = () => {
                                         <div className="w-14 h-14 md:w-20 md:h-20 mx-auto rounded-full bg-amber-700/20 flex items-center justify-center mb-3">
                                             <span className="text-2xl md:text-4xl font-black text-amber-700">3</span>
                                         </div>
-                                        <h3 className="text-lg md:text-2xl font-bold mb-1">{top3[2].name}</h3>
+                                        <h3 className="text-lg md:text-2xl font-bold mb-1">{getFirstName(top3[2].name)}</h3>
                                         <div className="text-3xl md:text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-amber-600 to-amber-800 mb-3">
                                             {top3[2].totalPoints}
                                         </div>
@@ -283,7 +284,7 @@ export const GeneralStats = () => {
                                                 </div>
                                             </td>
                                             <td className="py-3 md:py-4">
-                                                <div className="font-semibold text-sm md:text-lg truncate max-w-[120px] md:max-w-none">{c.name}</div>
+                                                <div className="font-semibold text-sm md:text-lg truncate max-w-[120px] md:max-w-none">{getFirstName(c.name)}</div>
                                             </td>
                                             <td className="hidden sm:table-cell py-4 text-center text-slate-300">{c.racesCount}</td>
                                             <td className="hidden sm:table-cell py-4 text-center">

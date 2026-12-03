@@ -6,6 +6,7 @@ import { ArrowLeft, Trophy, Target, Timer, Medal, Snowflake, Globe, Award, Crown
 import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 import { computeAllGlobes, type CompetitorGlobeStats } from '../utils/globes';
+import { getFirstName } from '../utils/formatName';
 
 export const CompetitorProfile = () => {
     const { id } = useParams();
@@ -464,11 +465,21 @@ const CompetitorPalmaresView = ({
                                     </div>
 
                                     {isGros && g.isTie && (
-                                        <div className="mt-3 pt-2 border-t border-white/10 text-[11px] font-bold text-amber-300 flex items-center gap-1.5">
+                                        <div className="mt-3 pt-2 border-t border-white/10 text-[11px] font-bold text-amber-300 flex items-center gap-1.5 flex-wrap">
                                             <span>🤝</span>
-                                            <span>
-                                                Ex-æquo avec {g.winners.filter(w => w.id !== competitor.id).map(w => w.name).join(', ')}
-                                            </span>
+                                            <span>Ex-æquo avec</span>
+                                            {g.winners.filter(w => w.id !== competitor.id).map((w, idx, arr) => (
+                                                <span key={w.id}>
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => navigate(`/competitors/${w.id}?tab=palmares`)}
+                                                        className="underline decoration-amber-400/60 hover:text-white transition-colors"
+                                                    >
+                                                        {getFirstName(w.name)}
+                                                    </button>
+                                                    {idx < arr.length - 1 ? ', ' : ''}
+                                                </span>
+                                            ))}
                                         </div>
                                     )}
                                 </div>

@@ -4,6 +4,7 @@ import { Globe, Crown, ArrowLeft } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import clsx from 'clsx';
+import { getFirstName } from '../utils/formatName';
 
 export const GlobalRankings = () => {
     const navigate = useNavigate();
@@ -195,8 +196,8 @@ export const GlobalRankings = () => {
                             <div className="flex flex-col md:flex-row justify-center items-center md:items-end gap-6 md:gap-4 mb-8">
                                 {/* 2nd */}
                                 {stats[1] && (
-                                    <div className="order-2 md:order-1 flex flex-col items-center">
-                                        <div className="text-base md:text-xl font-bold text-slate-300 mb-1">{stats[1].name}</div>
+                                    <div onClick={() => navigate(`/competitors/${stats[1].id}`)} className="order-2 md:order-1 flex flex-col items-center cursor-pointer hover:scale-105 transition-transform">
+                                        <div className="text-base md:text-xl font-bold text-slate-300 mb-1 hover:text-white transition-colors">{getFirstName(stats[1].name)}</div>
                                         <div className="h-24 md:h-32 w-20 md:w-24 bg-gradient-to-t from-slate-500/40 to-slate-500/10 rounded-t-lg flex items-end justify-center pb-3 border-t-2 border-slate-400">
                                             <span className="text-2xl md:text-3xl font-black text-slate-400">2</span>
                                         </div>
@@ -204,9 +205,9 @@ export const GlobalRankings = () => {
                                     </div>
                                 )}
                                 {/* 1st */}
-                                <div className="order-1 md:order-2 flex flex-col items-center">
+                                <div onClick={() => navigate(`/competitors/${stats[0].id}`)} className="order-1 md:order-2 flex flex-col items-center cursor-pointer hover:scale-105 transition-transform">
                                     <Crown className="w-8 h-8 text-yellow-500 mb-1 animate-bounce" />
-                                    <div className="text-xl md:text-2xl font-black text-white mb-1">{stats[0].name}</div>
+                                    <div className="text-xl md:text-2xl font-black text-white mb-1 hover:text-yellow-400 transition-colors">{getFirstName(stats[0].name)}</div>
                                     <div className="h-32 md:h-48 w-24 md:w-32 bg-gradient-to-t from-yellow-500/40 to-yellow-500/10 rounded-t-lg flex items-end justify-center pb-3 border-t-2 border-yellow-500 shadow-[0_-10px_40px_rgba(234,179,8,0.2)]">
                                         <span className="text-4xl md:text-5xl font-black text-yellow-500">1</span>
                                     </div>
@@ -214,8 +215,8 @@ export const GlobalRankings = () => {
                                 </div>
                                 {/* 3rd */}
                                 {stats[2] && (
-                                    <div className="order-3 md:order-3 flex flex-col items-center">
-                                        <div className="text-base md:text-xl font-bold text-amber-700 mb-1">{stats[2].name}</div>
+                                    <div onClick={() => navigate(`/competitors/${stats[2].id}`)} className="order-3 md:order-3 flex flex-col items-center cursor-pointer hover:scale-105 transition-transform">
+                                        <div className="text-base md:text-xl font-bold text-amber-700 mb-1 hover:text-amber-500 transition-colors">{getFirstName(stats[2].name)}</div>
                                         <div className="h-20 md:h-24 w-20 md:w-24 bg-gradient-to-t from-amber-700/40 to-amber-700/10 rounded-t-lg flex items-end justify-center pb-3 border-t-2 border-amber-700">
                                             <span className="text-2xl md:text-3xl font-black text-amber-700">3</span>
                                         </div>
@@ -240,9 +241,9 @@ export const GlobalRankings = () => {
                                         </thead>
                                         <tbody className="divide-y divide-white/5">
                                             {stats.slice(3, 10).map((c: any, idx: number) => (
-                                                <tr key={c.id} className="hover:bg-white/5 transition-colors">
+                                                <tr key={c.id} onClick={() => navigate(`/competitors/${c.id}`)} className="hover:bg-white/10 transition-colors cursor-pointer">
                                                     <td className="px-3 md:px-6 py-4 font-bold text-slate-500 text-sm">#{idx + 4}</td>
-                                                    <td className="px-3 md:px-6 py-4 font-semibold text-white text-sm truncate max-w-[120px] md:max-w-none">{c.name}</td>
+                                                    <td className="px-3 md:px-6 py-4 font-semibold text-white text-sm truncate max-w-[120px] md:max-w-none hover:text-yellow-400 transition-colors">{getFirstName(c.name)}</td>
                                                     <td className="hidden sm:table-cell px-6 py-4 text-center">
                                                         {c.wins > 0 && <span className="px-2 py-1 rounded bg-emerald-500/20 text-emerald-400 text-xs font-bold">{c.wins}</span>}
                                                     </td>

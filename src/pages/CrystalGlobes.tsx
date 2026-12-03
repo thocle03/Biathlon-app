@@ -5,6 +5,7 @@ import { db } from '../db/db';
 import { Trophy, Globe, Award, Crown, ArrowLeft, Sparkles, MapPin, Zap } from 'lucide-react';
 import clsx from 'clsx';
 import { computeAllGlobes } from '../utils/globes';
+import { getFirstName } from '../utils/formatName';
 
 export const CrystalGlobes = () => {
     const navigate = useNavigate();
@@ -135,7 +136,7 @@ export const CrystalGlobes = () => {
 
                                     <div className="my-6">
                                         <h3 className="text-2xl font-black text-white group-hover:text-yellow-400 transition-colors">
-                                            {comp.competitorName}
+                                            {getFirstName(comp.competitorName)}
                                         </h3>
                                         <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
                                             <span>{comp.totalWins} victoires</span>
@@ -212,7 +213,7 @@ export const CrystalGlobes = () => {
                                         </td>
                                         <td className="p-4">
                                             <div className="font-bold text-white group-hover:text-yellow-400 transition-colors uppercase tracking-wide">
-                                                {c.competitorName}
+                                                {getFirstName(c.competitorName)}
                                             </div>
                                             <div className="text-xs text-slate-500 font-medium">
                                                 {c.totalRaces} courses au compteur
@@ -323,7 +324,8 @@ export const CrystalGlobes = () => {
                                             g.winners.map(winner => (
                                                 <div
                                                     key={`${g.id}-${winner.id}`}
-                                                    className="p-6 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-transparent relative overflow-hidden group shadow-xl shadow-amber-500/5"
+                                                    onClick={() => navigate(`/competitors/${winner.id}?tab=palmares`)}
+                                                    className="p-6 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-transparent relative overflow-hidden group shadow-xl shadow-amber-500/5 cursor-pointer hover:scale-[1.01] transition-all"
                                                 >
                                                     <div className="flex items-start justify-between gap-4">
                                                         <div>
@@ -331,7 +333,7 @@ export const CrystalGlobes = () => {
                                                                 🏆 Gros Globe {g.year}
                                                             </div>
                                                             <h3 className="text-2xl font-black text-white group-hover:text-amber-300 transition-colors">
-                                                                {winner.name}
+                                                                {getFirstName(winner.name)}
                                                             </h3>
                                                             <p className="text-xs text-amber-200/80 mt-1">
                                                                 {g.subtitle}
@@ -370,7 +372,8 @@ export const CrystalGlobes = () => {
                                             g.winners.map(winner => (
                                                 <div
                                                     key={`${g.id}-${winner.id}`}
-                                                    className="p-5 rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/10 via-slate-900/60 to-transparent hover:border-cyan-400/50 transition-all group"
+                                                    onClick={() => navigate(`/competitors/${winner.id}?tab=palmares`)}
+                                                    className="p-5 rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/10 via-slate-900/60 to-transparent hover:border-cyan-400/50 transition-all group cursor-pointer"
                                                 >
                                                     <div className="flex items-start justify-between">
                                                         <div>
@@ -378,7 +381,7 @@ export const CrystalGlobes = () => {
                                                                 Globe Lieu
                                                             </span>
                                                             <div className="text-lg font-black text-white group-hover:text-cyan-300 transition-colors">
-                                                                {winner.name}
+                                                                {getFirstName(winner.name)}
                                                             </div>
                                                             <div className="text-xs text-slate-400 mt-0.5 font-medium">
                                                                 {g.location} ({g.year})
@@ -408,7 +411,8 @@ export const CrystalGlobes = () => {
                                             g.winners.map(winner => (
                                                 <div
                                                     key={`${g.id}-${winner.id}`}
-                                                    className="p-5 rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/10 via-slate-900/60 to-transparent hover:border-purple-400/50 transition-all group"
+                                                    onClick={() => navigate(`/competitors/${winner.id}?tab=palmares`)}
+                                                    className="p-5 rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/10 via-slate-900/60 to-transparent hover:border-purple-400/50 transition-all group cursor-pointer"
                                                 >
                                                     <div className="flex items-start justify-between">
                                                         <div>
@@ -416,7 +420,7 @@ export const CrystalGlobes = () => {
                                                                 {g.discipline}
                                                             </span>
                                                             <div className="text-lg font-black text-white group-hover:text-purple-300 transition-colors">
-                                                                {winner.name}
+                                                                {getFirstName(winner.name)}
                                                             </div>
                                                             <div className="text-xs text-slate-400 mt-0.5 font-medium">
                                                                 {g.location}

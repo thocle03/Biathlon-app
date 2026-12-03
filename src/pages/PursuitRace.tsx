@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Race as RaceType, type Competitor } from '../db/db';
 import { Play, Flag, ArrowLeft } from 'lucide-react';
 import clsx from 'clsx';
+import { getFirstName } from '../utils/formatName';
 
 const formatTime = (ms: number) => {
     if (ms < 0) return "00:00.0";
@@ -218,7 +219,7 @@ export const PursuitRace = () => {
 
                             return (
                                 <tr key={race.id} className={clsx("hover:bg-white/5 transition-colors", rowClass)}>
-                                    <td className="p-4 font-bold text-lg">{c.name}</td>
+                                    <td className="p-4 font-bold text-lg">{getFirstName(c.name)}</td>
                                     <td className="p-4">
                                         {!event.startTime ? (
                                             <input

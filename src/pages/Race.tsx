@@ -4,6 +4,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Race as RaceType, type Competitor } from '../db/db';
 import { Play, Flag, ArrowLeft, RotateCcw } from 'lucide-react';
 import clsx from 'clsx';
+import { getFirstName } from '../utils/formatName';
 
 // Format helper: ms -> MM:SS.t
 const formatTime = (ms: number) => {
@@ -181,7 +182,7 @@ const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onReset }: {
         <div className="glass-panel p-6 rounded-3xl border-t-4 border-t-blue-500 flex flex-col space-y-6 relative overflow-visible">
             <div className="flex justify-between items-start">
                 <div>
-                    <h2 className="text-3xl font-bold">{competitor.name}</h2>
+                    <h2 className="text-3xl font-bold">{getFirstName(competitor.name)}</h2>
                     <div className="text-6xl font-black font-mono mt-2 tabular-nums">
                         {formatTime(timerValue)}
                     </div>
