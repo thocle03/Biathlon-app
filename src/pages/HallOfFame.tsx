@@ -90,7 +90,7 @@ export const HallOfFame = () => {
             if (locationFilter && event.location !== locationFilter) return;
 
             const laps = [
-                s.lap1 ? (s.start ? s.lap1 - s.start : s.lap1) : 0,
+                s.lap1 ? ((s.lap1 > 1000000000000 === (s.start || 0) > 1000000000000) ? s.lap1 - (s.start || 0) : s.lap1) : 0,
                 s.lap2 && s.shoot1 ? s.lap2 - s.shoot1 : 0,
                 s.lap3 && s.shoot2 ? s.lap3 - s.shoot2 : 0,
                 s.lap4 && s.shoot3 ? s.lap4 - s.shoot3 : 0,
