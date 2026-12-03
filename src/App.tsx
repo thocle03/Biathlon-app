@@ -1,6 +1,7 @@
 import { HashRouter, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import { Layout } from './components/Layout';
+import { AiCacheSync } from './components/AiCacheSync';
 import { Home } from './pages/Home';
 import { Competitors } from './pages/Competitors';
 import { CompetitorProfile } from './pages/CompetitorProfile';
@@ -36,6 +37,7 @@ function App() {
   return (
     <HashRouter>
       <LocationProvider>
+        <AiCacheSync />
         <Toaster
           position="top-right"
           toastOptions={{

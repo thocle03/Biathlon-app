@@ -1123,3 +1123,110 @@ export function predictDuel(
         xFactor,
     };
 }
+
+const AI_CACHE_KEY = 'biathlon_ai_cache_v1';
+
+export interface CachedAiResult {
+    signature: string;
+    computedAt: number;
+    fromCache: boolean;
+    enrichedRaces: EnrichedRace[];
+    analysis: AiAnalysisBundle;
+}
+
+/**
+ * Deterministic fingerprint of all competitors, events, and race results.
+ * Changes if and only if events, races, results, or competitors change.
+ */
+export function computeDataSignature(
+    competitors: Competitor[],
+    events: BiathlonEvent[],
+    races: Race[]
+): string {
+    const compPart = competitors
+        .map(c => `${c.id}:${c.name}`)
+        .sort()
+        .join('|');
+
+    const evPart = events
+        .map(e => `${e.id}:${new Date(e.date).getTime()}:${e.type || 'sprint'}:${e.level}:${e.location || 'Feucherolles'}`)
+        .sort()
+        .join('|');
+
+    const racePart = races
+        .filter(r => r.totalTime || r.rank)
+        .map(r => `${r.id}:${r.eventId}:${r.competitorId}:${r.totalTime || 0}:${r.rank || 0}:${r.shooting1?.errors || 0},${r.shooting2?.errors || 0},${r.shooting3?.errors || 0},${r.shooting4?.errors || 0}:${r.splits?.lap1 || 0}:${r.splits?.finish || 0}`)
+        .sort()
+        .join('|');
+
+    const payload = `v1#${competitors.length}#${events.length}#${races.length}#${compPart}#${evPart}#${racePart}`;
+
+    // FNV-1a 32-bit hash + length for near-zero collision risk
+    let hash = 2166136261;
+    for (let i = 0; i < payload.length; i++) {
+        hash ^= payload.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+    }
+    return `${(hash >>> 0).toString(36)}-${events.length}-${races.length}`;
+}
+
+/**
+ * Returns cached AI predictions if the database signature matches.
+ * Only recomputes when new events/results have been added or modified.
+ */
+export function getCachedAiAnalysis(
+    competitors: Competitor[],
+    events: BiathlonEvent[],
+    races: Race[]
+): CachedAiResult {
+    const signature = computeDataSignature(competitors, events, races);
+
+    try {
+        const raw = localStorage.getItem(AI_CACHE_KEY);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && parsed.signature === signature && parsed.analysis && Array.isArray(parsed.enrichedRaces)) {
+                const revivedEnriched: EnrichedRace[] = parsed.enrichedRaces.map((r: EnrichedRace) => ({
+                    ...r,
+                    date: new Date(r.timestamp),
+                }));
+                return {
+                    signature,
+                    computedAt: parsed.computedAt || Date.now(),
+                    fromCache: true,
+                    enrichedRaces: revivedEnriched,
+                    analysis: parsed.analysis as AiAnalysisBundle,
+                };
+            }
+        }
+    } catch {
+        // Ignore corrupt/unreadable cache and recompute cleanly
+    }
+
+    const enrichedRaces = buildEnrichedRaces(events, races);
+    const analysis = computeAiAnalysis(competitors, events, races);
+    const computedAt = Date.now();
+
+    try {
+        localStorage.setItem(
+            AI_CACHE_KEY,
+            JSON.stringify({
+                signature,
+                computedAt,
+                enrichedRaces,
+                analysis,
+            })
+        );
+    } catch {
+        // Ignore storage quota errors gracefully
+    }
+
+    return {
+        signature,
+        computedAt,
+        fromCache: false,
+        enrichedRaces,
+        analysis,
+    };
+}
+

@@ -23,8 +23,7 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 import {
-    buildEnrichedRaces,
-    computeAiAnalysis,
+    getCachedAiAnalysis,
     predictRaceOutcome,
     predictDuel,
     type AthleteAiProfile,
@@ -101,15 +100,13 @@ export const AiPredictions = () => {
     const [duelLocation, setDuelLocation] = useState<string>('');
     const [duelType, setDuelType] = useState<string>('sprint');
 
-    const enrichedRaces = useMemo(() => {
-        if (!allEvents || !allRaces) return [];
-        return buildEnrichedRaces(allEvents, allRaces);
-    }, [allEvents, allRaces]);
-
-    const analysis = useMemo(() => {
+    const cachedResult = useMemo(() => {
         if (!competitors || !allEvents || !allRaces) return null;
-        return computeAiAnalysis(competitors, allEvents, allRaces);
+        return getCachedAiAnalysis(competitors, allEvents, allRaces);
     }, [competitors, allEvents, allRaces]);
+
+    const enrichedRaces = cachedResult?.enrichedRaces ?? [];
+    const analysis = cachedResult?.analysis ?? null;
 
     // Derived effective selections
     const effectivePredLoc = predLocation || analysis?.availableLocations[0] || 'Feucherolles';
@@ -202,6 +199,21 @@ export const AiPredictions = () => {
                                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/10 text-slate-300 border border-white/10">
                                     Filtre qualité : ≥ 3 courses sur ≥ 2 saisons ({eligibleProfiles.length} athlètes)
                                 </span>
+                                {cachedResult && (
+                                    <span
+                                        title={`Dernier calcul : ${new Date(cachedResult.computedAt).toLocaleString()}`}
+                                        className={clsx(
+                                            'px-2.5 py-0.5 rounded-full text-[11px] font-bold border',
+                                            cachedResult.fromCache
+                                                ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                                : 'bg-cyan-500/20 text-cyan-200 border-cyan-400/40'
+                                        )}
+                                    >
+                                        {cachedResult.fromCache
+                                            ? '⚡ Cache IA à jour'
+                                            : '🔄 Prédictions recalculées'}
+                                    </span>
+                                )}
                             </div>
                             <h1 className="text-3xl md:text-4xl font-black bg-clip-text text-transparent bg-gradient-to-r from-violet-200 via-cyan-300 to-emerald-300">
                                 Biathlon AI Lab & Prédictions
@@ -1220,3 +1232,4 @@ const DuelMetricBox = ({
 
 // Suppress unused type import warning if any
 export type _AiProfileRef = AthleteAiProfile;
+
