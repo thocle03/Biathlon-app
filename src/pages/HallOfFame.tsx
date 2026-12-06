@@ -368,12 +368,25 @@ export const HallOfFame = () => {
             const l1 = getDuration(s.lap1, startVal);
             if (l1 && l1 > 2000 && l1 < 600000) laps.push({ num: 1, time: l1 });
             if (s.lap2 !== undefined && s.shoot1 !== undefined && s.lap2 > s.shoot1) laps.push({ num: 2, time: s.lap2 - s.shoot1 });
+            const lastShoot = isIndiv ? s.shoot4 : s.shoot2;
+            const lastLapNum = isIndiv ? 5 : 3;
             if (isIndiv) {
                 if (s.lap3 !== undefined && s.shoot2 !== undefined && s.lap3 > s.shoot2) laps.push({ num: 3, time: s.lap3 - s.shoot2 });
                 if (s.lap4 !== undefined && s.shoot3 !== undefined && s.lap4 > s.shoot3) laps.push({ num: 4, time: s.lap4 - s.shoot3 });
-                if (totalDuration && s.shoot4 !== undefined && totalDuration > s.shoot4) laps.push({ num: 5, time: totalDuration - s.shoot4 });
-            } else {
-                if (totalDuration && s.shoot2 !== undefined && totalDuration > s.shoot2) laps.push({ num: 3, time: totalDuration - s.shoot2 });
+            }
+            if (lastShoot !== undefined) {
+                let lastLapTime: number | null = null;
+                if (s.finish !== undefined && (s.finish > 1e12) === (lastShoot > 1e12) && s.finish > lastShoot) {
+                    lastLapTime = s.finish - lastShoot;
+                } else if (lastShoot < 1e12 && totalDuration > lastShoot) {
+                    lastLapTime = totalDuration - lastShoot;
+                } else if (lastShoot > 1e12 && startVal > 1e12 && r.totalTime) {
+                    const absFinish = startVal + r.totalTime;
+                    if (absFinish > lastShoot) lastLapTime = absFinish - lastShoot;
+                }
+                if (lastLapTime && lastLapTime > 2000 && lastLapTime < 600000) {
+                    laps.push({ num: lastLapNum, time: lastLapTime });
+                }
             }
 
             laps.forEach(l => {

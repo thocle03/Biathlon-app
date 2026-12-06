@@ -21,8 +21,16 @@ export const EventCreate = () => {
 
     const competitors = useLiveQuery(() => db.competitors.toArray());
 
+    const getTodayDateString = () => {
+        const now = new Date();
+        const y = now.getFullYear();
+        const m = String(now.getMonth() + 1).padStart(2, '0');
+        const d = String(now.getDate()).padStart(2, '0');
+        return `${y}-${m}-${d}`;
+    };
+
     const [name, setName] = useState('');
-    const [date, setDate] = useState('2025-08-14');
+    const [date, setDate] = useState(getTodayDateString);
     const [level, setLevel] = useState(1);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [duels, setDuels] = useState<Duel[]>([]);

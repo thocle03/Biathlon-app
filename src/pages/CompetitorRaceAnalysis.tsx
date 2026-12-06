@@ -55,16 +55,31 @@ export const CompetitorRaceAnalysis = () => {
     const finishVal = s.finish || race.totalTime || 0;
     const totalDuration = getDuration(finishVal, startVal) || finishVal;
 
+    const getLastLap = (lastShoot: number | undefined) => {
+        if (lastShoot === undefined) return null;
+        if (s.finish !== undefined && (s.finish > 1e12) === (lastShoot > 1e12) && s.finish > lastShoot) {
+            return s.finish - lastShoot;
+        }
+        if (lastShoot < 1e12 && totalDuration > lastShoot) {
+            return totalDuration - lastShoot;
+        }
+        if (lastShoot > 1e12 && startVal > 1e12 && race.totalTime) {
+            const absFinish = startVal + race.totalTime;
+            return absFinish > lastShoot ? absFinish - lastShoot : null;
+        }
+        return null;
+    };
+
     // Lap 3: shoot2 -> lap3 (Individual) or shoot2 -> finish (Sprint)
     const lap3Time = isIndividual
         ? (s.lap3 !== undefined && s.shoot2 !== undefined ? s.lap3 - s.shoot2 : null)
-        : (totalDuration && s.shoot2 !== undefined ? totalDuration - s.shoot2 : null);
+        : getLastLap(s.shoot2);
 
     // Individual specific
     const shoot3Time = isIndividual && s.shoot3 !== undefined && s.lap3 !== undefined ? s.shoot3 - s.lap3 : null;
     const lap4Time = isIndividual && s.lap4 !== undefined && s.shoot3 !== undefined ? s.lap4 - s.shoot3 : null;
     const shoot4Time = isIndividual && s.shoot4 !== undefined && s.lap4 !== undefined ? s.shoot4 - s.lap4 : null;
-    const lap5Time = isIndividual && totalDuration && s.shoot4 !== undefined ? totalDuration - s.shoot4 : null;
+    const lap5Time = isIndividual ? getLastLap(s.shoot4) : null;
 
     const totalSkiTime = (lap1Time || 0) + (lap2Time || 0) + (lap3Time || 0) + (lap4Time || 0) + (lap5Time || 0);
     const totalShootTime = (shoot1Time || 0) + (shoot2Time || 0) + (shoot3Time || 0) + (shoot4Time || 0);
