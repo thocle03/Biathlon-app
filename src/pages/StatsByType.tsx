@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type RaceMode } from '../db/db';
-import { Trophy, Star, Timer, Target, Snowflake, Zap } from 'lucide-react';
+import { Trophy, Star, Timer, Target, Snowflake, Zap, MapPin } from 'lucide-react';
 
 import { useLocation } from '../context/LocationContext';
 import { getFirstName } from '../utils/formatName';
@@ -220,9 +220,20 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
     return (
         <div className="space-y-8">
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-yellow-200 to-yellow-500">
-                    {title} - {selectedYear === 'all' ? 'Général' : selectedYear}
-                </h1>
+                <div className="flex flex-wrap items-center gap-3">
+                    <h1 className="text-3xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-yellow-200 to-yellow-500">
+                        {title} - {selectedYear === 'all' ? 'Général' : selectedYear}
+                    </h1>
+                    <button
+                        type="button"
+                        onClick={() => navigate('/select-location')}
+                        title="Changer de lieu"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-sm font-bold transition-all"
+                    >
+                        <MapPin className="w-4 h-4" />
+                        <span>{location}</span>
+                    </button>
+                </div>
 
                 <div className="flex items-center gap-2 bg-slate-800 p-1 rounded-lg overflow-x-auto max-w-full">
                     <button

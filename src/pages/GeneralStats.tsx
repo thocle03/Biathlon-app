@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { Trophy, Star, Crown } from 'lucide-react';
+import { Trophy, Star, Crown, MapPin } from 'lucide-react';
 
 import { useLocation } from '../context/LocationContext';
 import { getFirstName } from '../utils/formatName';
@@ -140,11 +140,22 @@ export const GeneralStats = () => {
         <div className="space-y-6 md:space-y-8 p-0 md:p-0">
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                 <div>
-                    <h1 className="text-3xl md:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-yellow-200 to-yellow-500 flex items-center gap-3">
-                        <Crown className="w-8 h-8 md:w-10 md:h-10 text-yellow-500" />
-                        Classement Général
-                    </h1>
-                    <p className="text-slate-400 mt-1 md:mt-2 text-sm md:text-base text-center lg:text-left">Toutes spécialités confondues</p>
+                    <div className="flex flex-wrap items-center gap-3">
+                        <h1 className="text-3xl md:text-4xl font-bold bg-clip-text text-transparent bg-gradient-to-r from-yellow-200 to-yellow-500 flex items-center gap-3">
+                            <Crown className="w-8 h-8 md:w-10 md:h-10 text-yellow-500" />
+                            Classement Général - {selectedYear === 'all' ? 'Global' : selectedYear}
+                        </h1>
+                        <button
+                            type="button"
+                            onClick={() => navigate('/select-location')}
+                            title="Changer de lieu"
+                            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-300 border border-cyan-500/30 text-sm font-bold transition-all"
+                        >
+                            <MapPin className="w-4 h-4" />
+                            <span>{location}</span>
+                        </button>
+                    </div>
+                    <p className="text-slate-400 mt-1 md:mt-2 text-sm md:text-base text-center lg:text-left">Toutes spécialités confondues sur {location}</p>
                 </div>
 
                 <div className="flex items-center gap-2 bg-slate-800 p-1 rounded-lg overflow-x-auto max-w-full scrollbar-hide shrink-0">
