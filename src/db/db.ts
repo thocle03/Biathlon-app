@@ -24,6 +24,7 @@ export interface BiathlonEvent {
     team1?: number[]; // Array of competitor IDs in order
     team2?: number[]; // Array of competitor IDs in order
     location?: string; // e.g., 'Feucherolles', 'Meribel', etc.
+    usePenaltyLoops?: boolean; // Optional Individual mode: penalty loops run on track instead of +15s/error
 }
 
 export interface SplitTimes {

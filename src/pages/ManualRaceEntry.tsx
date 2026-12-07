@@ -41,6 +41,7 @@ export const ManualRaceEntry = () => {
     const raceId = Number(id);
 
     const race = useLiveQuery(() => db.races.get(raceId), [raceId]);
+    const event = useLiveQuery(() => race ? db.events.get(race.eventId) : undefined, [race]);
     const competitor = useLiveQuery(() => race ? db.competitors.get(race.competitorId) : undefined, [race]);
 
     const [lap1, setLap1] = useState('');
@@ -59,6 +60,7 @@ export const ManualRaceEntry = () => {
     const [shoot4Errors, setShoot4Errors] = useState(0);
 
     const isIndividual = race?.mode === 'individual';
+    const hasPenaltyLoops = Boolean(event?.usePenaltyLoops);
 
     useEffect(() => {
         if (race && race.splits) {
@@ -120,8 +122,8 @@ export const ManualRaceEntry = () => {
         const totalErrors = shoot1Errors + shoot2Errors + (isIndividual ? shoot3Errors + shoot4Errors : 0);
         let finalTime = fin !== null ? fin : race.totalTime;
 
-        // Add Individual Penalty: 15s per miss
-        if (isIndividual && fin !== null) {
+        // Add Individual Penalty: 15s per miss (unless penalty loops mode is enabled for this event)
+        if (isIndividual && !hasPenaltyLoops && fin !== null) {
             finalTime = fin + (totalErrors * 15000);
         }
 
@@ -189,7 +191,9 @@ export const ManualRaceEntry = () => {
                         )}
 
                         <div className="bg-amber-500/10 p-4 rounded-xl border border-amber-500/20 text-amber-200 text-xs">
-                            Note: En Individuel, ne PAS ajouter de temps de pénalité manuellement au chrono. Le système calculera les points doublés. En d'autres modes, inclure les pénalités.
+                            {isIndividual && hasPenaltyLoops
+                                ? "Mode Tours de pénalité actif : les tours de pénalité étant déjà courus sur la piste, aucune pénalité de +15s par faute ne sera ajoutée au chrono final."
+                                : "Note: En Individuel, ne PAS ajouter de temps de pénalité manuellement au chrono (+15s/faute ajoutés automatiquement). En d'autres modes, inclure les pénalités."}
                         </div>
                     </div>
                 </div>

@@ -32,6 +32,7 @@ export const EventCreate = () => {
     const [name, setName] = useState('');
     const [date, setDate] = useState(getTodayDateString);
     const [level, setLevel] = useState(1);
+    const [usePenaltyLoops, setUsePenaltyLoops] = useState(false);
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [duels, setDuels] = useState<Duel[]>([]);
     const [step, setStep] = useState<1 | 2>(1); // 1: Select, 2: Pair
@@ -96,7 +97,8 @@ export const EventCreate = () => {
                 status: 'active',
                 type: type,
                 location,
-                ...(type === 'relay' && { team1, team2 })
+                ...(type === 'relay' && { team1, team2 }),
+                ...(type === 'individual' && usePenaltyLoops ? { usePenaltyLoops: true } : {})
             });
 
             if (type === 'relay') {
@@ -262,6 +264,25 @@ export const EventCreate = () => {
                                 )}
                             </select>
                         </div>
+
+                        {type === 'individual' && (
+                            <label className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 cursor-pointer hover:bg-amber-500/15 transition-colors">
+                                <input
+                                    type="checkbox"
+                                    checked={usePenaltyLoops}
+                                    onChange={(e) => setUsePenaltyLoops(e.target.checked)}
+                                    className="mt-0.5 h-4 w-4 rounded border-amber-400/50 bg-slate-900 text-amber-500 focus:ring-amber-500"
+                                />
+                                <div className="text-xs leading-relaxed">
+                                    <div className="font-bold text-amber-300">
+                                        Tours de pénalité (sans +15s / faute)
+                                    </div>
+                                    <div className="text-amber-200/75 mt-0.5">
+                                        Option rare (en cas d'oubli) : à cocher uniquement si les athlètes ont couru des tours de pénalité sur la piste. Aucune pénalité de +15s ne sera ajoutée au chrono.
+                                    </div>
+                                </div>
+                            </label>
+                        )}
                     </div>
                 </div>
 

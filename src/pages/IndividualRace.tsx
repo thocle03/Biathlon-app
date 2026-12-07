@@ -23,6 +23,8 @@ export const IndividualRace = () => {
 
     // Fetch data
     const mainRace = useLiveQuery(() => db.races.get(raceId), [raceId]);
+    const event = useLiveQuery(() => mainRace ? db.events.get(mainRace.eventId) : undefined, [mainRace]);
+    const hasPenaltyLoops = Boolean(event?.usePenaltyLoops);
     const opponentRace = useLiveQuery(
         () => mainRace?.opponentId ? db.races.where('competitorId').equals(mainRace.opponentId).and(r => r.eventId === mainRace.eventId).first() : undefined,
         [mainRace]
@@ -82,7 +84,7 @@ export const IndividualRace = () => {
                 splits.finish = currentTime;
                 const skiTime = splits.finish - (splits.start || 0);
                 const totalErrors = (race.shooting1?.errors || 0) + (race.shooting2?.errors || 0) + (race.shooting3?.errors || 0) + (race.shooting4?.errors || 0);
-                updates.totalTime = skiTime + (totalErrors * 15000); // 15s penalty per miss
+                updates.totalTime = hasPenaltyLoops ? skiTime : skiTime + (totalErrors * 15000); // 15s penalty per miss unless penalty loops mode
                 break;
         }
 
@@ -139,6 +141,7 @@ export const IndividualRace = () => {
                     racer={mainRace}
                     competitor={c1}
                     now={now}
+                    hasPenaltyLoops={hasPenaltyLoops}
                     onSplit={(phase) => handleSplit(mainRace, phase)}
                     onShooting={(hits, round) => handleShooting(mainRace, hits, round as any)}
                     onReset={() => resetRace(mainRace)}
@@ -149,6 +152,7 @@ export const IndividualRace = () => {
                         racer={opponentRace}
                         competitor={c2}
                         now={now}
+                        hasPenaltyLoops={hasPenaltyLoops}
                         onSplit={(phase) => handleSplit(opponentRace, phase)}
                         onShooting={(hits, round) => handleShooting(opponentRace, hits, round as any)}
                         onReset={() => resetRace(opponentRace)}
@@ -159,10 +163,11 @@ export const IndividualRace = () => {
     );
 };
 
-const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onReset }: {
+const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, onSplit, onShooting, onReset }: {
     racer: RaceType;
     competitor: Competitor;
     now: number;
+    hasPenaltyLoops: boolean;
     onSplit: (phase: string) => void;
     onShooting: (hits: number, round: number) => void;
     onReset: () => void;
@@ -243,7 +248,7 @@ const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onReset }: {
                 {racer.splits.shoot4 && <SplitRow label="Tir 4 (Sortie)" time={racer.splits.shoot4 - (racer.splits.start || 0)} />}
                 {racer.splits.finish && (
                     <div className="flex justify-between text-emerald-400 font-bold">
-                        <span>Total (+{(racer.penaltyCount || 0) * 15}s pénalité)</span>
+                        <span>{hasPenaltyLoops ? 'Total (tours de pénalité inclus)' : `Total (+${(racer.penaltyCount || 0) * 15}s pénalité)`}</span>
                         <span>{formatTime(racer.totalTime || 0)}</span>
                     </div>
                 )}
