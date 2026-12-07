@@ -26,8 +26,12 @@ import {
     Activity,
     ChevronRight,
     Calendar,
-    CheckCircle2
+    CheckCircle2,
+    Pencil,
+    Check,
+    X
 } from 'lucide-react';
+import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 import { computeAllGlobes, getEventPoints, type CompetitorGlobeStats } from '../utils/globes';
@@ -234,11 +238,15 @@ export const CompetitorProfile = () => {
     const [selectedLocation, setSelectedLocation] = useState<string>(activeLocation);
     const [selectedYear, setSelectedYear] = useState<number | 'all'>('all');
     const [activeTab, setActiveTab] = useState<'profile' | 'ski' | 'palmares'>(initialTab);
+    const [isEditingName, setIsEditingName] = useState(false);
+    const [editedName, setEditedName] = useState('');
+    const [isSavingName, setIsSavingName] = useState(false);
 
     useEffect(() => {
         const paramTab = searchParams.get('tab') as 'profile' | 'ski' | 'palmares' | null;
         if (paramTab) setActiveTab(paramTab);
         setSelectedYear('all');
+        setIsEditingName(false);
     }, [compId, searchParams]);
 
     const competitor = useLiveQuery(() => db.competitors.get(compId), [compId]);
@@ -462,6 +470,46 @@ export const CompetitorProfile = () => {
         setSelectedYear('all');
     };
 
+    const startEditingName = () => {
+        setEditedName(competitor.name);
+        setIsEditingName(true);
+    };
+
+    const cancelEditingName = () => {
+        setIsEditingName(false);
+        setEditedName('');
+    };
+
+    const handleSaveName = async (e?: React.FormEvent) => {
+        if (e) e.preventDefault();
+        const trimmed = editedName.trim();
+        if (!trimmed) {
+            toast.error('Le nom ne peut pas être vide');
+            return;
+        }
+        if (trimmed === competitor.name) {
+            setIsEditingName(false);
+            return;
+        }
+        const duplicate = allCompetitors?.some(
+            c => c.id !== compId && c.name.trim().toLowerCase() === trimmed.toLowerCase()
+        );
+        if (duplicate) {
+            toast.error('Un concurrent porte déjà ce nom');
+            return;
+        }
+        try {
+            setIsSavingName(true);
+            await db.competitors.update(compId, { name: trimmed });
+            toast.success('Nom modifié avec succès');
+            setIsEditingName(false);
+        } catch {
+            toast.error('Erreur lors de la modification du nom');
+        } finally {
+            setIsSavingName(false);
+        }
+    };
+
     const scopeLabel = selectedLocation === 'all' ? 'Tous les sites' : selectedLocation;
 
     return (
@@ -496,9 +544,53 @@ export const CompetitorProfile = () => {
 
                             <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2.5">
-                                    <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-                                        {competitor.name}
-                                    </h1>
+                                    {isEditingName ? (
+                                        <form onSubmit={handleSaveName} className="flex items-center gap-2">
+                                            <input
+                                                type="text"
+                                                value={editedName}
+                                                onChange={(e) => setEditedName(e.target.value)}
+                                                onKeyDown={(e) => {
+                                                    if (e.key === 'Escape') cancelEditingName();
+                                                }}
+                                                autoFocus
+                                                disabled={isSavingName}
+                                                placeholder="Nom complet du joueur"
+                                                className="px-3 py-1.5 rounded-xl bg-slate-950/90 border border-blue-400/60 text-white text-xl sm:text-2xl font-bold focus:outline-none focus:ring-2 focus:ring-blue-500/50 w-56 sm:w-72"
+                                            />
+                                            <button
+                                                type="submit"
+                                                disabled={isSavingName}
+                                                title="Enregistrer"
+                                                className="p-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold transition-colors disabled:opacity-50"
+                                            >
+                                                <Check className="w-4 h-4" />
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={cancelEditingName}
+                                                disabled={isSavingName}
+                                                title="Annuler"
+                                                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-slate-300 hover:text-white transition-colors"
+                                            >
+                                                <X className="w-4 h-4" />
+                                            </button>
+                                        </form>
+                                    ) : (
+                                        <div className="flex items-center gap-2">
+                                            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
+                                                {competitor.name}
+                                            </h1>
+                                            <button
+                                                type="button"
+                                                onClick={startEditingName}
+                                                title="Modifier le nom du joueur"
+                                                className="p-1.5 rounded-xl bg-white/5 hover:bg-blue-500/20 border border-white/10 hover:border-blue-400/40 text-slate-400 hover:text-blue-300 transition-all"
+                                            >
+                                                <Pencil className="w-4 h-4" />
+                                            </button>
+                                        </div>
+                                    )}
                                     {globeStats && globeStats.grosGlobesCount > 0 && (
                                         <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-black bg-amber-500/20 text-amber-300 border border-amber-500/40">
                                             <Crown className="w-3.5 h-3.5 text-amber-400" />
