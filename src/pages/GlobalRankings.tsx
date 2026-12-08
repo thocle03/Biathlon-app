@@ -5,6 +5,8 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
 import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
+import { computeBibCarries, computeSeasonProgression } from '../utils/bibs';
+import { SeasonProgressionChart } from '../components/SeasonProgressionChart';
 
 const DISCIPLINE_ORDER = ['sprint', 'pursuit', 'individual', 'relay'] as const;
 
@@ -130,6 +132,33 @@ export const GlobalRankings = () => {
     const filteredEvents = effectiveType === 'all'
         ? eventsForYearAndLoc
         : eventsForYearAndLoc.filter(e => (e.type || 'sprint') === effectiveType);
+
+    // Bib carries (Yellow for general, Red for specific discipline) & Season Progression Chart
+    const compNameMap = new Map<number, string>();
+    competitors.forEach(c => {
+        if (c.id !== undefined) compNameMap.set(c.id, c.name);
+    });
+
+    const bibData = computeBibCarries(
+        allEvents,
+        allRaces,
+        effectiveLocation === 'all' ? undefined : effectiveLocation
+    );
+
+    const getBibCount = (compId?: number): number => {
+        if (compId === undefined) return 0;
+        const summary = effectiveYear === 'all'
+            ? bibData.totalsByCompetitor.get(compId)
+            : bibData.bySeason.get(effectiveYear)?.byCompetitor.get(compId);
+        if (!summary) return 0;
+        return effectiveType === 'all'
+            ? summary.yellowBibRaces
+            : (summary.redBibByDiscipline[effectiveType] || 0);
+    };
+
+    const progressionData = effectiveYear !== 'all'
+        ? computeSeasonProgression(filteredEvents, allRaces, 7)
+        : null;
 
     // Compute rankings for filtered events
     const eventRankings = new Map<number, { competitorId: number; rank: number; points: number }[]>();
@@ -559,6 +588,21 @@ export const GlobalRankings = () => {
                         )}
                     </div>
 
+                    {/* Season Progression Chart (Course au Gros Globe) */}
+                    {progressionData && progressionData.events.length >= 2 && (
+                        <SeasonProgressionChart
+                            data={progressionData}
+                            competitorNameMap={compNameMap}
+                            title={
+                                effectiveType === 'all'
+                                    ? `Course au ${effectiveLocation === 'all' ? 'Gros Globe' : `Globe ${effectiveLocation}`} ${effectiveYear}`
+                                    : `Course au Petit Globe ${DISCIPLINE_LABELS[effectiveType] || effectiveType} ${effectiveYear}`
+                            }
+                            subtitle={`Évolution cumulée des points sur ${progressionData.events.length} événements (${effectiveLocation === 'all' ? 'Tous lieux' : effectiveLocation})`}
+                            accent={effectiveType === 'all' ? 'yellow' : 'red'}
+                        />
+                    )}
+
                     {/* Full Standings Table */}
                     <div className="glass-panel rounded-3xl overflow-hidden border border-white/10 bg-slate-900/60">
                         <div className="p-6 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -579,6 +623,9 @@ export const GlobalRankings = () => {
                                         <th className="px-4 md:px-6 py-4 font-bold">Athlète</th>
                                         <th className="hidden md:table-cell px-4 py-4 font-bold w-48">Progression</th>
                                         <th className="px-3 md:px-5 py-4 font-bold text-center">Courses</th>
+                                        <th className="hidden md:table-cell px-4 py-4 font-bold text-center">
+                                            {effectiveType === 'all' ? '🟡 Jaune' : '🔴 Rouge'}
+                                        </th>
                                         <th className="hidden sm:table-cell px-4 md:px-5 py-4 font-bold text-center">Victoires</th>
                                         <th className="hidden sm:table-cell px-4 md:px-5 py-4 font-bold text-center">Podiums</th>
                                         <th className="px-4 md:px-6 py-4 font-bold text-right">Points</th>
@@ -636,6 +683,25 @@ export const GlobalRankings = () => {
                                                 </td>
                                                 <td className="px-3 md:px-5 py-4 text-center text-slate-300 font-semibold">
                                                     {c.racesCount}
+                                                </td>
+                                                <td className="hidden md:table-cell px-4 py-4 text-center">
+                                                    {(() => {
+                                                        const bibs = getBibCount(c.id);
+                                                        if (bibs === 0) return <span className="text-slate-600 font-mono text-xs">—</span>;
+                                                        return (
+                                                            <span
+                                                                title={effectiveType === 'all' ? `${bibs} course${bibs > 1 ? 's' : ''} disputée${bibs > 1 ? 's' : ''} avec le Dossard Jaune` : `${bibs} course${bibs > 1 ? 's' : ''} disputée${bibs > 1 ? 's' : ''} avec le Dossard Rouge`}
+                                                                className={clsx(
+                                                                    'inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg font-mono font-black text-xs border',
+                                                                    effectiveType === 'all'
+                                                                        ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40'
+                                                                        : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                                                )}
+                                                            >
+                                                                {bibs}
+                                                            </span>
+                                                        );
+                                                    })()}
                                                 </td>
                                                 <td className="hidden sm:table-cell px-4 md:px-5 py-4 text-center">
                                                     <span

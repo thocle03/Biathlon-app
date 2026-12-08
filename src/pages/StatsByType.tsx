@@ -6,6 +6,8 @@ import { Trophy, Star, Timer, Target, Snowflake, Zap, MapPin } from 'lucide-reac
 
 import { useLocation } from '../context/LocationContext';
 import { getFirstName } from '../utils/formatName';
+import { computeBibCarries, computeSeasonProgression } from '../utils/bibs';
+import { SeasonProgressionChart } from '../components/SeasonProgressionChart';
 
 interface StatsByTypeProps {
     type: RaceMode;
@@ -152,6 +154,22 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
     // Filter races for best times/shooters
     const filteredEventIds = filteredEvents.map(e => e.id);
     const currentPeriodRaces = allRaces.filter(r => filteredEventIds.includes(r.eventId));
+
+    const compNameMap = new Map<number, string>();
+    competitors.forEach(c => {
+        if (c.id !== undefined) compNameMap.set(c.id, c.name);
+    });
+    const siteBibs = computeBibCarries(events, allRaces, location);
+    const getRedBibCount = (compId?: number): number => {
+        if (compId === undefined) return 0;
+        const summary = selectedYear === 'all'
+            ? siteBibs.totalsByCompetitor.get(compId)
+            : siteBibs.bySeason.get(selectedYear)?.byCompetitor.get(compId);
+        return summary?.redBibByDiscipline[type] || 0;
+    };
+    const progressionData = selectedYear !== 'all'
+        ? computeSeasonProgression(filteredEvents, allRaces, 7)
+        : null;
 
     // Calculate Best Laps and Averages
     const racePerformances: { competitorId: number; avgTime: number; raceId: number; lapsCount: number }[] = [];
@@ -416,6 +434,16 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                     {/* Right Column - Rankings */}
                     <div className={type === 'relay' ? "lg:col-span-3" : "lg:col-span-2"}>
                         <div className="space-y-8">
+                            {progressionData && progressionData.events.length >= 2 && (
+                                <SeasonProgressionChart
+                                    data={progressionData}
+                                    competitorNameMap={compNameMap}
+                                    title={`Course au Petit Globe ${title} (${location}) ${selectedYear}`}
+                                    subtitle={`Évolution des points sur ${progressionData.events.length} courses de ${title.toLowerCase()}`}
+                                    accent="red"
+                                />
+                            )}
+
                             <div className="glass-panel p-6 rounded-2xl border-t-4 border-t-yellow-500">
                                 <h2 className="text-xl font-semibold mb-6 flex items-center gap-2">
                                     <Star className="w-5 h-5 text-yellow-500" />
@@ -429,6 +457,7 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                                                 <th className="pb-3 font-medium">Rang</th>
                                                 <th className="pb-3 font-medium">Concurrent</th>
                                                 <th className="pb-3 font-medium text-center">Courses</th>
+                                                <th className="pb-3 font-medium text-center">🔴 Rouge</th>
                                                 <th className="pb-3 font-medium text-center">Victoires</th>
                                                 <th className="pb-3 font-medium text-center">Podiums</th>
                                                 <th className="pb-3 font-medium text-right">Points</th>
@@ -446,6 +475,21 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
                                                         <div className="font-semibold text-lg">{getFirstName(c.name)}</div>
                                                     </td>
                                                     <td className="py-4 text-center text-slate-300">{c.racesCount}</td>
+                                                    <td className="py-4 text-center">
+                                                        {(() => {
+                                                            const r = getRedBibCount(c.id);
+                                                            return r > 0 ? (
+                                                                <span
+                                                                    title={`${r} course${r > 1 ? 's' : ''} en Dossard Rouge (${title} · ${location})`}
+                                                                    className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-rose-500/20 text-rose-300 border border-rose-500/40 font-mono font-bold text-xs"
+                                                                >
+                                                                    {r}
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-slate-600 text-xs">—</span>
+                                                            );
+                                                        })()}
+                                                    </td>
                                                     <td className="py-4 text-center">
                                                         <span className="inline-flex items-center justify-center w-8 h-8 rounded-full bg-emerald-500/20 text-emerald-400 font-bold">
                                                             {c.wins}

@@ -37,6 +37,7 @@ import { useLocation } from '../context/LocationContext';
 import { computeAllGlobes, getEventPoints, type CompetitorGlobeStats } from '../utils/globes';
 import { getFirstName } from '../utils/formatName';
 import { getCachedAiAnalysis, type AthleteAiProfile } from '../utils/aiEngine';
+import { computeBibCarries, type BibHistoryBySeason, type CompetitorBibSummary } from '../utils/bibs';
 
 interface ComputedRaceMetrics {
     race: Race;
@@ -268,6 +269,13 @@ export const CompetitorProfile = () => {
     }, [allCompetitors, allEventsGlobal, allRacesInDb]);
 
     const globeStats = globesResult?.getCompetitorStats(compId);
+
+    const globalBibs = useMemo(() => {
+        if (!allEventsGlobal || !allRacesInDb) return null;
+        return computeBibCarries(allEventsGlobal, allRacesInDb);
+    }, [allEventsGlobal, allRacesInDb]);
+
+    const competitorBibTotals = globalBibs?.totalsByCompetitor.get(compId);
 
     const aiProfile = useMemo<AthleteAiProfile | null>(() => {
         if (!allCompetitors || !allEventsGlobal || !allRacesInDb || allRacesInDb.length === 0) return null;
@@ -758,6 +766,8 @@ export const CompetitorProfile = () => {
                 <CompetitorPalmaresView
                     competitor={competitor}
                     globeStats={globeStats}
+                    bibTotals={competitorBibTotals}
+                    bibsBySeason={globalBibs?.bySeason}
                     navigate={navigate}
                 />
             )}
@@ -2099,10 +2109,14 @@ const SkiAnalysisView = ({
 const CompetitorPalmaresView = ({
     competitor,
     globeStats,
+    bibTotals,
+    bibsBySeason,
     navigate
 }: {
     competitor: any;
     globeStats?: CompetitorGlobeStats;
+    bibTotals?: CompetitorBibSummary;
+    bibsBySeason?: Map<number, BibHistoryBySeason>;
     navigate: any;
 }) => {
     const grosCount = globeStats?.grosGlobesCount || 0;
@@ -2111,6 +2125,15 @@ const CompetitorPalmaresView = ({
     const podiumsCount = globeStats?.totalPodiums || 0;
     const wonGlobes = globeStats?.wonGlobes || [];
     const yearlyRankings = globeStats?.yearlyRankings || [];
+    const yellowTotal = bibTotals?.yellowBibRaces || 0;
+    const redTotal = bibTotals?.totalRedBibRaces || 0;
+    const redByDisc = bibTotals?.redBibByDiscipline || {};
+    const allBibSeasons = bibsBySeason
+        ? Array.from(bibsBySeason.entries())
+            .map(([year, data]) => ({ year, summary: data.byCompetitor.get(competitor.id) }))
+            .filter(x => x.summary && (x.summary.yellowBibRaces > 0 || x.summary.totalRedBibRaces > 0))
+            .sort((a, b) => b.year - a.year)
+        : [];
 
     return (
         <div className="space-y-10">
@@ -2164,6 +2187,95 @@ const CompetitorPalmaresView = ({
                     <div className="text-[11px] text-purple-200/70">Top 3 sur l'ensemble des courses</div>
                 </div>
             </div>
+
+            {/* Bibs Carried Section (Dossard Jaune & Dossards Rouges) */}
+            {(yellowTotal > 0 || redTotal > 0) && (
+                <div className="p-6 rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-md space-y-5">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                        <div>
+                            <h2 className="text-xl font-black text-white flex items-center gap-2">
+                                <span>🟡🔴</span>
+                                <span>Dossards de Leader Portés</span>
+                            </h2>
+                            <p className="text-xs text-slate-400">
+                                Nombre de courses disputées en tant que leader mondial (Jaune) ou leader d'une spécialité (Rouge)
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {/* Yellow Bib Total */}
+                        <div className="p-5 rounded-2xl border border-yellow-500/35 bg-gradient-to-br from-yellow-500/15 to-amber-500/5 flex items-center justify-between">
+                            <div>
+                                <div className="text-xs font-black uppercase tracking-wider text-yellow-400">Dossard Jaune</div>
+                                <div className="text-3xl font-black font-mono text-yellow-300 mt-1">
+                                    {yellowTotal} <span className="text-sm font-bold text-yellow-200/70">course{yellowTotal > 1 ? 's' : ''}</span>
+                                </div>
+                                <div className="text-[11px] text-yellow-200/70 mt-1">N°1 mondial au départ d'une course</div>
+                            </div>
+                            <div className="w-12 h-12 rounded-2xl bg-yellow-500/20 border border-yellow-400/40 flex items-center justify-center text-2xl">
+                                🟡
+                            </div>
+                        </div>
+
+                        {/* Red Bib Total & Specialty Breakdown */}
+                        <div className="p-5 rounded-2xl border border-rose-500/35 bg-gradient-to-br from-rose-500/15 to-red-500/5 flex flex-col justify-between gap-3">
+                            <div className="flex items-center justify-between">
+                                <div>
+                                    <div className="text-xs font-black uppercase tracking-wider text-rose-400">Dossards Rouges</div>
+                                    <div className="text-3xl font-black font-mono text-rose-300 mt-1">
+                                        {redTotal} <span className="text-sm font-bold text-rose-200/70">course{redTotal > 1 ? 's' : ''}</span>
+                                    </div>
+                                </div>
+                                <div className="w-12 h-12 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-2xl">
+                                    🔴
+                                </div>
+                            </div>
+                            {Object.keys(redByDisc).length > 0 && (
+                                <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10">
+                                    {Object.entries(redByDisc).map(([disc, count]) => (
+                                        <span
+                                            key={disc}
+                                            className="px-2.5 py-1 rounded-lg bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-200 font-mono"
+                                        >
+                                            {DISCIPLINE_LABELS[disc] || disc} : {count}
+                                        </span>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                    </div>
+
+                    {/* Per-season bib history */}
+                    {allBibSeasons.length > 0 && (
+                        <div className="pt-3 border-t border-white/10">
+                            <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2.5">
+                                Détail par saison (y compris saison en cours)
+                            </div>
+                            <div className="flex flex-wrap gap-2">
+                                {allBibSeasons.map(({ year, summary }) => (
+                                    <div
+                                        key={year}
+                                        className="flex flex-wrap items-center gap-2 px-3 py-2 rounded-xl bg-black/30 border border-white/10 text-xs"
+                                    >
+                                        <span className="font-mono font-black text-white">{year}</span>
+                                        {summary!.yellowBibRaces > 0 && (
+                                            <span className="px-2 py-0.5 rounded-md bg-yellow-500/20 text-yellow-300 font-mono font-bold">
+                                                🟡 {summary!.yellowBibRaces}
+                                            </span>
+                                        )}
+                                        {Object.entries(summary!.redBibByDiscipline).map(([disc, cnt]) => (
+                                            <span key={disc} className="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-300 font-mono font-bold">
+                                                🔴 {DISCIPLINE_LABELS[disc] || disc} {cnt}
+                                            </span>
+                                        ))}
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
 
             {/* Won Globes Section */}
             <div className="space-y-4">
