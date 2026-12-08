@@ -11,7 +11,6 @@ import {
     MapPin,
     Calendar,
     Zap,
-    TrendingUp,
     ExternalLink
 } from 'lucide-react';
 import clsx from 'clsx';
@@ -155,7 +154,6 @@ export const CompetitorRaceAnalysis = () => {
         () => (race ? db.races.where('eventId').equals(race.eventId).toArray() : []),
         [race]
     );
-    const allCompetitors = useLiveQuery(() => db.competitors.toArray());
 
     const analysis = useMemo(() => {
         if (!race || !event || !eventRaces) return null;
@@ -168,16 +166,11 @@ export const CompetitorRaceAnalysis = () => {
         const rank = completed.findIndex(r => r.id === race.id) + 1;
         const points = rank > 0 ? getEventPoints(event, rank) : 0;
 
-        // Reference competitor: Winner (or 2nd place if this athlete won!)
-        const refRace = rank === 1 ? (completed[1] || completed[0]) : completed[0];
-        const refCompName = allCompetitors?.find(c => c.id === refRace?.competitorId)?.name;
-
         const myTimeline = extractRaceTimeline(race, isIndividual);
         const allTimelines = completed.map(r => ({
             race: r,
             tl: extractRaceTimeline(r, isIndividual),
         }));
-        const refTimeline = refRace ? extractRaceTimeline(refRace, isIndividual) : null;
 
         // Ski rank
         const skiSorted = allTimelines
@@ -232,25 +225,6 @@ export const CompetitorRaceAnalysis = () => {
             };
         });
 
-        // Cumulative gap chart points vs reference (Winner / 2nd) and vs Field Average
-        const gapChartPoints = myTimeline.checkpoints
-            .map((cp, idx) => {
-                if (cp.cumulativeMs === null) return null;
-                const refMs = refTimeline?.checkpoints[idx]?.cumulativeMs ?? null;
-                const fieldVals = allTimelines
-                    .map(x => x.tl.checkpoints[idx]?.cumulativeMs)
-                    .filter((v): v is number => v !== null && v > 0);
-                const fieldAvg = fieldVals.length > 0 ? fieldVals.reduce((a, b) => a + b, 0) / fieldVals.length : null;
-
-                return {
-                    label: cp.label,
-                    myMs: cp.cumulativeMs,
-                    gapToRefSec: refMs !== null ? (cp.cumulativeMs - refMs) / 1000 : null,
-                    gapToAvgSec: fieldAvg !== null ? (cp.cumulativeMs - fieldAvg) / 1000 : null,
-                };
-            })
-            .filter((x): x is NonNullable<typeof x> => x !== null);
-
         const totalShots = isIndividual ? 20 : 10;
         const totalErrors = shootErrors.reduce((a, b) => a + b, 0);
         const totalHits = Math.max(0, totalShots - totalErrors);
@@ -266,20 +240,18 @@ export const CompetitorRaceAnalysis = () => {
             participants: completed.length,
             points,
             gapToWinner: completed[0]?.totalTime && race.totalTime ? race.totalTime - completed[0].totalTime : 0,
-            refLabel: rank === 1 ? `vs 2e (${getFirstName(refCompName)})` : `vs Vainqueur (${getFirstName(refCompName)})`,
             myTimeline,
             skiRank: skiRank > 0 ? skiRank : null,
             skiFieldSize: skiSorted.length,
             lapStats,
             shootStats,
-            gapChartPoints,
             totalShots,
             totalHits,
             totalErrors,
             shootPct: Math.round((totalHits / totalShots) * 100),
             fastestLap,
         };
-    }, [race, event, eventRaces, allCompetitors]);
+    }, [race, event, eventRaces]);
 
     if (!competitor || !race || !event || !analysis) return null;
 
@@ -432,14 +404,6 @@ export const CompetitorRaceAnalysis = () => {
                 </div>
             </section>
 
-            {/* GAP PROGRESSION CHART VS WINNER & FIELD AVG */}
-            {analysis.gapChartPoints.length >= 2 && (
-                <RaceGapChart
-                    points={analysis.gapChartPoints}
-                    refLabel={analysis.refLabel}
-                />
-            )}
-
             {/* LAP-BY-LAP & SHOOT-BY-SHOOT TIMELINE */}
             <section className="space-y-4">
                 <div className="flex items-center gap-3">
@@ -572,194 +536,5 @@ export const CompetitorRaceAnalysis = () => {
                 </div>
             </section>
         </div>
-    );
-};
-
-/* ============================================================================
- * SVG GAP CHART: CUMULATIVE TIME GAP AT EACH CHECKPOINT
- * ==========================================================================*/
-const RaceGapChart = ({
-    points,
-    refLabel,
-}: {
-    points: { label: string; myMs: number; gapToRefSec: number | null; gapToAvgSec: number | null }[];
-    refLabel: string;
-}) => {
-    const width = 880;
-    const height = 250;
-    const padL = 56;
-    const padR = 28;
-    const padT = 24;
-    const padB = 38;
-    const plotW = width - padL - padR;
-    const plotH = height - padT - padB;
-
-    const allVals = points
-        .flatMap(p => [p.gapToRefSec, p.gapToAvgSec])
-        .filter((v): v is number => v !== null && isFinite(v));
-
-    if (allVals.length === 0) return null;
-
-    const minVal = Math.min(0, ...allVals);
-    const maxVal = Math.max(0, ...allVals);
-    const pad = Math.max(2, (maxVal - minVal) * 0.15);
-    const yMin = Math.floor(minVal - pad);
-    const yMax = Math.ceil(maxVal + pad);
-    const ySpan = Math.max(1, yMax - yMin);
-
-    // Note: negative gap = AHEAD (faster, better!) -> plot HIGHER on chart so UP = gaining time!
-    const getX = (i: number) =>
-        points.length === 1 ? padL + plotW / 2 : padL + (i / (points.length - 1)) * plotW;
-    const getY = (sec: number) => padT + ((sec - yMin) / ySpan) * plotH;
-
-    const zeroY = getY(0);
-
-    const refPolyline = points
-        .map((p, i) => (p.gapToRefSec !== null ? `${getX(i)},${getY(p.gapToRefSec)}` : null))
-        .filter(Boolean)
-        .join(' ');
-
-    const avgPolyline = points
-        .map((p, i) => (p.gapToAvgSec !== null ? `${getX(i)},${getY(p.gapToAvgSec)}` : null))
-        .filter(Boolean)
-        .join(' ');
-
-    return (
-        <section className="p-6 rounded-3xl border border-white/10 bg-slate-900/60 backdrop-blur-md space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="flex items-center gap-3">
-                    <div className="w-10 h-10 rounded-2xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-400">
-                        <TrendingUp className="w-5 h-5" />
-                    </div>
-                    <div>
-                        <h2 className="text-lg sm:text-xl font-black text-white">Courbe d'Écart en Temps Réel</h2>
-                        <p className="text-xs text-slate-400">
-                            Au-dessus de 0.0s = en avance (plus rapide) · En dessous = en retard
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3 text-xs">
-                    <span className="inline-flex items-center gap-1.5 text-amber-300 font-bold">
-                        <span className="w-3 h-1 rounded-full bg-amber-400" />
-                        {refLabel}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-cyan-300 font-bold">
-                        <span className="w-3 h-1 rounded-full bg-cyan-400" />
-                        vs Moy. Peloton
-                    </span>
-                </div>
-            </div>
-
-            <div className="w-full overflow-x-auto">
-                <div className="min-w-[560px]">
-                    <svg viewBox={`0 0 ${width} ${height}`} className="w-full h-auto select-none">
-                        {/* Zero reference line */}
-                        <line
-                            x1={padL}
-                            y1={zeroY}
-                            x2={width - padR}
-                            y2={zeroY}
-                            stroke="rgba(255,255,255,0.28)"
-                            strokeWidth="1.5"
-                            strokeDasharray="5 4"
-                        />
-                        <text x={padL - 8} y={zeroY + 4} textAnchor="end" className="fill-slate-300 text-[11px] font-mono font-bold">
-                            0.0s
-                        </text>
-
-                        {/* Top / Bottom guide labels */}
-                        <text x={padL - 8} y={padT + 4} textAnchor="end" className="fill-emerald-400 text-[10px] font-mono">
-                            {yMin < 0 ? `${yMin}s` : `+${yMin}s`}
-                        </text>
-                        <text x={padL - 8} y={padT + plotH} textAnchor="end" className="fill-rose-400 text-[10px] font-mono">
-                            +{yMax}s
-                        </text>
-
-                        {/* Field Avg Curve */}
-                        {avgPolyline && (
-                            <polyline
-                                fill="none"
-                                stroke="#22d3ee"
-                                strokeWidth="2.5"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeDasharray="6 4"
-                                points={avgPolyline}
-                            />
-                        )}
-
-                        {/* Winner / Ref Curve */}
-                        {refPolyline && (
-                            <polyline
-                                fill="none"
-                                stroke="#fbbf24"
-                                strokeWidth="3"
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                points={refPolyline}
-                            />
-                        )}
-
-                        {/* Dots & Labels */}
-                        {points.map((p, i) => {
-                            const x = getX(i);
-                            return (
-                                <g key={p.label}>
-                                    <line
-                                        x1={x}
-                                        y1={padT}
-                                        x2={x}
-                                        y2={padT + plotH}
-                                        stroke="rgba(255,255,255,0.05)"
-                                    />
-                                    {p.gapToAvgSec !== null && (
-                                        <circle
-                                            cx={x}
-                                            cy={getY(p.gapToAvgSec)}
-                                            r="3.5"
-                                            fill="#22d3ee"
-                                            stroke="#0f172a"
-                                            strokeWidth="1.5"
-                                        />
-                                    )}
-                                    {p.gapToRefSec !== null && (
-                                        <>
-                                            <circle
-                                                cx={x}
-                                                cy={getY(p.gapToRefSec)}
-                                                r="5"
-                                                fill="#fbbf24"
-                                                stroke="#0f172a"
-                                                strokeWidth="2"
-                                            />
-                                            <text
-                                                x={x}
-                                                y={getY(p.gapToRefSec) - 9}
-                                                textAnchor="middle"
-                                                className={clsx(
-                                                    'text-[10px] font-mono font-bold',
-                                                    p.gapToRefSec <= 0 ? 'fill-emerald-300' : 'fill-amber-200'
-                                                )}
-                                            >
-                                                {p.gapToRefSec > 0 ? `+${p.gapToRefSec.toFixed(1)}s` : `${p.gapToRefSec.toFixed(1)}s`}
-                                            </text>
-                                        </>
-                                    )}
-                                    <text
-                                        x={x}
-                                        y={height - 12}
-                                        textAnchor="middle"
-                                        className="fill-slate-400 text-[11px] font-bold"
-                                    >
-                                        {p.label}
-                                    </text>
-                                </g>
-                            );
-                        })}
-                    </svg>
-                </div>
-            </div>
-        </section>
     );
 };
