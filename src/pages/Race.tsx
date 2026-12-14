@@ -2,9 +2,11 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Race as RaceType, type Competitor } from '../db/db';
-import { Play, Flag, ArrowLeft, RotateCcw } from 'lucide-react';
+import { Play, Flag, ArrowLeft, RotateCcw, Undo2, Volume2, VolumeX } from 'lucide-react';
 import clsx from 'clsx';
+import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
+import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
 
 // Format helper: ms -> MM:SS.t
 const formatTime = (ms: number) => {
@@ -35,13 +37,35 @@ export const Race = () => {
 
     // Global refresh trigger for timers
     const [now, setNow] = useState(Date.now());
+    const [soundOn, setSoundOn] = useState<boolean>(isSoundEnabled);
+    const [countdown, setCountdown] = useState<number | null>(null);
 
     useEffect(() => {
         const interval = setInterval(() => setNow(Date.now()), 100); // 10Hz update
         return () => clearInterval(interval);
     }, []);
 
-    const handleSplit = async (race: RaceType, currentPhase: string) => {
+    const toggleSound = () => {
+        const next = !soundOn;
+        setSoundOn(next);
+        setSoundEnabled(next);
+        if (next) playSplitBeep();
+    };
+
+    const startWithCountdown = () => {
+        if (!mainRace || mainRace.splits.start || countdown !== null) return;
+        setCountdown(3);
+        playCountdownTick();
+        setTimeout(() => { setCountdown(2); playCountdownTick(); }, 1000);
+        setTimeout(() => { setCountdown(1); playCountdownTick(); }, 2000);
+        setTimeout(() => {
+            setCountdown(null);
+            playStartGo();
+            handleSplit(mainRace, 'start', true);
+        }, 3000);
+    };
+
+    const handleSplit = async (race: RaceType, currentPhase: string, silent = false) => {
         const currentTime = Date.now();
         const splits = { ...race.splits };
         const updates: Partial<RaceType> = {};
@@ -49,6 +73,7 @@ export const Race = () => {
         switch (currentPhase) {
             case 'start':
                 splits.start = currentTime;
+                if (!silent) playStartGo();
                 // If it's a duel, also start the opponent's timer
                 if (opponentRace && !opponentRace.splits.start) {
                     const opponentSplits = { ...opponentRace.splits, start: currentTime };
@@ -57,24 +82,42 @@ export const Race = () => {
                 break;
             case 'lap1':
                 splits.lap1 = currentTime; // Fin Tour 1 / Entrée Tir 1
+                if (!silent) playSplitBeep();
                 break;
             case 'shoot1':
                 splits.shoot1 = currentTime; // Sortie Tir 1
+                if (!silent) playSplitBeep();
                 break;
             case 'lap2':
                 splits.lap2 = currentTime; // Fin Tour 2 / Entrée Tir 2
+                if (!silent) playSplitBeep();
                 break;
             case 'shoot2':
                 splits.shoot2 = currentTime; // Sortie Tir 2
+                if (!silent) playSplitBeep();
                 break;
             case 'finish':
                 splits.finish = currentTime;
                 updates.totalTime = splits.finish - (splits.start || 0);
+                if (!silent) playStartGo();
                 break;
         }
 
         updates.splits = splits;
         await db.races.update(race.id!, updates);
+    };
+
+    const handleUndoLastSplit = async (race: RaceType) => {
+        const splits = { ...race.splits };
+        const order: (keyof typeof splits)[] = ['finish', 'shoot2', 'lap2', 'shoot1', 'lap1', 'start'];
+        const lastKey = order.find(k => splits[k] !== undefined);
+        if (!lastKey) return;
+        delete splits[lastKey];
+        const updates: Partial<RaceType> = { splits };
+        if (lastKey === 'finish') updates.totalTime = undefined;
+        await db.races.update(race.id!, updates);
+        playUndoBeep();
+        toast('Dernier clic annulé', { icon: '↩️' });
     };
 
     const handleShooting = async (race: RaceType, hits: number, round: 1 | 2) => {
@@ -106,12 +149,41 @@ export const Race = () => {
 
     return (
         <div className="space-y-6">
-            <div className="sticky top-0 z-20 bg-slate-900/80 backdrop-blur-md p-4 rounded-b-2xl border-b border-white/10 shadow-2xl flex items-center justify-between">
+            <div className="sticky top-0 z-20 bg-slate-900/80 backdrop-blur-md p-4 rounded-b-2xl border-b border-white/10 shadow-2xl flex items-center justify-between gap-3">
                 <button onClick={() => navigate(-1)} className="p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6" />
                 </button>
-                <div className="text-xl font-bold text-slate-400">Chronométrage Course</div>
-                <div className="w-10"></div>
+                <div className="text-lg sm:text-xl font-bold text-slate-300 flex items-center gap-3">
+                    <span>Chronométrage Course</span>
+                    {countdown !== null && (
+                        <span className="px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-black font-mono text-lg animate-ping">
+                            {countdown}
+                        </span>
+                    )}
+                </div>
+                <div className="flex items-center gap-2">
+                    {!mainRace.splits.start && countdown === null && (
+                        <button
+                            onClick={startWithCountdown}
+                            className="px-3 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-300 text-xs font-bold transition-all"
+                            title="Lancer avec compte à rebours 3-2-1 BIP"
+                        >
+                            3-2-1 BIP
+                        </button>
+                    )}
+                    <button
+                        onClick={toggleSound}
+                        title={soundOn ? 'Couper les bips sonores' : 'Activer les bips sonores'}
+                        className={clsx(
+                            'p-2 rounded-xl border transition-colors',
+                            soundOn
+                                ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300'
+                                : 'bg-white/5 border-white/10 text-slate-500'
+                        )}
+                    >
+                        {soundOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+                    </button>
+                </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -122,6 +194,7 @@ export const Race = () => {
                     now={now}
                     onSplit={(phase) => handleSplit(mainRace, phase)}
                     onShooting={(hits, round) => handleShooting(mainRace, hits, round)}
+                    onUndo={() => handleUndoLastSplit(mainRace)}
                     onReset={() => resetRace(mainRace)}
                 />
 
@@ -133,6 +206,7 @@ export const Race = () => {
                         now={now}
                         onSplit={(phase) => handleSplit(opponentRace, phase)}
                         onShooting={(hits, round) => handleShooting(opponentRace, hits, round)}
+                        onUndo={() => handleUndoLastSplit(opponentRace)}
                         onReset={() => resetRace(opponentRace)}
                     />
                 )}
@@ -141,12 +215,13 @@ export const Race = () => {
     );
 };
 
-const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onReset }: {
+const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onUndo, onReset }: {
     racer: RaceType;
     competitor: Competitor;
     now: number;
     onSplit: (phase: string) => void;
     onShooting: (hits: number, round: 1 | 2) => void;
+    onUndo: () => void;
     onReset: () => void;
 }) => {
     // Determine Phase based on existing splits
@@ -188,9 +263,19 @@ const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onReset }: {
                     </div>
                 </div>
                 {racer.splits.start && (
-                    <button onClick={onReset} className="p-2 text-slate-500 hover:text-red-500">
-                        <RotateCcw className="w-5 h-5" />
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                        <button
+                            onClick={onUndo}
+                            title="Annuler le dernier clic"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-colors"
+                        >
+                            <Undo2 className="w-4 h-4" />
+                            <span>Annuler</span>
+                        </button>
+                        <button onClick={onReset} title="Tout réinitialiser" className="p-2 text-slate-500 hover:text-red-500">
+                            <RotateCcw className="w-5 h-5" />
+                        </button>
+                    </div>
                 )}
             </div>
 

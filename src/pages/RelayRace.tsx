@@ -1,12 +1,14 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/db';
-import { Play, Square, Flag, CheckCircle, Timer } from 'lucide-react';
+import { db, type Race as RaceType } from '../db/db';
+import { Play, Square, Flag, CheckCircle, Timer, Undo2, Volume2, VolumeX } from 'lucide-react';
 import toast from 'react-hot-toast';
 // @ts-ignore
 import confetti from 'canvas-confetti';
+import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
+import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
 
 export const RelayRace = () => {
     const { id } = useParams();
@@ -20,14 +22,13 @@ export const RelayRace = () => {
     const [timer, setTimer] = useState(0);
     const [isRunning, setIsRunning] = useState(false);
     const [startTime, setStartTime] = useState<number | null>(null);
+    const [soundOn, setSoundOn] = useState<boolean>(isSoundEnabled);
+    const [countdown, setCountdown] = useState<number | null>(null);
 
     // Filter by team
     const team1Races = allRaces?.filter(r => r.teamId === 1).sort((a, b) => a.passageNumber! - b.passageNumber!) || [];
     const team2Races = allRaces?.filter(r => r.teamId === 2).sort((a, b) => a.passageNumber! - b.passageNumber!) || [];
 
-    // Current indices (which leg is running)
-    // 0 = first runner, 1 = second runner...
-    // If indices >= length, team finished.
     const [team1Index, setTeam1Index] = useState(0);
     const [team2Index, setTeam2Index] = useState(0);
 
@@ -45,13 +46,13 @@ export const RelayRace = () => {
 
     // Timer Logic
     useEffect(() => {
-        let interval: any;
+        let interval: ReturnType<typeof setInterval> | undefined;
         if (isRunning) {
             interval = setInterval(() => {
                 setTimer(Date.now() - (startTime || Date.now()));
             }, 100);
         }
-        return () => clearInterval(interval);
+        return () => { if (interval) clearInterval(interval); };
     }, [isRunning, startTime]);
 
     const formatTime = (ms: number) => {
@@ -62,12 +63,34 @@ export const RelayRace = () => {
         return `${minutes}:${seconds.toString().padStart(2, '0')}.${tenths}`;
     };
 
+    const toggleSound = () => {
+        const next = !soundOn;
+        setSoundOn(next);
+        setSoundEnabled(next);
+        if (next) playSplitBeep();
+    };
+
     const handleStart = () => {
         setStartTime(Date.now());
         setIsRunning(true);
+        playStartGo();
     };
 
-    const getName = (id: number) => getFirstName(competitors?.find(c => c.id === id)?.name) || 'Inconnu';
+    const handleStartWithCountdown = () => {
+        if (isRunning || countdown !== null) return;
+        setCountdown(3);
+        playCountdownTick();
+        setTimeout(() => { setCountdown(2); playCountdownTick(); }, 1000);
+        setTimeout(() => { setCountdown(1); playCountdownTick(); }, 2000);
+        setTimeout(() => {
+            setCountdown(null);
+            playStartGo();
+            setStartTime(Date.now());
+            setIsRunning(true);
+        }, 3000);
+    };
+
+    const getName = (cid: number) => getFirstName(competitors?.find(c => c.id === cid)?.name) || 'Inconnu';
 
     const handleRecordSplit = async (teamId: 1 | 2, action: 'lap1' | 'shoot1' | 'finish', value?: number) => {
         if (!startTime) return;
@@ -79,32 +102,78 @@ export const RelayRace = () => {
 
         const currentRace = races[index];
         const currentTime = Date.now() - startTime;
-        const updates: any = { splits: { ...currentRace.splits } };
+        const updates: Partial<RaceType> = { splits: { ...currentRace.splits } };
 
         if (action === 'lap1') {
-            updates.splits.lap1 = currentTime;
+            updates.splits!.lap1 = currentTime;
             await db.races.update(currentRace.id!, updates);
-            toast.success(`Fin Tour 1 (Team ${teamId})`);
+            playSplitBeep();
+            toast.success(`Fin Tour 1 (Équipe ${teamId})`);
         } else if (action === 'shoot1') {
-            updates.splits.shoot1 = currentTime;
-            updates.shooting1 = { errors: value || 0 }; // Record errors
-            updates.penaltyCount = (updates.penaltyCount || 0) + (value || 0);
+            updates.splits!.shoot1 = currentTime;
+            updates.shooting1 = { errors: value || 0 };
+            updates.penaltyCount = value || 0;
             await db.races.update(currentRace.id!, updates);
-            toast.success(`Tir ${value} fautes (Team ${teamId})`);
+            playSplitBeep();
+            toast.success(`Tir ${value} fautes (Équipe ${teamId})`);
         } else if (action === 'finish') {
-            updates.splits.finish = currentTime;
+            updates.splits!.finish = currentTime;
             updates.totalTime = currentTime;
             await db.races.update(currentRace.id!, updates);
+            playStartGo();
 
             if (teamId === 1) setTeam1Index(i => i + 1);
             else setTeam2Index(i => i + 1);
 
             const isLast = index === races.length - 1;
             if (isLast) {
-                toast.success(`TEAM ${teamId} TERMINE !!`, { icon: '🏆' });
+                toast.success(`ÉQUIPE ${teamId} TERMINE !!`, { icon: '🏆' });
             } else {
-                toast.success(`Passage de relais (Team ${teamId})`);
+                toast.success(`Passage de relais (Équipe ${teamId})`);
             }
+        }
+    };
+
+    const handleUndoTeam = async (teamId: 1 | 2) => {
+        const races = teamId === 1 ? team1Races : team2Races;
+        const index = teamId === 1 ? team1Index : team2Index;
+
+        const currentRace = index < races.length ? races[index] : null;
+        if (currentRace) {
+            const splits = { ...currentRace.splits };
+            if (splits.shoot1 !== undefined) {
+                delete splits.shoot1;
+                await db.races.update(currentRace.id!, {
+                    splits,
+                    shooting1: undefined,
+                    penaltyCount: 0
+                });
+                playUndoBeep();
+                toast(`Tir annulé (Équipe ${teamId})`, { icon: '↩️' });
+                return;
+            }
+            if (splits.lap1 !== undefined) {
+                delete splits.lap1;
+                await db.races.update(currentRace.id!, { splits });
+                playUndoBeep();
+                toast(`Fin de tour annulée (Équipe ${teamId})`, { icon: '↩️' });
+                return;
+            }
+        }
+
+        // Otherwise roll back the finish of the previous leg
+        if (index > 0) {
+            const prevRace = races[index - 1];
+            const splits = { ...prevRace.splits };
+            delete splits.finish;
+            await db.races.update(prevRace.id!, {
+                splits,
+                totalTime: undefined
+            });
+            if (teamId === 1) setTeam1Index(index - 1);
+            else setTeam2Index(index - 1);
+            playUndoBeep();
+            toast(`Relais précédent rouvert (Équipe ${teamId})`, { icon: '↩️' });
         }
     };
 
@@ -126,11 +195,15 @@ export const RelayRace = () => {
         }
     }, [team1CachedTime, team2CachedTime]);
 
-    if (!event || !team1Races.length) return <div>Chargement...</div>;
+    if (!event || !team1Races.length) return <div className="p-8">Chargement...</div>;
 
-    const renderTeamRow = (teamId: 1 | 2, races: any[], currentIndex: number) => {
+    const renderTeamRow = (teamId: 1 | 2, races: RaceType[], currentIndex: number) => {
         const isFinished = currentIndex >= races.length;
         const currentRace = !isFinished ? races[currentIndex] : null;
+        const canUndo = Boolean(
+            (currentRace && (currentRace.splits.lap1 !== undefined || currentRace.splits.shoot1 !== undefined)) ||
+            currentIndex > 0
+        );
 
         return (
             <div className={`w-full glass-panel p-6 rounded-xl border-l-8 ${teamId === 1 ? 'border-blue-500 bg-slate-800/80' : 'border-emerald-500 bg-slate-800/80'} shadow-xl`}>
@@ -149,7 +222,7 @@ export const RelayRace = () => {
                             ) : (
                                 <div className="animate-in fade-in">
                                     <span className="text-slate-400 text-xs uppercase font-bold tracking-wider">En piste</span>
-                                    <div className="text-xl font-bold text-white">{getName(currentRace.competitorId)}</div>
+                                    <div className="text-xl font-bold text-white">{getName(currentRace!.competitorId)}</div>
                                 </div>
                             )}
                         </div>
@@ -176,8 +249,8 @@ export const RelayRace = () => {
                                                     key={misses}
                                                     onClick={() => handleRecordSplit(teamId, 'shoot1', misses)}
                                                     className={`w-12 h-12 rounded-lg font-bold text-lg transition-all ${misses === 0 ? 'bg-green-500 hover:bg-green-400' :
-                                                            misses < 3 ? 'bg-yellow-500 hover:bg-yellow-400 text-black' :
-                                                                'bg-red-500 hover:bg-red-400'
+                                                        misses < 3 ? 'bg-yellow-500 hover:bg-yellow-400 text-black' :
+                                                            'bg-red-500 hover:bg-red-400'
                                                         } text-white shadow-lg transform hover:scale-110`}
                                                 >
                                                     {misses}
@@ -203,20 +276,32 @@ export const RelayRace = () => {
                         )}
                     </div>
 
-                    {/* Right: History Miniatures */}
-                    <div className="flex gap-2 overflow-x-auto max-w-md pb-2">
-                        {races.map((r, idx) => (
-                            <div
-                                key={r.id}
-                                className={`flex-shrink-0 w-12 h-12 rounded-lg flex items-center justify-center font-bold text-sm border ${idx === currentIndex ? 'bg-white text-slate-900 border-white ring-2 ring-blue-500 ring-offset-2 ring-offset-slate-900' :
+                    {/* Right: Undo + History Miniatures */}
+                    <div className="flex items-center gap-3">
+                        {canUndo && (
+                            <button
+                                onClick={() => handleUndoTeam(teamId)}
+                                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-xs font-bold transition-colors shrink-0"
+                                title="Annuler le dernier clic de cette équipe"
+                            >
+                                <Undo2 className="w-4 h-4" />
+                                Annuler
+                            </button>
+                        )}
+                        <div className="flex gap-2 overflow-x-auto max-w-md pb-1">
+                            {races.map((r, idx) => (
+                                <div
+                                    key={r.id}
+                                    className={`flex-shrink-0 w-12 h-12 rounded-lg flex items-center justify-center font-bold text-sm border ${idx === currentIndex ? 'bg-white text-slate-900 border-white ring-2 ring-blue-500 ring-offset-2 ring-offset-slate-900' :
                                         idx < currentIndex ? 'bg-slate-700 text-slate-400 border-slate-600' :
                                             'bg-slate-800/50 text-slate-600 border-slate-700/50'
-                                    }`}
-                                title={getName(r.competitorId)}
-                            >
-                                {idx + 1}
-                            </div>
-                        ))}
+                                        }`}
+                                    title={getName(r.competitorId)}
+                                >
+                                    {idx + 1}
+                                </div>
+                            ))}
+                        </div>
                     </div>
                 </div>
             </div>
@@ -229,7 +314,7 @@ export const RelayRace = () => {
 
             <div className="relative z-10 max-w-6xl mx-auto space-y-8">
                 {/* Header */}
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                         <button onClick={() => navigate(-1)} className="p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-colors backdrop-blur-md">
                             <Flag className="w-6 h-6" />
@@ -241,18 +326,41 @@ export const RelayRace = () => {
                     </div>
 
                     {/* Global Timer */}
-                    <div className="bg-slate-800/80 backdrop-blur-md px-8 py-4 rounded-2xl border border-white/10 flex items-center gap-6 shadow-2xl">
+                    <div className="bg-slate-800/80 backdrop-blur-md px-6 py-4 rounded-2xl border border-white/10 flex flex-wrap items-center gap-4 shadow-2xl">
                         <Timer className="w-8 h-8 text-blue-400" />
-                        <span className="text-5xl font-mono font-black tracking-widest min-w-[220px] text-center bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">
-                            {formatTime(timer)}
+                        <span className="text-5xl font-mono font-black tracking-widest min-w-[200px] text-center bg-clip-text text-transparent bg-gradient-to-r from-white to-slate-400">
+                            {countdown !== null ? `-${countdown}` : formatTime(timer)}
                         </span>
+                        <button
+                            onClick={toggleSound}
+                            className={clsx(
+                                "p-3 rounded-xl border transition-colors",
+                                soundOn
+                                    ? "bg-emerald-500/15 border-emerald-500/30 text-emerald-300 hover:bg-emerald-500/25"
+                                    : "bg-slate-900 border-white/10 text-slate-400 hover:text-white"
+                            )}
+                            title={soundOn ? "Son activé" : "Son coupé"}
+                        >
+                            {soundOn ? <Volume2 className="w-5 h-5" /> : <VolumeX className="w-5 h-5" />}
+                        </button>
                         {!isRunning ? (
-                            <button
-                                onClick={handleStart}
-                                className="w-14 h-14 bg-green-500 hover:bg-green-400 rounded-full flex items-center justify-center transition-all shadow-lg shadow-green-500/30 hover:scale-105"
-                            >
-                                <Play className="w-6 h-6 fill-current ml-1" />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    onClick={handleStartWithCountdown}
+                                    disabled={countdown !== null}
+                                    className="px-4 py-3 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/40 text-amber-300 font-bold text-sm transition-all disabled:opacity-50"
+                                    title="Départ avec compte à rebours sonore 3-2-1 BIP"
+                                >
+                                    {countdown !== null ? `${countdown}...` : '🔊 3-2-1 BIP'}
+                                </button>
+                                <button
+                                    onClick={handleStart}
+                                    className="w-14 h-14 bg-green-500 hover:bg-green-400 rounded-full flex items-center justify-center transition-all shadow-lg shadow-green-500/30 hover:scale-105"
+                                    title="Départ immédiat"
+                                >
+                                    <Play className="w-6 h-6 fill-current ml-1" />
+                                </button>
+                            </div>
                         ) : (
                             <button
                                 onClick={() => setIsRunning(false)}
