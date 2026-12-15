@@ -3,12 +3,15 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
     db,
+    type ShootingFormat,
     type ShootingMatch,
     type ShootingMatchParticipant,
     type ShootingStage,
+    type ShootingWeapon,
 } from '../db/db';
 import {
     SHOOTING_FORMAT_META,
+    SHOOTING_PRESTIGE_LEVELS,
     SHOOTING_WEAPON_META,
     autoRankParticipants,
     buildKnockoutQualifiersFromPools,
@@ -18,6 +21,7 @@ import {
     computeShotAccuracy,
     createDefaultSeries,
     createMatchParticipant,
+    generateAllPoolMatches,
     generateBracketMatches,
     getPrestigeMeta,
     recomputeParticipantTotals,
@@ -39,6 +43,10 @@ import {
     Sparkles,
     RotateCcw,
     Zap,
+    Settings2,
+    Users,
+    Pencil,
+    Layers,
 } from 'lucide-react';
 import clsx from 'clsx';
 import toast from 'react-hot-toast';
@@ -46,6 +54,27 @@ import toast from 'react-hot-toast';
 import confetti from 'canvas-confetti';
 
 type ViewTab = 'pools' | 'bracket' | 'matches' | 'standings';
+
+const STAGE_LABELS: Record<ShootingStage, string> = {
+    pool: 'Poule',
+    round_of_16: 'Huitième de finale',
+    quarter: 'Quart de finale',
+    semi: 'Demi-finale',
+    third_place: 'Petite Finale (3e)',
+    final: 'GRANDE FINALE',
+    league: 'Championnat',
+    duel: 'Duel / Triel',
+    relay: 'Relais',
+};
+
+const toDateInput = (d: Date | string) => {
+    const dt = new Date(d);
+    if (isNaN(dt.getTime())) return new Date().toISOString().split('T')[0];
+    const y = dt.getFullYear();
+    const m = String(dt.getMonth() + 1).padStart(2, '0');
+    const day = String(dt.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+};
 
 export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }) => {
     const { id } = useParams();
@@ -60,14 +89,40 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     const competitors = useLiveQuery(() => db.competitors.toArray());
 
     const [activeTab, setActiveTab] = useState<ViewTab | null>(null);
-    const [editingMatch, setEditingMatch] = useState<ShootingMatch | null>(null);
-    const [draftParticipants, setDraftParticipants] = useState<ShootingMatchParticipant[]>([]);
     const [copied, setCopied] = useState(false);
 
-    // Add free match modal
+    // Match scoring & structure editing modal
+    const [editingMatch, setEditingMatch] = useState<ShootingMatch | null>(null);
+    const [draftParticipants, setDraftParticipants] = useState<ShootingMatchParticipant[]>([]);
+    const [draftMatchLabel, setDraftMatchLabel] = useState('');
+    const [draftMatchStage, setDraftMatchStage] = useState<ShootingStage>('duel');
+    const [draftMatchGroup, setDraftMatchGroup] = useState('');
+    const [quickResultOnly, setQuickResultOnly] = useState(false);
+    const [showMatchRosterEditor, setShowMatchRosterEditor] = useState(false);
+
+    // Add custom match modal (works for pools, KO, league, duels)
     const [showAddMatch, setShowAddMatch] = useState(false);
     const [newMatchPlayers, setNewMatchPlayers] = useState<number[]>([]);
     const [newMatchLabel, setNewMatchLabel] = useState('');
+    const [newMatchStage, setNewMatchStage] = useState<ShootingStage>('duel');
+    const [newMatchGroup, setNewMatchGroup] = useState('');
+
+    // Edit contest metadata & participants modal
+    const [showEditContest, setShowEditContest] = useState(false);
+    const [editName, setEditName] = useState('');
+    const [editDate, setEditDate] = useState('');
+    const [editLocation, setEditLocation] = useState('');
+    const [editWeapon, setEditWeapon] = useState<ShootingWeapon>('rifle');
+    const [editFormat, setEditFormat] = useState<ShootingFormat>('poules_ko');
+    const [editPrestige, setEditPrestige] = useState(2);
+    const [editShots, setEditShots] = useState(10);
+    const [editPlayersPerMatch, setEditPlayersPerMatch] = useState<2 | 3>(2);
+    const [editParticipantIds, setEditParticipantIds] = useState<number[]>([]);
+    const [quickAthleteName, setQuickAthleteName] = useState('');
+
+    // Edit Pools modal
+    const [showEditPools, setShowEditPools] = useState(false);
+    const [draftPools, setDraftPools] = useState<Record<string, number[]>>({});
 
     const compNameMap = useMemo(() => {
         const m = new Map<number, string>();
@@ -120,18 +175,174 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     const pMeta = getPrestigeMeta(contest.prestige);
     const totalMatches = (matches || []).length;
     const finishedCount = (matches || []).filter(m => m.status === 'finished').length;
+    const poolNames = Object.keys(contest.poolAssignments || {});
 
     const getName = (cid: number) => compNameMap.get(cid) || 'Inconnu';
 
     // -------------------------------------------------------------------------
-    // MATCH EDITING (PAS DE TIR INTERACTIF)
+    // CONTEST METADATA & PARTICIPANTS EDITOR
     // -------------------------------------------------------------------------
-    const openMatchModal = (match: ShootingMatch) => {
-        if (readOnly) return;
-        if (match.participants.length < 2) {
-            toast('En attente des qualifiés du tour précédent', { icon: '⏳' });
+    const openEditContestModal = () => {
+        setEditName(contest.name);
+        setEditDate(toDateInput(contest.date));
+        setEditLocation(contest.location || '');
+        setEditWeapon(contest.weapon);
+        setEditFormat(contest.format);
+        setEditPrestige(contest.prestige);
+        setEditShots(contest.shotsPerMatch);
+        setEditPlayersPerMatch(contest.playersPerMatch);
+        setEditParticipantIds([...contest.participantIds]);
+        setQuickAthleteName('');
+        setShowEditContest(true);
+    };
+
+    const handleQuickAddAthleteInEdit = async () => {
+        const trimmed = quickAthleteName.trim();
+        if (!trimmed) return;
+        const newId = Number(
+            await db.competitors.add({
+                name: trimmed,
+                totalRaces: 0,
+                podiums: 0,
+            })
+        );
+        setEditParticipantIds(prev => [...prev, newId]);
+        setQuickAthleteName('');
+        toast.success(`${getFirstName(trimmed)} ajouté(e) !`);
+    };
+
+    const handleSaveContestEdits = async () => {
+        if (editParticipantIds.length < 2) {
+            toast.error('Il faut au moins 2 participants');
             return;
         }
+        // Keep poolAssignments synced with added/removed participants if pools exist
+        let nextPools = contest.poolAssignments ? { ...contest.poolAssignments } : undefined;
+        if (editFormat === 'poules_ko') {
+            if (!nextPools || Object.keys(nextPools).length === 0) {
+                nextPools = { 'Poule A': [...editParticipantIds] };
+            } else {
+                const validSet = new Set(editParticipantIds);
+                const assigned = new Set<number>();
+                Object.keys(nextPools).forEach(k => {
+                    nextPools![k] = nextPools![k].filter(id => validSet.has(id));
+                    nextPools![k].forEach(id => assigned.add(id));
+                });
+                const firstKey = Object.keys(nextPools)[0];
+                editParticipantIds.forEach(id => {
+                    if (!assigned.has(id)) nextPools![firstKey].push(id);
+                });
+            }
+        }
+
+        await db.shootingContests.update(contestId, {
+            name: editName.trim() || contest.name,
+            date: new Date(`${editDate}T12:00:00`),
+            location: editLocation.trim() || 'Stand de Tir',
+            weapon: editWeapon,
+            format: editFormat,
+            prestige: editPrestige,
+            shotsPerMatch: editShots,
+            playersPerMatch: editPlayersPerMatch,
+            participantIds: editParticipantIds,
+            poolAssignments: nextPools,
+        });
+        setShowEditContest(false);
+        toast.success('Paramètres du concours mis à jour !');
+    };
+
+    // -------------------------------------------------------------------------
+    // POOLS MANUAL EDITOR
+    // -------------------------------------------------------------------------
+    const openEditPoolsModal = () => {
+        const current = contest.poolAssignments && Object.keys(contest.poolAssignments).length > 0
+            ? Object.fromEntries(Object.entries(contest.poolAssignments).map(([k, v]) => [k, [...v]]))
+            : { 'Poule A': [...contest.participantIds] };
+        setDraftPools(current);
+        setShowEditPools(true);
+    };
+
+    const movePlayerToPool = (cid: number, targetPool: string) => {
+        setDraftPools(prev => {
+            const next: Record<string, number[]> = {};
+            Object.entries(prev).forEach(([k, arr]) => {
+                next[k] = arr.filter(id => id !== cid);
+            });
+            if (!next[targetPool]) next[targetPool] = [];
+            next[targetPool].push(cid);
+            return next;
+        });
+    };
+
+    const addDraftPool = () => {
+        const letters = ['Poule A', 'Poule B', 'Poule C', 'Poule D', 'Poule E', 'Poule F'];
+        const nextName = letters.find(l => !draftPools[l]) || `Poule ${Object.keys(draftPools).length + 1}`;
+        setDraftPools(prev => ({ ...prev, [nextName]: [] }));
+    };
+
+    const removeDraftPool = (poolName: string) => {
+        const keys = Object.keys(draftPools);
+        if (keys.length <= 1) {
+            toast.error('Il faut garder au moins une poule');
+            return;
+        }
+        const fallback = keys.find(k => k !== poolName)!;
+        setDraftPools(prev => {
+            const orphans = prev[poolName] || [];
+            const next: Record<string, number[]> = {};
+            Object.entries(prev).forEach(([k, arr]) => {
+                if (k !== poolName) next[k] = [...arr];
+            });
+            next[fallback] = [...next[fallback], ...orphans];
+            return next;
+        });
+    };
+
+    const saveDraftPools = async (regenerateMatches: boolean) => {
+        // Remove empty pools
+        const cleaned: Record<string, number[]> = {};
+        Object.entries(draftPools).forEach(([k, arr]) => {
+            if (arr.length > 0) cleaned[k] = arr;
+        });
+        if (Object.keys(cleaned).length === 0) {
+            toast.error('Aucune poule avec des joueurs');
+            return;
+        }
+
+        if (regenerateMatches) {
+            const hasFinished = poolMatches.some(m => m.status === 'finished');
+            if (
+                hasFinished &&
+                !confirm('Attention : régénérer les matchs de poules effacera les résultats de poules déjà saisis. Continuer ?')
+            ) {
+                return;
+            }
+            const poolIds = poolMatches.map(m => m.id!).filter(Boolean);
+            if (poolIds.length > 0) await db.shootingMatches.bulkDelete(poolIds);
+            const freshMatches = generateAllPoolMatches(contestId, cleaned, contest.shotsPerMatch, contest.playersPerMatch);
+            if (freshMatches.length > 0) await db.shootingMatches.bulkAdd(freshMatches);
+        }
+
+        const allInPools = Array.from(new Set(Object.values(cleaned).flat()));
+        await db.shootingContests.update(contestId, {
+            poolAssignments: cleaned,
+            participantIds: Array.from(new Set([...contest.participantIds, ...allInPools])),
+        });
+
+        setShowEditPools(false);
+        toast.success(
+            regenerateMatches ? 'Poules mises à jour et matchs régénérés !' : 'Composition des poules enregistrée !'
+        );
+    };
+
+    // -------------------------------------------------------------------------
+    // MATCH EDITING (PAS DE TIR INTERACTIF + ROSTER / STAGE / LABEL EDITOR)
+    // -------------------------------------------------------------------------
+    const openMatchModal = (match: ShootingMatch, startInRosterEditor = false) => {
+        if (readOnly) return;
+        const isEmptyOrSingle = match.participants.length < 2;
+        const hasNoSeries = match.status === 'finished' && match.participants.every(p => !p.series || p.series.length === 0);
+
         const cloned = match.participants.map(p => ({
             ...p,
             series:
@@ -140,8 +351,29 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                     : createDefaultSeries(contest.shotsPerMatch),
         }));
         const ranked = match.status === 'finished' ? cloned : autoRankParticipants(cloned);
+
         setDraftParticipants(ranked);
+        setDraftMatchLabel(match.label || '');
+        setDraftMatchStage(match.stage);
+        setDraftMatchGroup(match.groupName || '');
+        setQuickResultOnly(hasNoSeries);
+        setShowMatchRosterEditor(startInRosterEditor || isEmptyOrSingle);
         setEditingMatch(match);
+    };
+
+    const toggleDraftMatchPlayer = (cid: number) => {
+        setDraftParticipants(prev => {
+            const exists = prev.some(p => p.competitorId === cid);
+            if (exists) {
+                return prev.filter(p => p.competitorId !== cid);
+            }
+            if (contest.format !== 'relay' && prev.length >= 3) {
+                toast('Maximum 3 tireurs par match', { icon: 'ℹ️' });
+                return prev;
+            }
+            const added = createMatchParticipant(cid, contest.shotsPerMatch);
+            return autoRankParticipants([...prev, added]);
+        });
     };
 
     const updateSeries = (pIdx: number, sIdx: number, patch: Partial<{ hits: number; spares: number }>) => {
@@ -158,7 +390,6 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     const setManualRank = (pIdx: number, rank: number) => {
         setDraftParticipants(prev => {
             const next = prev.map((p, i) => ({ ...p, rank: i === pIdx ? rank : p.rank }));
-            // Ensure unique ranks if swapped
             const targetOldRank = prev[pIdx].rank;
             if (targetOldRank && targetOldRank !== rank) {
                 const otherIdx = prev.findIndex((p, i) => i !== pIdx && p.rank === rank);
@@ -190,13 +421,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         const placePlayerInSlot = async (target: ShootingMatch | undefined, slot: number, playerId: number) => {
             if (!target || !target.id) return;
             const current = [...target.participants];
-            // Check if player already in target
             if (current.some(p => p.competitorId === playerId)) return;
             if (current.length <= slot) {
-                while (current.length < slot) {
-                    // Wait for slot 0? Simply push cleanly
-                    break;
-                }
                 current.push(createMatchParticipant(playerId, contest.shotsPerMatch));
             } else {
                 current[slot] = createMatchParticipant(playerId, contest.shotsPerMatch);
@@ -206,22 +432,44 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
 
         await placePlayerInSlot(targetMatch, slotIndex, winnerId);
 
-        // If Semi-final, send loser to Petite Finale (third_place)!
         if (stage === 'semi' && loserId !== undefined) {
             const thirdMatch = matches.find(m => m.stage === 'third_place');
             await placePlayerInSlot(thirdMatch, idxInStage, loserId);
         }
     };
 
+    const handleSaveMatchMetaOnly = async () => {
+        if (!editingMatch || !editingMatch.id) return;
+        await db.shootingMatches.update(editingMatch.id, {
+            label: draftMatchLabel.trim() || editingMatch.label,
+            stage: draftMatchStage,
+            groupName: draftMatchStage === 'pool' ? (draftMatchGroup || poolNames[0] || 'Poule A') : undefined,
+            participants: draftParticipants,
+        });
+        toast.success('Composition du match enregistrée !');
+        setShowMatchRosterEditor(false);
+    };
+
     const handleSaveMatch = async () => {
         if (!editingMatch || !editingMatch.id) return;
-        const normalized = draftParticipants.map(recomputeParticipantTotals);
+        if (draftParticipants.length < 2) {
+            toast.error('Sélectionnez au moins 2 tireurs pour valider ce match');
+            return;
+        }
+
+        const normalized = quickResultOnly
+            ? draftParticipants.map(p => ({
+                  ...p,
+                  series: [],
+                  totalHits: 0,
+                  totalSpares: 0,
+              }))
+            : draftParticipants.map(recomputeParticipantTotals);
 
         let winnerId: number | undefined;
         let loserId: number | undefined;
 
         if (contest.format === 'relay') {
-            // Compute best team
             const teamAgg = new Map<number, { hits: number; spares: number }>();
             normalized.forEach(p => {
                 if (p.teamId === undefined) return;
@@ -247,27 +495,43 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
 
         const updatedMatch: ShootingMatch = {
             ...editingMatch,
+            label: draftMatchLabel.trim() || editingMatch.label,
+            stage: draftMatchStage,
+            groupName: draftMatchStage === 'pool' ? (draftMatchGroup || poolNames[0] || 'Poule A') : undefined,
             status: 'finished',
             participants: normalized,
             winnerId,
         };
 
         await db.shootingMatches.update(editingMatch.id, {
+            label: updatedMatch.label,
+            stage: updatedMatch.stage,
+            groupName: updatedMatch.groupName,
             status: 'finished',
             participants: normalized,
             winnerId,
         });
 
+        // Make sure all match participants are also in contest.participantIds
+        const missingIds = normalized
+            .map(p => p.competitorId)
+            .filter(cid => !contest.participantIds.includes(cid));
+        if (missingIds.length > 0) {
+            await db.shootingContests.update(contestId, {
+                participantIds: [...contest.participantIds, ...missingIds],
+            });
+        }
+
         if (winnerId !== undefined) {
             await advanceBracketIfNeeded(updatedMatch, winnerId, loserId);
         }
 
-        if (editingMatch.stage === 'final') {
+        if (updatedMatch.stage === 'final') {
             await db.shootingContests.update(contestId, { status: 'finished' });
             confetti({ particleCount: 130, spread: 80, origin: { y: 0.55 } });
             toast.success(`🏆 ${winnerId ? getName(winnerId) : ''} remporte le concours !`);
         } else {
-            toast.success('Résultat du pas de tir enregistré !', { icon: '🎯' });
+            toast.success('Résultat du match enregistré !', { icon: '🎯' });
         }
 
         setEditingMatch(null);
@@ -284,6 +548,14 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             winnerId: undefined,
         });
         toast('Match remis en attente', { icon: '↩️' });
+        setEditingMatch(null);
+    };
+
+    const handleDeleteMatch = async () => {
+        if (!editingMatch || !editingMatch.id) return;
+        if (!confirm(`Supprimer le match "${editingMatch.label || 'ce match'}" ?`)) return;
+        await db.shootingMatches.delete(editingMatch.id);
+        toast.success('Match supprimé');
         setEditingMatch(null);
     };
 
@@ -310,8 +582,25 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     };
 
     // -------------------------------------------------------------------------
-    // ADD FREE MATCH (2 OR 3 PLAYERS, OR NEW RELAY MANCHE)
+    // ADD CUSTOM MATCH (POOLS, KO, LEAGUE, DUELS, RELAY)
     // -------------------------------------------------------------------------
+    const openAddMatchModal = (presetStage?: ShootingStage, presetGroup?: string) => {
+        const st: ShootingStage =
+            presetStage ||
+            (currentTab === 'pools'
+                ? 'pool'
+                : currentTab === 'bracket'
+                    ? 'quarter'
+                    : contest.format === 'league'
+                        ? 'league'
+                        : 'duel');
+        setNewMatchStage(st);
+        setNewMatchGroup(presetGroup || poolNames[0] || 'Poule A');
+        setNewMatchPlayers([]);
+        setNewMatchLabel('');
+        setShowAddMatch(true);
+    };
+
     const handleAddMatch = async () => {
         const nextRound = (matches?.length || 0) + 1;
         if (contest.format === 'relay' && contest.teams) {
@@ -334,16 +623,24 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             toast.error('Choisissez 2 ou 3 tireurs');
             return;
         }
+
+        const fallbackLabel =
+            newMatchStage === 'pool'
+                ? `${newMatchGroup || 'Poule A'} • Match manuel`
+                : koStages.includes(newMatchStage)
+                    ? STAGE_LABELS[newMatchStage]
+                    : `${newMatchPlayers.length === 3 ? 'Triel' : 'Duel'} #${(matches?.length || 0) + 1}`;
+
         await db.shootingMatches.add({
             contestId,
-            stage: contest.format === 'league' ? 'league' : 'duel',
+            stage: newMatchStage,
             roundNumber: nextRound,
-            label:
-                newMatchLabel.trim() ||
-                `${newMatchPlayers.length === 3 ? 'Triel' : 'Duel'} #${otherMatches.length + 1}`,
+            groupName: newMatchStage === 'pool' ? newMatchGroup || 'Poule A' : undefined,
+            label: newMatchLabel.trim() || fallbackLabel,
             status: 'pending',
             participants: newMatchPlayers.map(cid => createMatchParticipant(cid, contest.shotsPerMatch)),
         });
+
         setShowAddMatch(false);
         setNewMatchPlayers([]);
         setNewMatchLabel('');
@@ -394,7 +691,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                 onClick={() => openMatchModal(m)}
                 className={clsx(
                     'rounded-2xl border p-4 transition-all space-y-2.5',
-                    !readOnly && m.participants.length >= 2 && 'cursor-pointer hover:border-amber-400/60 hover:bg-white/[0.06]',
+                    !readOnly && 'cursor-pointer hover:border-amber-400/60 hover:bg-white/[0.06]',
                     isDone
                         ? 'bg-slate-900/80 border-emerald-500/25'
                         : m.stage === 'final'
@@ -403,21 +700,38 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                 )}
             >
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-black uppercase tracking-wider text-slate-400">
+                    <span className="font-black uppercase tracking-wider text-slate-400 truncate">
                         {m.label || m.groupName || `Match #${m.roundNumber}`}
                     </span>
-                    <span
-                        className={clsx(
-                            'px-2 py-0.5 rounded-full font-bold',
-                            isDone ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
+                    <div className="flex items-center gap-1.5 shrink-0">
+                        {!readOnly && (
+                            <button
+                                type="button"
+                                onClick={e => {
+                                    e.stopPropagation();
+                                    openMatchModal(m, true);
+                                }}
+                                className="p-1 rounded-md bg-white/5 hover:bg-white/15 text-slate-400 hover:text-amber-300 cursor-pointer"
+                                title="Modifier les tireurs / infos de ce match"
+                            >
+                                <Pencil className="w-3 h-3" />
+                            </button>
                         )}
-                    >
-                        {isBye ? 'Exempt' : isDone ? 'Terminé' : readOnly ? 'À venir' : 'Saisir →'}
-                    </span>
+                        <span
+                            className={clsx(
+                                'px-2 py-0.5 rounded-full font-bold',
+                                isDone ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
+                            )}
+                        >
+                            {isBye ? 'Exempt' : isDone ? 'Terminé' : readOnly ? 'À venir' : 'Saisir →'}
+                        </span>
+                    </div>
                 </div>
 
                 {m.participants.length === 0 ? (
-                    <div className="text-xs text-slate-500 italic py-2">En attente des qualifiés...</div>
+                    <div className="text-xs text-slate-500 italic py-2">
+                        {readOnly ? 'En attente des qualifiés...' : 'Cliquez pour choisir les tireurs manuellement'}
+                    </div>
                 ) : contest.format === 'relay' && contest.teams ? (
                     <div className="space-y-2">
                         {contest.teams.map(team => {
@@ -441,7 +755,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                             <span>{team.name}</span>
                                         </div>
                                         <div className="text-[11px] text-slate-400">
-                                            {team.memberIds.map(id => getName(id)).join(' • ')}
+                                            {team.memberIds.map(cid => getName(cid)).join(' • ')}
                                         </div>
                                     </div>
                                     {isDone && (
@@ -458,6 +772,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                     <div className="space-y-1.5">
                         {m.participants.map(p => {
                             const isWinner = isDone && (p.rank === 1 || m.winnerId === p.competitorId);
+                            const hasSeries = p.series && p.series.length > 0;
                             const acc = computeShotAccuracy(p.totalHits, p.totalSpares);
                             return (
                                 <div
@@ -478,7 +793,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                         <span className="truncate">{getName(p.competitorId)}</span>
                                     </div>
 
-                                    {isDone && !isBye && (
+                                    {isDone && !isBye && hasSeries && (
                                         <div className="flex items-center gap-2 font-mono text-xs shrink-0">
                                             <span className="text-emerald-300 font-bold">
                                                 {p.totalHits}/{p.series.length * 5}
@@ -488,6 +803,11 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                             </span>
                                             <span className="text-slate-400 hidden sm:inline">{acc.toFixed(0)}%</span>
                                         </div>
+                                    )}
+                                    {isDone && !isBye && !hasSeries && (
+                                        <span className="text-[11px] font-bold text-slate-400">
+                                            {isWinner ? 'Vainqueur' : `${p.rank || 2}e`}
+                                        </span>
                                     )}
                                 </div>
                             );
@@ -513,6 +833,10 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         },
     ];
     const bracketColumns = rawBracketColumns.filter(col => col.list.length > 0);
+
+    const allCompetitorsList = [...(competitors || [])]
+        .filter(c => c.id !== undefined)
+        .sort((a, b) => a.name.localeCompare(b.name));
 
     return (
         <div className="space-y-7 pb-16">
@@ -583,19 +907,26 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                         )}
                         {!readOnly && (
                             <>
-                                {(contest.format === 'duels' || contest.format === 'league' || contest.format === 'relay') && (
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            if (contest.format === 'relay') handleAddMatch();
-                                            else setShowAddMatch(true);
-                                        }}
-                                        className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
-                                    >
-                                        <Plus className="w-4 h-4" />
-                                        <span>{contest.format === 'relay' ? 'Nouvelle manche' : 'Ajouter un match'}</span>
-                                    </button>
-                                )}
+                                <button
+                                    type="button"
+                                    onClick={openEditContestModal}
+                                    className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                                    title="Modifier les paramètres, participants, date, prestige, format..."
+                                >
+                                    <Settings2 className="w-4 h-4 text-amber-300" />
+                                    <span>Modifier</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (contest.format === 'relay') handleAddMatch();
+                                        else openAddMatchModal();
+                                    }}
+                                    className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Plus className="w-4 h-4" />
+                                    <span>{contest.format === 'relay' ? 'Nouvelle manche' : 'Ajouter un match'}</span>
+                                </button>
                                 <button
                                     type="button"
                                     onClick={toggleContestStatus}
@@ -623,7 +954,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                 </div>
             </div>
 
-            {/* Podium Strip if finished or has leader */}
+            {/* Podium Strip */}
             {standings.length > 0 && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                     {standings.slice(0, 3).map((s, idx) => (
@@ -646,7 +977,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                         {s.teamName && <span className="text-xs text-slate-400 ml-1.5">({s.teamName})</span>}
                                     </div>
                                     <div className="text-xs text-slate-400">
-                                        {s.stageReached} • {s.wins}V/{s.played} • 🎯 {s.accuracy.toFixed(0)}%
+                                        {s.stageReached} • {s.wins}V/{s.played}
+                                        {s.accuracy > 0 && ` • 🎯 ${s.accuracy.toFixed(0)}%`}
                                     </div>
                                 </div>
                             </div>
@@ -676,7 +1008,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                         📋 Poules ({poolMatches.filter(m => m.status === 'finished').length}/{poolMatches.length})
                     </button>
                 )}
-                {(contest.format === 'poules_ko' || contest.format === 'bracket') && (
+                {(contest.format === 'poules_ko' || contest.format === 'bracket' || koMatches.length > 0) && (
                     <button
                         type="button"
                         onClick={() => setActiveTab('bracket')}
@@ -690,7 +1022,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                         🏆 Phase Finale ({koMatches.filter(m => m.status === 'finished').length}/{koMatches.length})
                     </button>
                 )}
-                {(contest.format === 'league' || contest.format === 'duels' || contest.format === 'relay') && (
+                {(contest.format === 'league' || contest.format === 'duels' || contest.format === 'relay' || otherMatches.length > 0) && (
                     <button
                         type="button"
                         onClick={() => setActiveTab('matches')}
@@ -721,36 +1053,57 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             {/* ================================================================= */}
             {/* POOLS VIEW                                                        */}
             {/* ================================================================= */}
-            {currentTab === 'pools' && contest.poolAssignments && (
+            {currentTab === 'pools' && (
                 <div className="space-y-8">
                     {!readOnly && (
                         <div className="glass-panel p-4 rounded-2xl border border-amber-400/30 bg-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="text-sm text-amber-100">
-                                <span className="font-black">Phase de Poules :</span> cliquez sur n&apos;importe quel match pour saisir les cibles & balles de pioche. Dès que les poules sont prêtes, générez l&apos;arbre final !
+                                <span className="font-black">Gestion des Poules :</span> modifiez la répartition des poules, ajoutez des matchs manuels, ou générez la phase finale !
                             </div>
-                            <button
-                                type="button"
-                                onClick={handleGenerateKO}
-                                className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-xs inline-flex items-center gap-2 shrink-0 shadow-lg cursor-pointer"
-                            >
-                                <Sparkles className="w-4 h-4" />
-                                <span>{koMatches.length > 0 ? 'Régénérer Phase Finale' : 'Générer Phase Finale 🏆'}</span>
-                            </button>
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
+                                <button
+                                    type="button"
+                                    onClick={openEditPoolsModal}
+                                    className="px-4 py-2.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-amber-400/40 text-amber-200 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Layers className="w-4 h-4" />
+                                    <span>Modifier les poules</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleGenerateKO}
+                                    className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-xs inline-flex items-center gap-2 shadow-lg cursor-pointer"
+                                >
+                                    <Sparkles className="w-4 h-4" />
+                                    <span>{koMatches.length > 0 ? 'Régénérer Phase Finale' : 'Générer Phase Finale 🏆'}</span>
+                                </button>
+                            </div>
                         </div>
                     )}
 
                     <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-                        {Object.entries(contest.poolAssignments).map(([groupName, ids]) => {
+                        {Object.entries(contest.poolAssignments || {}).map(([groupName, ids]) => {
                             const gMatches = poolMatches.filter(m => m.groupName === groupName);
                             const gStandings = computePoolStandings(ids, gMatches);
 
                             return (
                                 <div key={groupName} className="glass-panel p-5 rounded-3xl border border-white/10 space-y-5">
-                                    <div className="flex items-center justify-between">
-                                        <h2 className="text-lg font-black text-amber-300">{groupName}</h2>
-                                        <span className="text-xs text-slate-400 font-mono">
-                                            {gMatches.filter(m => m.status === 'finished').length}/{gMatches.length} joués
-                                        </span>
+                                    <div className="flex items-center justify-between gap-2">
+                                        <div className="flex items-center gap-3">
+                                            <h2 className="text-lg font-black text-amber-300">{groupName}</h2>
+                                            <span className="text-xs text-slate-400 font-mono">
+                                                {gMatches.filter(m => m.status === 'finished').length}/{gMatches.length} joués
+                                            </span>
+                                        </div>
+                                        {!readOnly && (
+                                            <button
+                                                type="button"
+                                                onClick={() => openAddMatchModal('pool', groupName)}
+                                                className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-amber-500/20 border border-white/10 hover:border-amber-400/40 text-xs font-bold text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                                            >
+                                                <Plus className="w-3.5 h-3.5" /> Match
+                                            </button>
+                                        )}
                                     </div>
 
                                     {/* Pool Table */}
@@ -807,25 +1160,63 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             )}
 
             {/* ================================================================= */}
-            {/* BRACKET VIEW (VISUAL TREE)                                        */}
+            {/* BRACKET VIEW (VISUAL TREE + MANUAL KO ADD)                        */}
             {/* ================================================================= */}
             {currentTab === 'bracket' && (
                 <div className="space-y-6">
+                    {!readOnly && (
+                        <div className="flex flex-wrap items-center justify-between gap-3 glass-panel p-4 rounded-2xl border border-white/10">
+                            <span className="text-xs text-slate-300">
+                                Cliquez sur le crayon <strong className="text-amber-300">✏️</strong> d&apos;un match pour changer ses tireurs, ou ajoutez manuellement un Quart / Demie / Finale !
+                            </span>
+                            <div className="flex flex-wrap gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => openAddMatchModal('quarter')}
+                                    className="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Plus className="w-4 h-4" /> Ajouter un match KO
+                                </button>
+                                {contest.format === 'poules_ko' && (
+                                    <button
+                                        type="button"
+                                        onClick={handleGenerateKO}
+                                        className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-slate-200 font-bold text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                        <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                                        {koMatches.length > 0 ? 'Régénérer depuis Poules' : 'Générer depuis Poules'}
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    )}
+
                     {bracketColumns.length === 0 ? (
                         <div className="glass-panel p-10 rounded-3xl border border-white/10 text-center space-y-4">
                             <Trophy className="w-12 h-12 text-amber-400 mx-auto" />
-                            <h2 className="text-xl font-black text-white">Phase Finale pas encore générée</h2>
+                            <h2 className="text-xl font-black text-white">Phase Finale pas encore créée</h2>
                             <p className="text-sm text-slate-400 max-w-md mx-auto">
-                                Terminez vos matchs de poules puis cliquez ci-dessous pour croiser automatiquement les têtes de série en Quarts / Demies / Finale !
+                                Générez automatiquement l&apos;arbre depuis les poules, ou ajoutez manuellement vos Quarts / Demies / Finale !
                             </p>
                             {!readOnly && (
-                                <button
-                                    type="button"
-                                    onClick={handleGenerateKO}
-                                    className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-sm shadow-lg cursor-pointer"
-                                >
-                                    🏆 Générer la Phase Finale maintenant
-                                </button>
+                                <div className="flex flex-wrap justify-center gap-3">
+                                    {contest.format === 'poules_ko' && (
+                                        <button
+                                            type="button"
+                                            onClick={handleGenerateKO}
+                                            className="px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-sm shadow-lg cursor-pointer"
+                                        >
+                                            🏆 Générer depuis les Poules
+                                        </button>
+                                    )}
+                                    <button
+                                        type="button"
+                                        onClick={() => openAddMatchModal('semi')}
+                                        className="px-5 py-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-white font-bold text-sm cursor-pointer"
+                                    >
+                                        + Créer un match KO manuellement
+                                    </button>
+                                </div>
                             )}
                         </div>
                     ) : (
@@ -898,10 +1289,10 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                             <span className="text-rose-400">{row.losses}D</span>
                                         </td>
                                         <td className="p-4 text-right font-mono font-bold text-emerald-300">
-                                            {row.accuracy.toFixed(1)}%
+                                            {row.accuracy > 0 ? `${row.accuracy.toFixed(1)}%` : '-'}
                                         </td>
                                         <td className="p-4 text-right font-mono text-slate-200">
-                                            {row.avgSparesPerSeries.toFixed(2)}
+                                            {row.accuracy > 0 ? row.avgSparesPerSeries.toFixed(2) : '-'}
                                         </td>
                                         <td className="p-4 text-right font-mono text-cyan-300 font-bold">
                                             {row.perfectSeries}
@@ -918,209 +1309,342 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             )}
 
             {/* ================================================================= */}
-            {/* INTERACTIVE SHOOTING RANGE MODAL (BIATHLON-APP ONLY)              */}
+            {/* INTERACTIVE SHOOTING RANGE + MATCH EDITOR MODAL                   */}
             {/* ================================================================= */}
             {!readOnly && editingMatch && (
                 <div className="fixed inset-0 z-[200] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
                     <div className="w-full max-w-4xl bg-slate-900 border border-amber-400/35 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
                         {/* Modal Header */}
-                        <div className="p-5 bg-gradient-to-r from-amber-500/20 via-slate-900 to-orange-500/15 border-b border-white/10 flex items-center justify-between gap-3">
+                        <div className="p-5 bg-gradient-to-r from-amber-500/20 via-slate-900 to-orange-500/15 border-b border-white/10 flex flex-wrap items-center justify-between gap-3">
                             <div>
                                 <div className="text-xs font-black uppercase tracking-widest text-amber-300 flex items-center gap-1.5">
                                     <Crosshair className="w-3.5 h-3.5" />
-                                    <span>Pas de Tir Interactif • {contest.shotsPerMatch} tirs ({Math.round(contest.shotsPerMatch / 5)} séries de 5)</span>
+                                    <span>Pas de Tir • {contest.shotsPerMatch} tirs ({Math.round(contest.shotsPerMatch / 5)} séries de 5)</span>
                                 </div>
                                 <h2 className="text-xl font-black text-white mt-0.5">
-                                    {editingMatch.label || editingMatch.groupName || `Match #${editingMatch.roundNumber}`}
+                                    {draftMatchLabel || editingMatch.label || editingMatch.groupName || `Match #${editingMatch.roundNumber}`}
                                 </h2>
                             </div>
-                            <button
-                                type="button"
-                                onClick={() => setEditingMatch(null)}
-                                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
-                            >
-                                <X className="w-5 h-5" />
-                            </button>
+                            <div className="flex items-center gap-2">
+                                <button
+                                    type="button"
+                                    onClick={() => setShowMatchRosterEditor(v => !v)}
+                                    className={clsx(
+                                        'px-3 py-1.5 rounded-xl text-xs font-bold border inline-flex items-center gap-1.5 cursor-pointer',
+                                        showMatchRosterEditor
+                                            ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                            : 'bg-white/5 hover:bg-white/10 text-slate-200 border-white/15'
+                                    )}
+                                >
+                                    <Pencil className="w-3.5 h-3.5" />
+                                    <span>{showMatchRosterEditor ? 'Retour aux scores' : 'Modifier tireurs / infos'}</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingMatch(null)}
+                                    className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+                            </div>
                         </div>
 
                         {/* Modal Body */}
                         <div className="p-5 overflow-y-auto space-y-5 flex-1">
-                            <div
-                                className={clsx(
-                                    'grid gap-4',
-                                    draftParticipants.length === 2
-                                        ? 'grid-cols-1 md:grid-cols-2'
-                                        : 'grid-cols-1 md:grid-cols-3'
-                                )}
-                            >
-                                {draftParticipants.map((p, pIdx) => {
-                                    const acc = computeShotAccuracy(p.totalHits, p.totalSpares);
-                                    const team = contest.teams?.find(t => t.id === p.teamId);
+                            {/* Match Roster / Label / Stage Editor */}
+                            {showMatchRosterEditor && (
+                                <div className="p-4 rounded-2xl bg-slate-950/70 border border-amber-400/30 space-y-4">
+                                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                        <div className="space-y-1">
+                                            <label className="text-[11px] font-bold uppercase text-slate-400">Nom du match</label>
+                                            <input
+                                                type="text"
+                                                value={draftMatchLabel}
+                                                onChange={e => setDraftMatchLabel(e.target.value)}
+                                                placeholder="Ex: Quart 1, Poule A..."
+                                                className="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                                            />
+                                        </div>
+                                        <div className="space-y-1">
+                                            <label className="text-[11px] font-bold uppercase text-slate-400">Tour / Phase</label>
+                                            <select
+                                                value={draftMatchStage}
+                                                onChange={e => setDraftMatchStage(e.target.value as ShootingStage)}
+                                                className="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                                            >
+                                                {(Object.keys(STAGE_LABELS) as ShootingStage[]).map(st => (
+                                                    <option key={st} value={st}>
+                                                        {STAGE_LABELS[st]}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+                                        {draftMatchStage === 'pool' && (
+                                            <div className="space-y-1">
+                                                <label className="text-[11px] font-bold uppercase text-slate-400">Poule</label>
+                                                <select
+                                                    value={draftMatchGroup}
+                                                    onChange={e => setDraftMatchGroup(e.target.value)}
+                                                    className="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                                                >
+                                                    {(poolNames.length > 0 ? poolNames : ['Poule A', 'Poule B']).map(pn => (
+                                                        <option key={pn} value={pn}>
+                                                            {pn}
+                                                        </option>
+                                                    ))}
+                                                </select>
+                                            </div>
+                                        )}
+                                    </div>
 
-                                    return (
-                                        <div
-                                            key={`${p.competitorId}-${pIdx}`}
-                                            className={clsx(
-                                                'p-4 rounded-2xl border space-y-4',
-                                                p.rank === 1
-                                                    ? 'bg-emerald-500/[0.08] border-emerald-400/40'
-                                                    : 'bg-slate-950/60 border-white/10'
-                                            )}
+                                    {contest.format !== 'relay' && (
+                                        <div className="space-y-2">
+                                            <div className="text-xs font-bold text-slate-300">
+                                                Tireurs de ce match ({draftParticipants.length}/3 — cliquez pour ajouter/retirer) :
+                                            </div>
+                                            <div className="flex flex-wrap gap-2">
+                                                {contest.participantIds.map(cid => {
+                                                    const active = draftParticipants.some(p => p.competitorId === cid);
+                                                    return (
+                                                        <button
+                                                            key={cid}
+                                                            type="button"
+                                                            onClick={() => toggleDraftMatchPlayer(cid)}
+                                                            className={clsx(
+                                                                'px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer',
+                                                                active
+                                                                    ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                                                    : 'bg-slate-800 text-slate-300 border-white/10 hover:text-white'
+                                                            )}
+                                                        >
+                                                            {getName(cid)}
+                                                        </button>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    <div className="flex justify-end">
+                                        <button
+                                            type="button"
+                                            onClick={handleSaveMatchMetaOnly}
+                                            className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-black cursor-pointer"
                                         >
-                                            {/* Shooter Header + Rank Override */}
-                                            <div className="flex items-center justify-between gap-2">
-                                                <div>
-                                                    <div className="font-black text-lg text-white flex items-center gap-2">
-                                                        <span>{getName(p.competitorId)}</span>
-                                                        {team && (
-                                                            <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">
-                                                                {team.name}
-                                                            </span>
+                                            Enregistrer les changements du match
+                                        </button>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Quick Winner-only toggle (perfect for entering past contests!) */}
+                            {!showMatchRosterEditor && contest.format !== 'relay' && draftParticipants.length >= 2 && (
+                                <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 cursor-pointer">
+                                    <div>
+                                        <div className="text-xs font-black text-white">
+                                            ⚡ Saisie rapide (vainqueur / ordre seul, sans détail cibles & pioches)
+                                        </div>
+                                        <div className="text-[11px] text-slate-400">
+                                            Idéal pour saisir un ancien tournoi dont tu connais les gagnants sans le détail exact des balles de pioche.
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="checkbox"
+                                        checked={quickResultOnly}
+                                        onChange={e => setQuickResultOnly(e.target.checked)}
+                                        className="w-5 h-5 accent-amber-500 cursor-pointer"
+                                    />
+                                </label>
+                            )}
+
+                            {/* Participants & Target Scoring */}
+                            {draftParticipants.length < 2 ? (
+                                <div className="p-6 text-center text-slate-400 text-sm bg-slate-950/40 rounded-2xl border border-white/5">
+                                    Sélectionnez au moins 2 tireurs ci-dessus pour saisir ce match.
+                                </div>
+                            ) : (
+                                <div
+                                    className={clsx(
+                                        'grid gap-4',
+                                        draftParticipants.length === 2
+                                            ? 'grid-cols-1 md:grid-cols-2'
+                                            : 'grid-cols-1 md:grid-cols-3'
+                                    )}
+                                >
+                                    {draftParticipants.map((p, pIdx) => {
+                                        const acc = computeShotAccuracy(p.totalHits, p.totalSpares);
+                                        const team = contest.teams?.find(t => t.id === p.teamId);
+
+                                        return (
+                                            <div
+                                                key={`${p.competitorId}-${pIdx}`}
+                                                className={clsx(
+                                                    'p-4 rounded-2xl border space-y-4',
+                                                    p.rank === 1
+                                                        ? 'bg-emerald-500/[0.08] border-emerald-400/40'
+                                                        : 'bg-slate-950/60 border-white/10'
+                                                )}
+                                            >
+                                                <div className="flex items-center justify-between gap-2">
+                                                    <div>
+                                                        <div className="font-black text-lg text-white flex items-center gap-2">
+                                                            <span>{getName(p.competitorId)}</span>
+                                                            {team && (
+                                                                <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">
+                                                                    {team.name}
+                                                                </span>
+                                                            )}
+                                                        </div>
+                                                        {!quickResultOnly && (
+                                                            <div className="text-xs font-mono text-slate-400">
+                                                                {p.totalHits}/{p.series.length * 5} cibles • {p.totalSpares} pioche{p.totalSpares > 1 ? 's' : ''} • {acc.toFixed(0)}%
+                                                            </div>
                                                         )}
                                                     </div>
-                                                    <div className="text-xs font-mono text-slate-400">
-                                                        {p.totalHits}/{p.series.length * 5} cibles • {p.totalSpares} pioche{p.totalSpares > 1 ? 's' : ''} • {acc.toFixed(0)}%
-                                                    </div>
+
+                                                    {contest.format !== 'relay' && (
+                                                        <div className="flex gap-1">
+                                                            {Array.from({ length: draftParticipants.length }, (_, rIdx) => rIdx + 1).map(r => (
+                                                                <button
+                                                                    key={r}
+                                                                    type="button"
+                                                                    onClick={() => setManualRank(pIdx, r)}
+                                                                    className={clsx(
+                                                                        'w-8 h-8 rounded-lg text-xs font-black border cursor-pointer transition-all',
+                                                                        p.rank === r
+                                                                            ? r === 1
+                                                                                ? 'bg-yellow-400 text-slate-950 border-yellow-300 scale-105'
+                                                                                : 'bg-slate-600 text-white border-slate-400'
+                                                                            : 'bg-slate-900 text-slate-500 border-white/10 hover:text-white'
+                                                                    )}
+                                                                    title={`Définir ${r}e place`}
+                                                                >
+                                                                    {r === 1 ? '🥇' : r === 2 ? '🥈' : '🥉'}
+                                                                </button>
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                 </div>
 
-                                                {contest.format !== 'relay' && (
-                                                    <div className="flex gap-1">
-                                                        {Array.from({ length: draftParticipants.length }, (_, rIdx) => rIdx + 1).map(r => (
-                                                            <button
-                                                                key={r}
-                                                                type="button"
-                                                                onClick={() => setManualRank(pIdx, r)}
-                                                                className={clsx(
-                                                                    'w-8 h-8 rounded-lg text-xs font-black border cursor-pointer transition-all',
-                                                                    p.rank === r
-                                                                        ? r === 1
-                                                                            ? 'bg-yellow-400 text-slate-950 border-yellow-300 scale-105'
-                                                                            : 'bg-slate-600 text-white border-slate-400'
-                                                                        : 'bg-slate-900 text-slate-500 border-white/10 hover:text-white'
-                                                                )}
-                                                                title={`Définir ${r}e place (départage manuel / mort subite)`}
+                                                {!quickResultOnly && (
+                                                    <div className="space-y-3">
+                                                        {p.series.map((s, sIdx) => (
+                                                            <div
+                                                                key={sIdx}
+                                                                className="p-3 rounded-xl bg-slate-900/90 border border-white/10 space-y-2.5"
                                                             >
-                                                                {r === 1 ? '🥇' : r === 2 ? '🥈' : '🥉'}
-                                                            </button>
+                                                                <div className="flex items-center justify-between text-xs">
+                                                                    <span className="font-bold text-slate-400">
+                                                                        Série {sIdx + 1} (5 cibles)
+                                                                    </span>
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => updateSeries(pIdx, sIdx, { hits: 5, spares: 0 })}
+                                                                        className={clsx(
+                                                                            'px-2 py-0.5 rounded-md text-[10px] font-black inline-flex items-center gap-1 cursor-pointer',
+                                                                            s.hits === 5 && s.spares === 0
+                                                                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
+                                                                                : 'bg-white/5 text-slate-400 hover:text-white'
+                                                                        )}
+                                                                    >
+                                                                        <Zap className="w-3 h-3" /> 5/5 Parfait
+                                                                    </button>
+                                                                </div>
+
+                                                                <div className="flex items-center justify-between gap-2 px-1">
+                                                                    {[1, 2, 3, 4, 5].map(targetNum => {
+                                                                        const cleared = targetNum <= s.hits;
+                                                                        return (
+                                                                            <button
+                                                                                key={targetNum}
+                                                                                type="button"
+                                                                                onClick={() =>
+                                                                                    updateSeries(pIdx, sIdx, {
+                                                                                        hits: s.hits === targetNum ? targetNum - 1 : targetNum,
+                                                                                    })
+                                                                                }
+                                                                                className={clsx(
+                                                                                    'w-9 h-9 rounded-full border-2 flex items-center justify-center transition-all cursor-pointer',
+                                                                                    cleared
+                                                                                        ? 'bg-white border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.45)] scale-105'
+                                                                                        : 'bg-slate-950 border-slate-600 hover:border-slate-400'
+                                                                                )}
+                                                                            >
+                                                                                <span
+                                                                                    className={clsx(
+                                                                                        'w-3 h-3 rounded-full',
+                                                                                        cleared ? 'bg-emerald-400' : 'bg-slate-800'
+                                                                                    )}
+                                                                                />
+                                                                            </button>
+                                                                        );
+                                                                    })}
+                                                                </div>
+
+                                                                <div className="flex items-center justify-between gap-2 pt-1">
+                                                                    <span className="text-[11px] font-bold text-amber-300">
+                                                                        Balles de pioche :
+                                                                    </span>
+                                                                    <div className="flex items-center gap-1">
+                                                                        {[0, 1, 2, 3].map(sp => (
+                                                                            <button
+                                                                                key={sp}
+                                                                                type="button"
+                                                                                onClick={() => updateSeries(pIdx, sIdx, { spares: sp })}
+                                                                                className={clsx(
+                                                                                    'w-7 h-7 rounded-lg text-xs font-mono font-black border cursor-pointer',
+                                                                                    s.spares === sp
+                                                                                        ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                                                                        : 'bg-slate-800 text-slate-400 border-white/10 hover:text-white'
+                                                                                )}
+                                                                            >
+                                                                                {sp}
+                                                                            </button>
+                                                                        ))}
+                                                                        <button
+                                                                            type="button"
+                                                                            onClick={() => updateSeries(pIdx, sIdx, { spares: s.spares + 1 })}
+                                                                            className="px-2 h-7 rounded-lg text-xs font-mono font-black bg-white/10 hover:bg-white/15 text-amber-200 cursor-pointer"
+                                                                        >
+                                                                            +
+                                                                        </button>
+                                                                        {s.spares > 3 && (
+                                                                            <span className="text-xs font-mono font-black text-rose-300 ml-1">
+                                                                                ({s.spares})
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
                                                         ))}
                                                     </div>
                                                 )}
                                             </div>
-
-                                            {/* Series of 5 Targets */}
-                                            <div className="space-y-3">
-                                                {p.series.map((s, sIdx) => (
-                                                    <div
-                                                        key={sIdx}
-                                                        className="p-3 rounded-xl bg-slate-900/90 border border-white/10 space-y-2.5"
-                                                    >
-                                                        <div className="flex items-center justify-between text-xs">
-                                                            <span className="font-bold text-slate-400">
-                                                                Série {sIdx + 1} (5 cibles)
-                                                            </span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={() => updateSeries(pIdx, sIdx, { hits: 5, spares: 0 })}
-                                                                className={clsx(
-                                                                    'px-2 py-0.5 rounded-md text-[10px] font-black inline-flex items-center gap-1 cursor-pointer',
-                                                                    s.hits === 5 && s.spares === 0
-                                                                        ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                                                        : 'bg-white/5 text-slate-400 hover:text-white'
-                                                                )}
-                                                            >
-                                                                <Zap className="w-3 h-3" /> 5/5 Parfait
-                                                            </button>
-                                                        </div>
-
-                                                        {/* 5 Clickable Biathlon Targets */}
-                                                        <div className="flex items-center justify-between gap-2 px-1">
-                                                            {[1, 2, 3, 4, 5].map(targetNum => {
-                                                                const cleared = targetNum <= s.hits;
-                                                                return (
-                                                                    <button
-                                                                        key={targetNum}
-                                                                        type="button"
-                                                                        onClick={() =>
-                                                                            updateSeries(pIdx, sIdx, {
-                                                                                hits: s.hits === targetNum ? targetNum - 1 : targetNum,
-                                                                            })
-                                                                        }
-                                                                        className={clsx(
-                                                                            'w-9 h-9 rounded-full border-2 flex items-center justify-center transition-all cursor-pointer',
-                                                                            cleared
-                                                                                ? 'bg-white border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.45)] scale-105'
-                                                                                : 'bg-slate-950 border-slate-600 hover:border-slate-400'
-                                                                        )}
-                                                                        title={`Cible ${targetNum} (${cleared ? 'Blanchie' : 'Noire'})`}
-                                                                    >
-                                                                        <span
-                                                                            className={clsx(
-                                                                                'w-3 h-3 rounded-full',
-                                                                                cleared ? 'bg-emerald-400' : 'bg-slate-800'
-                                                                            )}
-                                                                        />
-                                                                    </button>
-                                                                );
-                                                            })}
-                                                        </div>
-
-                                                        {/* Spare Bullets ("Balles de pioche") */}
-                                                        <div className="flex items-center justify-between gap-2 pt-1">
-                                                            <span className="text-[11px] font-bold text-amber-300">
-                                                                Balles de pioche :
-                                                            </span>
-                                                            <div className="flex items-center gap-1">
-                                                                {[0, 1, 2, 3].map(sp => (
-                                                                    <button
-                                                                        key={sp}
-                                                                        type="button"
-                                                                        onClick={() => updateSeries(pIdx, sIdx, { spares: sp })}
-                                                                        className={clsx(
-                                                                            'w-7 h-7 rounded-lg text-xs font-mono font-black border cursor-pointer',
-                                                                            s.spares === sp
-                                                                                ? 'bg-amber-500 text-slate-950 border-amber-300'
-                                                                                : 'bg-slate-800 text-slate-400 border-white/10 hover:text-white'
-                                                                        )}
-                                                                    >
-                                                                        {sp}
-                                                                    </button>
-                                                                ))}
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => updateSeries(pIdx, sIdx, { spares: s.spares + 1 })}
-                                                                    className="px-2 h-7 rounded-lg text-xs font-mono font-black bg-white/10 hover:bg-white/15 text-amber-200 cursor-pointer"
-                                                                    title="Ajouter une pioche (+1)"
-                                                                >
-                                                                    +
-                                                                </button>
-                                                                {s.spares > 3 && (
-                                                                    <span className="text-xs font-mono font-black text-rose-300 ml-1">
-                                                                        ({s.spares})
-                                                                    </span>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                ))}
-                                            </div>
-                                        </div>
-                                    );
-                                })}
-                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                         </div>
 
                         {/* Modal Footer */}
                         <div className="p-4 bg-slate-950/70 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
-                            <div>
+                            <div className="flex items-center gap-2">
                                 {editingMatch.status === 'finished' && (
                                     <button
                                         type="button"
                                         onClick={handleResetMatch}
-                                        className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-400 hover:text-white inline-flex items-center gap-1.5 cursor-pointer"
+                                        className="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-bold text-slate-300 inline-flex items-center gap-1.5 cursor-pointer"
                                     >
                                         <RotateCcw className="w-3.5 h-3.5" /> Remettre en attente
                                     </button>
                                 )}
+                                <button
+                                    type="button"
+                                    onClick={handleDeleteMatch}
+                                    className="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 text-xs font-bold text-rose-400 inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Trash2 className="w-3.5 h-3.5" /> Supprimer
+                                </button>
                             </div>
                             <div className="flex items-center gap-2.5">
                                 <button
@@ -1132,8 +1656,9 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                 </button>
                                 <button
                                     type="button"
+                                    disabled={draftParticipants.length < 2}
                                     onClick={handleSaveMatch}
-                                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 text-slate-950 font-black text-sm shadow-lg inline-flex items-center gap-2 cursor-pointer"
+                                    className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 disabled:opacity-40 text-slate-950 font-black text-sm shadow-lg inline-flex items-center gap-2 cursor-pointer"
                                 >
                                     <CheckCircle2 className="w-4 h-4" />
                                     <span>Valider le match</span>
@@ -1145,7 +1670,317 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             )}
 
             {/* ================================================================= */}
-            {/* ADD FREE DUEL / TRIEL MODAL                                       */}
+            {/* EDIT POOLS MODAL                                                  */}
+            {/* ================================================================= */}
+            {!readOnly && showEditPools && (
+                <div className="fixed inset-0 z-[200] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+                    <div className="w-full max-w-3xl bg-slate-900 border border-amber-400/35 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[90vh] flex flex-col">
+                        <div className="p-5 border-b border-white/10 flex items-center justify-between">
+                            <div>
+                                <h2 className="text-xl font-black text-white flex items-center gap-2">
+                                    <Layers className="w-5 h-5 text-amber-400" />
+                                    <span>Modifier les Poules manuellement</span>
+                                </h2>
+                                <p className="text-xs text-slate-400 mt-0.5">
+                                    Cliquez sur une lettre de poule pour déplacer un tireur instantanément.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowEditPools(false)}
+                                className="p-2 rounded-xl bg-white/5 text-slate-400 hover:text-white cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <div className="p-5 overflow-y-auto space-y-5 flex-1">
+                            {/* Pool Pills & Add Pool */}
+                            <div className="flex flex-wrap items-center gap-2">
+                                {Object.entries(draftPools).map(([pName, ids]) => (
+                                    <div
+                                        key={pName}
+                                        className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs font-black text-amber-200"
+                                    >
+                                        <span>
+                                            {pName} ({ids.length})
+                                        </span>
+                                        {Object.keys(draftPools).length > 1 && (
+                                            <button
+                                                type="button"
+                                                onClick={() => removeDraftPool(pName)}
+                                                className="text-rose-400 hover:text-rose-300 cursor-pointer"
+                                                title={`Supprimer ${pName}`}
+                                            >
+                                                <X className="w-3.5 h-3.5" />
+                                            </button>
+                                        )}
+                                    </div>
+                                ))}
+                                <button
+                                    type="button"
+                                    onClick={addDraftPool}
+                                    className="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                    <Plus className="w-3.5 h-3.5" /> Ajouter une poule
+                                </button>
+                            </div>
+
+                            {/* Every Participant with Pool Switcher */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                {contest.participantIds.map(cid => {
+                                    const currentPool =
+                                        Object.entries(draftPools).find(([, arr]) => arr.includes(cid))?.[0] || '';
+                                    return (
+                                        <div
+                                            key={cid}
+                                            className="p-3 rounded-xl bg-slate-950/60 border border-white/10 flex items-center justify-between gap-2"
+                                        >
+                                            <span className="font-bold text-sm text-white truncate">{getName(cid)}</span>
+                                            <div className="flex flex-wrap gap-1 shrink-0">
+                                                {Object.keys(draftPools).map(pName => (
+                                                    <button
+                                                        key={pName}
+                                                        type="button"
+                                                        onClick={() => movePlayerToPool(cid, pName)}
+                                                        className={clsx(
+                                                            'px-2.5 py-1 rounded-lg text-xs font-black border cursor-pointer transition-all',
+                                                            currentPool === pName
+                                                                ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                                                : 'bg-slate-800 text-slate-400 border-white/10 hover:text-white'
+                                                        )}
+                                                    >
+                                                        {pName.replace('Poule ', '')}
+                                                    </button>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+
+                        <div className="p-4 bg-slate-950/70 border-t border-white/10 flex flex-wrap items-center justify-end gap-2.5">
+                            <button
+                                type="button"
+                                onClick={() => setShowEditPools(false)}
+                                className="px-4 py-2 rounded-xl bg-white/5 text-xs font-bold text-slate-300 cursor-pointer"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => saveDraftPools(false)}
+                                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white cursor-pointer"
+                            >
+                                Enregistrer (garder les matchs actuels)
+                            </button>
+                            <button
+                                type="button"
+                                onClick={() => saveDraftPools(true)}
+                                className="px-5 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-xs cursor-pointer"
+                            >
+                                Enregistrer & Régénérer les matchs de poules
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* EDIT CONTEST METADATA & PARTICIPANTS MODAL                        */}
+            {/* ================================================================= */}
+            {!readOnly && showEditContest && (
+                <div className="fixed inset-0 z-[200] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 overflow-y-auto">
+                    <div className="w-full max-w-3xl bg-slate-900 border border-amber-400/35 rounded-3xl shadow-2xl overflow-hidden my-auto max-h-[92vh] flex flex-col">
+                        <div className="p-5 border-b border-white/10 flex items-center justify-between">
+                            <h2 className="text-xl font-black text-white flex items-center gap-2">
+                                <Settings2 className="w-5 h-5 text-amber-400" />
+                                <span>Modifier le Concours</span>
+                            </h2>
+                            <button
+                                type="button"
+                                onClick={() => setShowEditContest(false)}
+                                className="p-2 rounded-xl bg-white/5 text-slate-400 hover:text-white cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <div className="p-5 overflow-y-auto space-y-5 flex-1">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="sm:col-span-2 space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Nom</label>
+                                    <input
+                                        type="text"
+                                        value={editName}
+                                        onChange={e => setEditName(e.target.value)}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white font-bold"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Date</label>
+                                    <input
+                                        type="date"
+                                        value={editDate}
+                                        onChange={e => setEditDate(e.target.value)}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white font-bold"
+                                    />
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Lieu</label>
+                                    <input
+                                        type="text"
+                                        value={editLocation}
+                                        onChange={e => setEditLocation(e.target.value)}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                                    />
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Arme</label>
+                                    <select
+                                        value={editWeapon}
+                                        onChange={e => setEditWeapon(e.target.value as ShootingWeapon)}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                                    >
+                                        <option value="rifle">🎯 Carabine</option>
+                                        <option value="pistol">🔫 Pistolet</option>
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Format</label>
+                                    <select
+                                        value={editFormat}
+                                        onChange={e => setEditFormat(e.target.value as ShootingFormat)}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                                    >
+                                        {(['poules_ko', 'bracket', 'league', 'duels', 'relay'] as ShootingFormat[]).map(f => (
+                                            <option key={f} value={f}>
+                                                {SHOOTING_FORMAT_META[f].label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Prestige</label>
+                                    <select
+                                        value={editPrestige}
+                                        onChange={e => setEditPrestige(Number(e.target.value))}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                                    >
+                                        {SHOOTING_PRESTIGE_LEVELS.map(p => (
+                                            <option key={p.level} value={p.level}>
+                                                {p.stars} — {p.label}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Tirs par match</label>
+                                    <select
+                                        value={editShots}
+                                        onChange={e => setEditShots(Number(e.target.value))}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                                    >
+                                        {[5, 10, 15, 20, 25].map(n => (
+                                            <option key={n} value={n}>
+                                                {n} tirs ({n / 5} séries de 5)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Tireurs / match</label>
+                                    <select
+                                        value={editPlayersPerMatch}
+                                        onChange={e => setEditPlayersPerMatch(Number(e.target.value) as 2 | 3)}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                                    >
+                                        <option value={2}>2 (Duels)</option>
+                                        <option value={3}>3 (Triels)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {/* Participants Editor */}
+                            <div className="space-y-2.5 pt-2 border-t border-white/10">
+                                <div className="text-xs font-black uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+                                    <Users className="w-4 h-4 text-amber-400" />
+                                    <span>Participants ({editParticipantIds.length})</span>
+                                </div>
+                                <div className="flex flex-wrap gap-2 max-h-44 overflow-y-auto">
+                                    {allCompetitorsList.map(c => {
+                                        const active = editParticipantIds.includes(c.id!);
+                                        return (
+                                            <button
+                                                key={c.id}
+                                                type="button"
+                                                onClick={() =>
+                                                    setEditParticipantIds(prev =>
+                                                        prev.includes(c.id!)
+                                                            ? prev.filter(x => x !== c.id!)
+                                                            : [...prev, c.id!]
+                                                    )
+                                                }
+                                                className={clsx(
+                                                    'px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer',
+                                                    active
+                                                        ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                                        : 'bg-slate-800 text-slate-300 border-white/10 hover:text-white'
+                                                )}
+                                            >
+                                                {getFirstName(c.name)}
+                                            </button>
+                                        );
+                                    })}
+                                </div>
+                                <div className="flex gap-2">
+                                    <input
+                                        type="text"
+                                        value={quickAthleteName}
+                                        onChange={e => setQuickAthleteName(e.target.value)}
+                                        placeholder="Nouveau participant..."
+                                        className="flex-1 bg-slate-950 border border-white/10 rounded-xl px-3 py-2 text-xs text-white"
+                                    />
+                                    <button
+                                        type="button"
+                                        onClick={handleQuickAddAthleteInEdit}
+                                        className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs font-bold text-white cursor-pointer"
+                                    >
+                                        + Ajouter
+                                    </button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="p-4 bg-slate-950/70 border-t border-white/10 flex justify-end gap-2.5">
+                            <button
+                                type="button"
+                                onClick={() => setShowEditContest(false)}
+                                className="px-4 py-2 rounded-xl bg-white/5 text-sm font-bold text-slate-300 cursor-pointer"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                type="button"
+                                onClick={handleSaveContestEdits}
+                                className="px-6 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black text-sm cursor-pointer"
+                            >
+                                Enregistrer
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* ADD CUSTOM MATCH MODAL (POOLS / KO / DUELS / LEAGUE)              */}
             {/* ================================================================= */}
             {!readOnly && showAddMatch && (
                 <div className="fixed inset-0 z-[200] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4">
@@ -1153,7 +1988,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                         <div className="flex items-center justify-between">
                             <h2 className="text-xl font-black text-white flex items-center gap-2">
                                 <Swords className="w-5 h-5 text-amber-400" />
-                                <span>Ajouter un Duel ou Triel (2 ou 3 tireurs)</span>
+                                <span>Ajouter un match personnalisé</span>
                             </h2>
                             <button
                                 type="button"
@@ -1164,13 +1999,52 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                             </button>
                         </div>
 
-                        <input
-                            type="text"
-                            value={newMatchLabel}
-                            onChange={e => setNewMatchLabel(e.target.value)}
-                            placeholder="Nom du match (optionnel, ex: Revanche Finale)"
-                            className="w-full bg-slate-950 border border-white/15 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-amber-400"
-                        />
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div className="space-y-1">
+                                <label className="text-[11px] font-bold uppercase text-slate-400">Tour / Type</label>
+                                <select
+                                    value={newMatchStage}
+                                    onChange={e => setNewMatchStage(e.target.value as ShootingStage)}
+                                    className="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-sm text-white"
+                                >
+                                    <option value="pool">Poule</option>
+                                    <option value="round_of_16">Huitième de finale</option>
+                                    <option value="quarter">Quart de finale</option>
+                                    <option value="semi">Demi-finale</option>
+                                    <option value="third_place">Petite Finale (3e)</option>
+                                    <option value="final">GRANDE FINALE</option>
+                                    <option value="league">Championnat</option>
+                                    <option value="duel">Duel / Triel libre</option>
+                                </select>
+                            </div>
+                            {newMatchStage === 'pool' ? (
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Poule</label>
+                                    <select
+                                        value={newMatchGroup}
+                                        onChange={e => setNewMatchGroup(e.target.value)}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-sm text-white"
+                                    >
+                                        {(poolNames.length > 0 ? poolNames : ['Poule A', 'Poule B']).map(pn => (
+                                            <option key={pn} value={pn}>
+                                                {pn}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                            ) : (
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Nom (optionnel)</label>
+                                    <input
+                                        type="text"
+                                        value={newMatchLabel}
+                                        onChange={e => setNewMatchLabel(e.target.value)}
+                                        placeholder="Ex: Quart 1, Revanche..."
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-sm text-white"
+                                    />
+                                </div>
+                            )}
+                        </div>
 
                         <div className="space-y-2">
                             <div className="text-xs font-bold text-slate-400">
