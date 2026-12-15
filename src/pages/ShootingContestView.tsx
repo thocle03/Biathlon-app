@@ -399,42 +399,60 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         });
     };
 
-    const advanceBracketIfNeeded = async (savedMatch: ShootingMatch, winnerId: number, loserId?: number) => {
-        if (!matches) return;
-        const stage = savedMatch.stage;
-        if (!['round_of_16', 'quarter', 'semi'].includes(stage)) return;
+    const syncBracketFromDB = async (showToast = false) => {
+        const allMatches = await db.shootingMatches.where('contestId').equals(contestId).sortBy('roundNumber');
 
-        const sameStage = matches
-            .filter(m => m.stage === stage)
-            .sort((a, b) => a.roundNumber - b.roundNumber);
-        const idxInStage = sameStage.findIndex(m => m.id === savedMatch.id);
-        if (idxInStage === -1) return;
-
-        const nextStage: ShootingStage =
-            stage === 'round_of_16' ? 'quarter' : stage === 'quarter' ? 'semi' : 'final';
-        const nextStageMatches = matches
-            .filter(m => m.stage === nextStage)
-            .sort((a, b) => a.roundNumber - b.roundNumber);
-        const targetMatch = nextStageMatches[Math.floor(idxInStage / 2)];
-        const slotIndex = idxInStage % 2;
-
-        const placePlayerInSlot = async (target: ShootingMatch | undefined, slot: number, playerId: number) => {
-            if (!target || !target.id) return;
-            const current = [...target.participants];
-            if (current.some(p => p.competitorId === playerId)) return;
-            if (current.length <= slot) {
-                current.push(createMatchParticipant(playerId, contest.shotsPerMatch));
-            } else {
-                current[slot] = createMatchParticipant(playerId, contest.shotsPerMatch);
-            }
-            await db.shootingMatches.update(target.id, { participants: current });
+        const getWinnerAndLoser = (m: ShootingMatch | undefined): { winnerId?: number; loserId?: number } => {
+            if (!m || m.status !== 'finished') return {};
+            const sorted = [...m.participants].sort((a, b) => (a.rank || 99) - (b.rank || 99));
+            const winnerId = m.winnerId ?? sorted[0]?.competitorId;
+            const loserId = sorted.find(p => p.competitorId !== winnerId)?.competitorId;
+            return { winnerId, loserId };
         };
 
-        await placePlayerInSlot(targetMatch, slotIndex, winnerId);
+        const syncTargetFromIds = async (target: ShootingMatch | undefined, expectedIds: number[]) => {
+            if (!target || !target.id || target.status === 'finished' || expectedIds.length === 0) return;
+            const uniqueIds = Array.from(new Set(expectedIds));
+            const nextParticipants = uniqueIds.map(pid => {
+                const existing = target.participants.find(p => p.competitorId === pid);
+                return existing || createMatchParticipant(pid, contest.shotsPerMatch);
+            });
+            await db.shootingMatches.update(target.id, { participants: nextParticipants });
+        };
 
-        if (stage === 'semi' && loserId !== undefined) {
-            const thirdMatch = matches.find(m => m.stage === 'third_place');
-            await placePlayerInSlot(thirdMatch, idxInStage, loserId);
+        const transitions: [ShootingStage, ShootingStage][] = [
+            ['round_of_16', 'quarter'],
+            ['quarter', 'semi'],
+            ['semi', 'final'],
+        ];
+
+        for (const [fromStage, toStage] of transitions) {
+            const feeders = allMatches.filter(m => m.stage === fromStage);
+            const targets = allMatches.filter(m => m.stage === toStage);
+            if (feeders.length === 0 || targets.length === 0) continue;
+
+            for (let tIdx = 0; tIdx < targets.length; tIdx++) {
+                const f0 = feeders[tIdx * 2];
+                const f1 = feeders[tIdx * 2 + 1];
+                const w0 = getWinnerAndLoser(f0).winnerId;
+                const w1 = getWinnerAndLoser(f1).winnerId;
+                const expected = [w0, w1].filter((x): x is number => x !== undefined);
+                await syncTargetFromIds(targets[tIdx], expected);
+            }
+        }
+
+        // Petite Finale (3e place) receives losers of the 2 semi-finals
+        const semis = allMatches.filter(m => m.stage === 'semi');
+        const thirdMatch = allMatches.find(m => m.stage === 'third_place');
+        if (semis.length >= 2 && thirdMatch) {
+            const l0 = getWinnerAndLoser(semis[0]).loserId;
+            const l1 = getWinnerAndLoser(semis[1]).loserId;
+            const expectedLosers = [l0, l1].filter((x): x is number => x !== undefined);
+            await syncTargetFromIds(thirdMatch, expectedLosers);
+        }
+
+        if (showToast) {
+            toast.success('Qualifiés de la phase finale synchronisés !', { icon: '🔄' });
         }
     };
 
@@ -467,7 +485,6 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             : draftParticipants.map(recomputeParticipantTotals);
 
         let winnerId: number | undefined;
-        let loserId: number | undefined;
 
         if (contest.format === 'relay') {
             const teamAgg = new Map<number, { hits: number; spares: number }>();
@@ -490,7 +507,6 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         } else {
             const sorted = [...normalized].sort((a, b) => (a.rank || 99) - (b.rank || 99));
             winnerId = sorted[0]?.competitorId;
-            loserId = sorted[1]?.competitorId;
         }
 
         const updatedMatch: ShootingMatch = {
@@ -522,8 +538,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             });
         }
 
-        if (winnerId !== undefined) {
-            await advanceBracketIfNeeded(updatedMatch, winnerId, loserId);
+        if (koStages.includes(updatedMatch.stage)) {
+            await syncBracketFromDB(false);
         }
 
         if (updatedMatch.stage === 'final') {
@@ -1170,6 +1186,16 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                 Cliquez sur le crayon <strong className="text-amber-300">✏️</strong> d&apos;un match pour changer ses tireurs, ou ajoutez manuellement un Quart / Demie / Finale !
                             </span>
                             <div className="flex flex-wrap gap-2">
+                                {koMatches.length > 0 && (
+                                    <button
+                                        type="button"
+                                        onClick={() => syncBracketFromDB(true)}
+                                        className="px-3.5 py-2 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 font-black text-xs inline-flex items-center gap-1.5 cursor-pointer"
+                                        title="Recalculer les qualifiés en Demies, Finale et Petite Finale depuis les matchs terminés"
+                                    >
+                                        <RotateCcw className="w-3.5 h-3.5" /> Actualiser les qualifiés
+                                    </button>
+                                )}
                                 <button
                                     type="button"
                                     onClick={() => openAddMatchModal('quarter')}
