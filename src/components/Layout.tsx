@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { NavLink, Outlet, Link, useLocation as useRouteLocation } from 'react-router-dom';
-import { LayoutDashboard, Users, Timer, Trophy, Settings, MapPin, Menu, X, Star, ChevronDown, Globe, Brain } from 'lucide-react';
+import { LayoutDashboard, Users, Timer, Trophy, Settings, MapPin, Menu, X, Star, ChevronDown, Globe, Brain, Crosshair } from 'lucide-react';
 import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 
@@ -10,7 +10,8 @@ const NavItem = ({
     label,
     onClick,
     accent = false,
-    ai = false
+    ai = false,
+    shooting = false
 }: {
     to: string;
     icon: React.ElementType;
@@ -18,6 +19,7 @@ const NavItem = ({
     onClick?: () => void;
     accent?: boolean;
     ai?: boolean;
+    shooting?: boolean;
 }) => (
     <NavLink
         to={to}
@@ -30,12 +32,16 @@ const NavItem = ({
                         ? "bg-yellow-500 text-slate-950 font-bold shadow-lg shadow-yellow-500/20"
                         : ai
                             ? "bg-gradient-to-r from-violet-600 to-indigo-600 text-white font-bold shadow-lg shadow-violet-600/25"
-                            : "bg-blue-600 text-white shadow-lg shadow-blue-900/20"
+                            : shooting
+                                ? "bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-bold shadow-lg shadow-amber-500/25"
+                                : "bg-blue-600 text-white shadow-lg shadow-blue-900/20"
                     : accent
                         ? "text-yellow-400 hover:text-yellow-300 hover:bg-yellow-500/10"
                         : ai
                             ? "text-violet-300 hover:text-white hover:bg-violet-500/15"
-                            : "text-slate-400 hover:text-white hover:bg-white/5"
+                            : shooting
+                                ? "text-amber-300 hover:text-amber-200 hover:bg-amber-500/15 border border-amber-500/20"
+                                : "text-slate-400 hover:text-white hover:bg-white/5"
             )
         }
     >
@@ -227,8 +233,9 @@ export const Layout = () => {
                     </div>
                 </nav>
 
-                <div className="pt-4 mt-2 border-t border-white/10">
+                <div className="pt-4 mt-2 border-t border-white/10 space-y-1.5">
                     <NavItem to="/settings" icon={Settings} label="Paramètres" onClick={() => setIsSidebarOpen(false)} />
+                    <NavItem to="/shooting" icon={Crosshair} label="Concours de Tir" shooting onClick={() => setIsSidebarOpen(false)} />
                 </div>
             </aside>
 

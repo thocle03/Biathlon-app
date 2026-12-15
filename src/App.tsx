@@ -28,6 +28,9 @@ import { PursuitStats } from './pages/PursuitStats';
 import { RelayStats } from './pages/RelayStats';
 import { IndividualStats } from './pages/IndividualStats';
 import { Settings } from './pages/Settings';
+import { ShootingHub } from './pages/ShootingHub';
+import { ShootingCreate } from './pages/ShootingCreate';
+import { ShootingContestView } from './pages/ShootingContestView';
 
 import { LocationProvider } from './context/LocationContext';
 import { SelectLocation } from './pages/SelectLocation';
@@ -79,6 +82,9 @@ function App() {
             <Route path="hall-of-fame" element={<HallOfFame />} />
             <Route path="globes" element={<CrystalGlobes />} />
             <Route path="crystal-globes" element={<CrystalGlobes />} />
+            <Route path="shooting" element={<ShootingHub />} />
+            <Route path="shooting/new" element={<ShootingCreate />} />
+            <Route path="shooting/:id" element={<ShootingContestView />} />
             <Route path="settings" element={<Settings />} />
           </Route>
         </Routes>

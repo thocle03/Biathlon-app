@@ -9,11 +9,13 @@ export const Settings = () => {
     const handleExport = async () => {
         try {
             const data = {
-                version: 1,
+                version: 2,
                 date: new Date().toISOString(),
                 competitors: await db.competitors.toArray(),
                 events: await db.events.toArray(),
-                races: await db.races.toArray()
+                races: await db.races.toArray(),
+                shootingContests: await db.shootingContests.toArray(),
+                shootingMatches: await db.shootingMatches.toArray()
             };
 
             const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
@@ -55,14 +57,24 @@ export const Settings = () => {
                     throw new Error("Format invalide");
                 }
 
-                await db.transaction('rw', db.competitors, db.events, db.races, async () => {
+                await db.transaction('rw', [db.competitors, db.events, db.races, db.shootingContests, db.shootingMatches], async () => {
                     await db.competitors.clear();
                     await db.events.clear();
                     await db.races.clear();
+                    await db.shootingContests.clear();
+                    await db.shootingMatches.clear();
 
                     await db.competitors.bulkAdd(data.competitors);
-                    await db.events.bulkAdd(data.events);
+                    await db.events.bulkAdd(data.events.map((e: any) => ({ ...e, date: new Date(e.date) })));
                     await db.races.bulkAdd(data.races);
+                    if (Array.isArray(data.shootingContests) && data.shootingContests.length > 0) {
+                        await db.shootingContests.bulkAdd(
+                            data.shootingContests.map((c: any) => ({ ...c, date: new Date(c.date) }))
+                        );
+                    }
+                    if (Array.isArray(data.shootingMatches) && data.shootingMatches.length > 0) {
+                        await db.shootingMatches.bulkAdd(data.shootingMatches);
+                    }
                 });
 
                 toast.success("Données restaurées avec succès !");
@@ -83,10 +95,12 @@ export const Settings = () => {
         if (!confirm("⚠️ DANGER : Voulez-vous vraiment TOUT effacer ? Cette action est irréversible.")) return;
 
         try {
-            await db.transaction('rw', db.competitors, db.events, db.races, async () => {
+            await db.transaction('rw', [db.competitors, db.events, db.races, db.shootingContests, db.shootingMatches], async () => {
                 await db.competitors.clear();
                 await db.events.clear();
                 await db.races.clear();
+                await db.shootingContests.clear();
+                await db.shootingMatches.clear();
             });
             toast.success("Base de données réinitialisée");
             window.location.reload();

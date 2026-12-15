@@ -66,10 +66,82 @@ export interface Race {
     teamTotalTime?: number; // Cumulative team time
 }
 
+// ============================================================================
+// STANDALONE SHOOTING CONTESTS (CONCOURS DE TIR — CARABINE & PISTOLET)
+// Completely isolated from Biathlon events/races; only shares competitor IDs.
+// ============================================================================
+export type ShootingWeapon = 'rifle' | 'pistol';
+export type ShootingFormat = 'poules_ko' | 'bracket' | 'league' | 'duels' | 'relay';
+export type ShootingStage =
+    | 'pool'
+    | 'round_of_16'
+    | 'quarter'
+    | 'semi'
+    | 'third_place'
+    | 'final'
+    | 'league'
+    | 'duel'
+    | 'relay';
+
+export interface ShootingRelayTeam {
+    id: number;
+    name: string;
+    memberIds: number[];
+}
+
+export interface ShootingContest {
+    id?: number;
+    name: string;
+    date: Date;
+    weapon: ShootingWeapon;
+    format: ShootingFormat;
+    shotsPerMatch: number; // Multiples of 5 (e.g., 5, 10, 15, 20)
+    playersPerMatch: 2 | 3; // 2 (Duels) or 3 (Triels)
+    prestige: number; // 0 (Amical, 0pt) to 5 (Suprême)
+    status: EventStatus;
+    participantIds: number[];
+    location?: string;
+    poolAssignments?: Record<string, number[]>;
+    teams?: ShootingRelayTeam[];
+    seedingMode?: 'random' | 'seeded';
+    notes?: string;
+}
+
+export interface ShootingSeriesScore {
+    hits: number; // 0..5 targets cleared
+    spares: number; // 0..N spare bullets ("balles de pioche") used
+}
+
+export interface ShootingMatchParticipant {
+    competitorId: number;
+    teamId?: number; // Used in relay format
+    series: ShootingSeriesScore[];
+    totalHits: number;
+    totalSpares: number;
+    rank?: number; // 1 = winner, 2 = 2nd, 3 = 3rd
+    timeMs?: number; // Optional duration
+}
+
+export interface ShootingMatch {
+    id?: number;
+    contestId: number;
+    stage: ShootingStage;
+    roundNumber: number;
+    groupName?: string; // e.g., 'Poule A', 'Poule B'
+    label?: string; // e.g., 'Quart 1', 'Demi-finale 1', 'Finale'
+    status: 'pending' | 'finished';
+    participants: ShootingMatchParticipant[];
+    winnerId?: number; // competitorId (or teamId for relay)
+    nextMatchId?: number;
+    nextSlot?: number;
+}
+
 export class BiathlonDB extends Dexie {
     competitors!: Table<Competitor>;
     events!: Table<BiathlonEvent>;
     races!: Table<Race>;
+    shootingContests!: Table<ShootingContest>;
+    shootingMatches!: Table<ShootingMatch>;
 
     constructor() {
         super('BiathlonDB');
@@ -101,6 +173,14 @@ export class BiathlonDB extends Dexie {
                     event.location = 'Feucherolles';
                 }
             });
+        });
+        // Version 5: Add standalone Shooting Contests (Concours de Tir) tables
+        this.version(5).stores({
+            competitors: '++id, name',
+            events: '++id, date, status, type, location',
+            races: '++id, eventId, competitorId, rank, teamId',
+            shootingContests: '++id, date, weapon, format, status, prestige',
+            shootingMatches: '++id, contestId, stage, roundNumber, groupName, status'
         });
     }
 }

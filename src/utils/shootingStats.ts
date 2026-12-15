@@ -1,0 +1,1226 @@
+import type {
+    Competitor,
+    ShootingContest,
+    ShootingFormat,
+    ShootingMatch,
+    ShootingMatchParticipant,
+    ShootingSeriesScore,
+    ShootingStage,
+    ShootingWeapon,
+} from '../db/db';
+import { getFirstName } from './formatName';
+
+// ============================================================================
+// CONSTANTS & LABELS
+// ============================================================================
+
+export const SHOOTING_WEAPON_META: Record<
+    ShootingWeapon,
+    { label: string; short: string; emoji: string; badgeClass: string; accentColor: string }
+> = {
+    rifle: {
+        label: 'Carabine',
+        short: 'Carabine',
+        emoji: '🎯',
+        badgeClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/35',
+        accentColor: 'cyan',
+    },
+    pistol: {
+        label: 'Pistolet',
+        short: 'Pistolet',
+        emoji: '🔫',
+        badgeClass: 'bg-amber-500/15 text-amber-300 border-amber-500/35',
+        accentColor: 'amber',
+    },
+};
+
+export const SHOOTING_FORMAT_META: Record<
+    ShootingFormat,
+    { label: string; short: string; description: string; badgeClass: string }
+> = {
+    poules_ko: {
+        label: 'Poules + Phase Finale',
+        short: 'Poules + KO',
+        description: 'Phase de poules équilibrées puis Quarts / Demies / Finale avec têtes de série.',
+        badgeClass: 'bg-orange-500/15 text-orange-300 border-orange-500/35',
+    },
+    bracket: {
+        label: 'Tableau Élimination Directe',
+        short: 'Tableau KO',
+        description: 'Arbre à élimination directe (Quarts, Demies, Petite Finale, Finale).',
+        badgeClass: 'bg-rose-500/15 text-rose-300 border-rose-500/35',
+    },
+    league: {
+        label: 'Championnat (Toutes rondes)',
+        short: 'Championnat',
+        description: 'Tout le monde s’affronte en poule unique ; le classement final désigne le champion.',
+        badgeClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/35',
+    },
+    duels: {
+        label: 'Session de Duels / Triels',
+        short: 'Duels Libres',
+        description: 'Enchaînez librement des duels à 2 ou triels à 3 tireurs à la carte.',
+        badgeClass: 'bg-indigo-500/15 text-indigo-300 border-indigo-500/35',
+    },
+    relay: {
+        label: 'Relais Tir par Équipes',
+        short: 'Relais Équipes',
+        description: 'Affrontement par équipes (2 ou 3 équipes) sur des séries de 5 cibles.',
+        badgeClass: 'bg-purple-500/15 text-purple-300 border-purple-500/35',
+    },
+};
+
+export const SHOOTING_PRESTIGE_LEVELS: {
+    level: number;
+    label: string;
+    stars: string;
+    points: number[];
+    colorClass: string;
+}[] = [
+    {
+        level: 0,
+        label: 'Amical / Entraînement',
+        stars: 'Amical',
+        points: [],
+        colorClass: 'bg-slate-500/15 text-slate-300 border-slate-500/30',
+    },
+    {
+        level: 1,
+        label: 'Tournoi Local',
+        stars: '★',
+        points: [15, 10, 7, 4, 2],
+        colorClass: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    },
+    {
+        level: 2,
+        label: 'Open Régional',
+        stars: '★★',
+        points: [30, 22, 16, 10, 6, 3],
+        colorClass: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30',
+    },
+    {
+        level: 3,
+        label: 'Coupe des Copains',
+        stars: '★★★',
+        points: [60, 45, 32, 22, 15, 10, 6, 3],
+        colorClass: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+    },
+    {
+        level: 4,
+        label: 'Masters / Grand Chelem',
+        stars: '★★★★',
+        points: [120, 90, 65, 45, 30, 20, 12, 8],
+        colorClass: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    },
+    {
+        level: 5,
+        label: 'Championnat Suprême',
+        stars: '★★★★★',
+        points: [200, 150, 110, 80, 55, 40, 25, 15, 10, 5],
+        colorClass: 'bg-yellow-500/20 text-yellow-300 border-yellow-400/45',
+    },
+];
+
+export function getPrestigeMeta(level: number) {
+    return SHOOTING_PRESTIGE_LEVELS.find(p => p.level === level) || SHOOTING_PRESTIGE_LEVELS[0];
+}
+
+export function getShootingContestPoints(prestige: number, rank: number): number {
+    if (rank <= 0 || prestige <= 0) return 0;
+    const meta = getPrestigeMeta(prestige);
+    return meta.points[rank - 1] || 0;
+}
+
+// ============================================================================
+// SERIES & MATCH HELPERS
+// ============================================================================
+
+export function createDefaultSeries(shotsPerMatch: number): ShootingSeriesScore[] {
+    const count = Math.max(1, Math.round(shotsPerMatch / 5));
+    return Array.from({ length: count }, () => ({ hits: 5, spares: 0 }));
+}
+
+export function createMatchParticipant(competitorId: number, shotsPerMatch: number, teamId?: number): ShootingMatchParticipant {
+    const series = createDefaultSeries(shotsPerMatch);
+    return {
+        competitorId,
+        teamId,
+        series,
+        totalHits: series.reduce((s, x) => s + x.hits, 0),
+        totalSpares: series.reduce((s, x) => s + x.spares, 0),
+    };
+}
+
+export function recomputeParticipantTotals(p: ShootingMatchParticipant): ShootingMatchParticipant {
+    const totalHits = p.series.reduce((s, x) => s + x.hits, 0);
+    const totalSpares = p.series.reduce((s, x) => s + x.spares, 0);
+    return { ...p, totalHits, totalSpares };
+}
+
+export function autoRankParticipants(participants: ShootingMatchParticipant[]): ShootingMatchParticipant[] {
+    const updated = participants.map(recomputeParticipantTotals);
+    const sorted = [...updated].sort((a, b) => {
+        if (b.totalHits !== a.totalHits) return b.totalHits - a.totalHits;
+        if (a.totalSpares !== b.totalSpares) return a.totalSpares - b.totalSpares;
+        if (a.timeMs && b.timeMs && a.timeMs !== b.timeMs) return a.timeMs - b.timeMs;
+        return 0;
+    });
+    const rankById = new Map<number, number>();
+    sorted.forEach((p, idx) => {
+        rankById.set(p.teamId ?? p.competitorId, idx + 1);
+    });
+    return updated.map(p => ({
+        ...p,
+        rank: rankById.get(p.teamId ?? p.competitorId) || 1,
+    }));
+}
+
+export function computeShotAccuracy(totalHits: number, totalSpares: number): number {
+    const fired = totalHits + totalSpares;
+    if (fired <= 0) return 0;
+    return (totalHits / fired) * 100;
+}
+
+// ============================================================================
+// POOL & CONTEST STANDINGS
+// ============================================================================
+
+export interface PoolStandingRow {
+    competitorId: number;
+    played: number;
+    wins: number;
+    seconds: number;
+    losses: number;
+    poolPoints: number; // 3 pts win, 1 pt 2nd in 3-player match, 0 loss
+    totalHits: number;
+    totalSpares: number;
+    seriesCount: number;
+    perfectSeries: number;
+    avgSparesPerSeries: number;
+    accuracy: number;
+}
+
+export function computePoolStandings(
+    participantIds: number[],
+    matches: ShootingMatch[]
+): PoolStandingRow[] {
+    const map = new Map<number, PoolStandingRow>();
+    participantIds.forEach(cid => {
+        map.set(cid, {
+            competitorId: cid,
+            played: 0,
+            wins: 0,
+            seconds: 0,
+            losses: 0,
+            poolPoints: 0,
+            totalHits: 0,
+            totalSpares: 0,
+            seriesCount: 0,
+            perfectSeries: 0,
+            avgSparesPerSeries: 0,
+            accuracy: 0,
+        });
+    });
+
+    for (const m of matches) {
+        if (m.status !== 'finished') continue;
+        const nPlayers = m.participants.length;
+        for (const p of m.participants) {
+            const row = map.get(p.competitorId);
+            if (!row) continue;
+            row.played++;
+            const rank = p.rank || (m.winnerId === p.competitorId ? 1 : nPlayers);
+            if (rank === 1) {
+                row.wins++;
+                row.poolPoints += 3;
+            } else if (nPlayers >= 3 && rank === 2) {
+                row.seconds++;
+                row.poolPoints += 1;
+            } else {
+                row.losses++;
+            }
+            row.totalHits += p.totalHits;
+            row.totalSpares += p.totalSpares;
+            row.seriesCount += p.series.length;
+            row.perfectSeries += p.series.filter(s => s.hits === 5 && s.spares === 0).length;
+        }
+    }
+
+    const rows = Array.from(map.values()).map(r => ({
+        ...r,
+        avgSparesPerSeries: r.seriesCount > 0 ? r.totalSpares / r.seriesCount : 0,
+        accuracy: computeShotAccuracy(r.totalHits, r.totalSpares),
+    }));
+
+    rows.sort((a, b) => {
+        if (b.poolPoints !== a.poolPoints) return b.poolPoints - a.poolPoints;
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        if (a.played > 0 && b.played > 0 && Math.abs(a.avgSparesPerSeries - b.avgSparesPerSeries) > 0.001) {
+            return a.avgSparesPerSeries - b.avgSparesPerSeries;
+        }
+        if (b.totalHits !== a.totalHits) return b.totalHits - a.totalHits;
+        return b.perfectSeries - a.perfectSeries;
+    });
+
+    return rows;
+}
+
+export interface ContestStandingRow {
+    competitorId: number;
+    rank: number;
+    prestigePoints: number;
+    stageReached: string;
+    played: number;
+    wins: number;
+    losses: number;
+    totalHits: number;
+    totalSpares: number;
+    avgSparesPerSeries: number;
+    accuracy: number;
+    perfectSeries: number;
+    teamName?: string;
+}
+
+export function computeContestStandings(
+    contest: ShootingContest,
+    contestMatches: ShootingMatch[]
+): ContestStandingRow[] {
+    const finishedMatches = contestMatches.filter(m => m.status === 'finished');
+    if (finishedMatches.length === 0) return [];
+
+    // Relay format: rank teams, then award every team member that team's rank & prestige points
+    if (contest.format === 'relay' && contest.teams && contest.teams.length > 0) {
+        const teamStats = new Map<
+            number,
+            { teamId: number; name: string; memberIds: number[]; wins: number; played: number; hits: number; spares: number; series: number; perfect: number }
+        >();
+        contest.teams.forEach(t => {
+            teamStats.set(t.id, {
+                teamId: t.id,
+                name: t.name,
+                memberIds: t.memberIds,
+                wins: 0,
+                played: 0,
+                hits: 0,
+                spares: 0,
+                series: 0,
+                perfect: 0,
+            });
+        });
+
+        for (const m of finishedMatches) {
+            const matchTeamAgg = new Map<number, { hits: number; spares: number; series: number; perfect: number; bestRank: number }>();
+            for (const p of m.participants) {
+                const tid = p.teamId;
+                if (tid === undefined) continue;
+                const cur = matchTeamAgg.get(tid) || { hits: 0, spares: 0, series: 0, perfect: 0, bestRank: 99 };
+                cur.hits += p.totalHits;
+                cur.spares += p.totalSpares;
+                cur.series += p.series.length;
+                cur.perfect += p.series.filter(s => s.hits === 5 && s.spares === 0).length;
+                if (p.rank && p.rank < cur.bestRank) cur.bestRank = p.rank;
+                matchTeamAgg.set(tid, cur);
+            }
+            matchTeamAgg.forEach((agg, tid) => {
+                const ts = teamStats.get(tid);
+                if (!ts) return;
+                ts.played++;
+                if (m.winnerId === tid || agg.bestRank === 1) ts.wins++;
+                ts.hits += agg.hits;
+                ts.spares += agg.spares;
+                ts.series += agg.series;
+                ts.perfect += agg.perfect;
+            });
+        }
+
+        const sortedTeams = Array.from(teamStats.values()).sort((a, b) => {
+            if (b.wins !== a.wins) return b.wins - a.wins;
+            if (b.hits !== a.hits) return b.hits - a.hits;
+            return a.spares - b.spares;
+        });
+
+        const rows: ContestStandingRow[] = [];
+        sortedTeams.forEach((t, idx) => {
+            const rank = idx + 1;
+            const pts = getShootingContestPoints(contest.prestige, rank);
+            t.memberIds.forEach(cid => {
+                rows.push({
+                    competitorId: cid,
+                    rank,
+                    prestigePoints: pts,
+                    stageReached: rank === 1 ? 'Vainqueur Relais' : `${rank}e Relais`,
+                    played: t.played,
+                    wins: t.wins,
+                    losses: Math.max(0, t.played - t.wins),
+                    totalHits: t.hits,
+                    totalSpares: t.spares,
+                    avgSparesPerSeries: t.series > 0 ? t.spares / t.series : 0,
+                    accuracy: computeShotAccuracy(t.hits, t.spares),
+                    perfectSeries: t.perfect,
+                    teamName: t.name,
+                });
+            });
+        });
+        return rows;
+    }
+
+    // Aggregate individual match metrics across all matches of this contest
+    const baseStats = computePoolStandings(contest.participantIds, finishedMatches);
+    const baseMap = new Map<number, PoolStandingRow>();
+    baseStats.forEach(s => baseMap.set(s.competitorId, s));
+
+    // For KO / Poules+KO, determine final placement from knockout stages first
+    const koStages: ShootingStage[] = ['final', 'third_place', 'semi', 'quarter', 'round_of_16'];
+    const koMatches = finishedMatches.filter(m => koStages.includes(m.stage));
+
+    if ((contest.format === 'poules_ko' || contest.format === 'bracket') && koMatches.length > 0) {
+        // Assign tier priority (lower = better)
+        // 1: Final winner, 2: Final loser, 3: 3rd place winner, 4: 3rd place loser, 5: Semi loser (no 3rd match), 6: Quarter loser, 7: R16 loser, 8: Pool eliminated
+        const tierMap = new Map<number, { tier: number; label: string }>();
+
+        const setBestTier = (cid: number, tier: number, label: string) => {
+            const cur = tierMap.get(cid);
+            if (!cur || tier < cur.tier) {
+                tierMap.set(cid, { tier, label });
+            }
+        };
+
+        for (const m of koMatches) {
+            const sortedP = [...m.participants].sort((a, b) => (a.rank || 99) - (b.rank || 99));
+            const winner = sortedP.find(p => p.competitorId === m.winnerId) || sortedP[0];
+            const losers = sortedP.filter(p => p.competitorId !== winner?.competitorId);
+
+            if (m.stage === 'final') {
+                if (winner) setBestTier(winner.competitorId, 1, 'Vainqueur');
+                losers.forEach(l => setBestTier(l.competitorId, 2, 'Finaliste'));
+            } else if (m.stage === 'third_place') {
+                if (winner) setBestTier(winner.competitorId, 3, '3e Place');
+                losers.forEach(l => setBestTier(l.competitorId, 4, '4e Place'));
+            } else if (m.stage === 'semi') {
+                if (winner) setBestTier(winner.competitorId, 2.5, 'Qualifié Finale');
+                losers.forEach(l => setBestTier(l.competitorId, 5, 'Demi-finaliste'));
+            } else if (m.stage === 'quarter') {
+                if (winner) setBestTier(winner.competitorId, 5.5, 'Qualifié Demie');
+                losers.forEach(l => setBestTier(l.competitorId, 6, 'Quart de finale'));
+            } else if (m.stage === 'round_of_16') {
+                if (winner) setBestTier(winner.competitorId, 6.5, 'Qualifié Quart');
+                losers.forEach(l => setBestTier(l.competitorId, 7, 'Huitième de finale'));
+            }
+        }
+
+        const ordered = [...contest.participantIds].sort((a, b) => {
+            const ta = tierMap.get(a)?.tier ?? 9;
+            const tb = tierMap.get(b)?.tier ?? 9;
+            if (ta !== tb) return ta - tb;
+            const sa = baseMap.get(a);
+            const sb = baseMap.get(b);
+            if ((sb?.poolPoints || 0) !== (sa?.poolPoints || 0)) return (sb?.poolPoints || 0) - (sa?.poolPoints || 0);
+            if ((sb?.wins || 0) !== (sa?.wins || 0)) return (sb?.wins || 0) - (sa?.wins || 0);
+            return (sa?.avgSparesPerSeries || 99) - (sb?.avgSparesPerSeries || 99);
+        });
+
+        return ordered.map((cid, idx) => {
+            const rank = idx + 1;
+            const st = baseMap.get(cid);
+            return {
+                competitorId: cid,
+                rank,
+                prestigePoints: getShootingContestPoints(contest.prestige, rank),
+                stageReached: tierMap.get(cid)?.label || 'Poules',
+                played: st?.played || 0,
+                wins: st?.wins || 0,
+                losses: st?.losses || 0,
+                totalHits: st?.totalHits || 0,
+                totalSpares: st?.totalSpares || 0,
+                avgSparesPerSeries: st?.avgSparesPerSeries || 0,
+                accuracy: st?.accuracy || 0,
+                perfectSeries: st?.perfectSeries || 0,
+            };
+        });
+    }
+
+    // League / Duels / Pools-in-progress fallback
+    return baseStats.map((st, idx) => {
+        const rank = idx + 1;
+        return {
+            competitorId: st.competitorId,
+            rank,
+            prestigePoints: getShootingContestPoints(contest.prestige, rank),
+            stageReached: rank === 1 ? '1er' : `${rank}e`,
+            played: st.played,
+            wins: st.wins,
+            losses: st.losses,
+            totalHits: st.totalHits,
+            totalSpares: st.totalSpares,
+            avgSparesPerSeries: st.avgSparesPerSeries,
+            accuracy: st.accuracy,
+            perfectSeries: st.perfectSeries,
+        };
+    });
+}
+
+// ============================================================================
+// GLOBAL RANKINGS, ELO SNIPER RATING, H2H & RECORDS
+// ============================================================================
+
+export interface ShootingGlobalRow {
+    competitorId: number;
+    firstName: string;
+    totalPoints: number;
+    elo: number;
+    contestsPlayed: number;
+    titles: number;
+    podiums: number;
+    matchesPlayed: number;
+    matchWins: number;
+    matchLosses: number;
+    winRate: number;
+    koPlayed: number;
+    koWins: number;
+    finalsPlayed: number;
+    finalsWon: number;
+    totalHits: number;
+    totalSpares: number;
+    seriesCount: number;
+    avgSparesPerSeries: number;
+    accuracy: number;
+    perfectSeries: number;
+    perfectSeriesRate: number;
+    currentStreak: number;
+    bestWinStreak: number;
+    rifleWins: number;
+    riflePlayed: number;
+    pistolWins: number;
+    pistolPlayed: number;
+}
+
+export interface ShootingRecordItem {
+    id: string;
+    title: string;
+    subtitle: string;
+    value: string;
+    competitorId: number;
+    firstName: string;
+    accent: 'amber' | 'cyan' | 'emerald' | 'rose' | 'purple' | 'yellow';
+}
+
+export interface ShootingGlobalAnalytics {
+    rankings: ShootingGlobalRow[];
+    records: ShootingRecordItem[];
+    totalContests: number;
+    totalFinishedMatches: number;
+    totalTargetsCleared: number;
+    totalPerfectSeries: number;
+    availableYears: number[];
+    eloMap: Map<number, number>;
+}
+
+export function computeShootingGlobalStats(
+    competitors: Competitor[],
+    contests: ShootingContest[],
+    matches: ShootingMatch[],
+    options: { weapon?: 'all' | ShootingWeapon; year?: 'all' | number } = {}
+): ShootingGlobalAnalytics {
+    const { weapon = 'all', year = 'all' } = options;
+
+    const compMap = new Map<number, string>();
+    competitors.forEach(c => {
+        if (c.id !== undefined) compMap.set(c.id, getFirstName(c.name) || c.name);
+    });
+
+    const availableYears = Array.from(
+        new Set(contests.map(c => new Date(c.date).getFullYear()).filter(y => !isNaN(y)))
+    ).sort((a, b) => b - a);
+
+    const filteredContests = contests
+        .filter(c => {
+            if (weapon !== 'all' && c.weapon !== weapon) return false;
+            if (year !== 'all' && new Date(c.date).getFullYear() !== year) return false;
+            return true;
+        })
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+
+    const contestMap = new Map<number, ShootingContest>();
+    filteredContests.forEach(c => {
+        if (c.id !== undefined) contestMap.set(c.id, c);
+    });
+
+    const matchesByContest = new Map<number, ShootingMatch[]>();
+    matches.forEach(m => {
+        if (!contestMap.has(m.contestId)) return;
+        const arr = matchesByContest.get(m.contestId) || [];
+        arr.push(m);
+        matchesByContest.set(m.contestId, arr);
+    });
+
+    const rowsMap = new Map<number, ShootingGlobalRow>();
+    const ensureRow = (cid: number): ShootingGlobalRow => {
+        let r = rowsMap.get(cid);
+        if (!r) {
+            r = {
+                competitorId: cid,
+                firstName: compMap.get(cid) || 'Inconnu',
+                totalPoints: 0,
+                elo: 1000,
+                contestsPlayed: 0,
+                titles: 0,
+                podiums: 0,
+                matchesPlayed: 0,
+                matchWins: 0,
+                matchLosses: 0,
+                winRate: 0,
+                koPlayed: 0,
+                koWins: 0,
+                finalsPlayed: 0,
+                finalsWon: 0,
+                totalHits: 0,
+                totalSpares: 0,
+                seriesCount: 0,
+                avgSparesPerSeries: 0,
+                accuracy: 0,
+                perfectSeries: 0,
+                perfectSeriesRate: 0,
+                currentStreak: 0,
+                bestWinStreak: 0,
+                rifleWins: 0,
+                riflePlayed: 0,
+                pistolWins: 0,
+                pistolPlayed: 0,
+            };
+            rowsMap.set(cid, r);
+        }
+        return r;
+    };
+
+    let totalFinishedMatches = 0;
+    let totalTargetsCleared = 0;
+    let totalPerfectSeries = 0;
+    const koStages: ShootingStage[] = ['round_of_16', 'quarter', 'semi', 'third_place', 'final'];
+
+    // Process contests chronologically so Elo & Streaks evolve realistically
+    for (const contest of filteredContests) {
+        const cMatches = (matchesByContest.get(contest.id!) || []).sort((a, b) => a.roundNumber - b.roundNumber);
+        const standings = computeContestStandings(contest, cMatches);
+
+        // Award contest standings (points, titles, podiums)
+        const countedContestPlayers = new Set<number>();
+        for (const st of standings) {
+            const row = ensureRow(st.competitorId);
+            if (!countedContestPlayers.has(st.competitorId)) {
+                row.contestsPlayed++;
+                countedContestPlayers.add(st.competitorId);
+            }
+            if (contest.status === 'finished' || standings.length > 0) {
+                row.totalPoints += st.prestigePoints;
+            }
+            if (contest.status === 'finished') {
+                if (st.rank === 1) row.titles++;
+                if (st.rank <= 3) row.podiums++;
+            }
+        }
+
+        // Process finished individual matches for Elo, Streaks, Accuracy, Spares
+        const finished = cMatches.filter(m => m.status === 'finished');
+        for (const m of finished) {
+            totalFinishedMatches++;
+            const isRelay = contest.format === 'relay';
+
+            for (const p of m.participants) {
+                const row = ensureRow(p.competitorId);
+                row.totalHits += p.totalHits;
+                row.totalSpares += p.totalSpares;
+                row.seriesCount += p.series.length;
+                const perf = p.series.filter(s => s.hits === 5 && s.spares === 0).length;
+                row.perfectSeries += perf;
+                totalTargetsCleared += p.totalHits;
+                totalPerfectSeries += perf;
+
+                if (isRelay) continue;
+
+                const isWinner = p.rank === 1 || m.winnerId === p.competitorId;
+                row.matchesPlayed++;
+                if (contest.weapon === 'rifle') row.riflePlayed++;
+                else row.pistolPlayed++;
+
+                if (isWinner) {
+                    row.matchWins++;
+                    if (contest.weapon === 'rifle') row.rifleWins++;
+                    else row.pistolWins++;
+                    row.currentStreak++;
+                    if (row.currentStreak > row.bestWinStreak) row.bestWinStreak = row.currentStreak;
+                } else {
+                    row.matchLosses++;
+                    row.currentStreak = 0;
+                }
+
+                if (koStages.includes(m.stage)) {
+                    row.koPlayed++;
+                    if (isWinner) row.koWins++;
+                }
+                if (m.stage === 'final') {
+                    row.finalsPlayed++;
+                    if (isWinner) row.finalsWon++;
+                }
+            }
+
+            // Elo update for non-relay matches (supports 2-player duels & 3-player triels!)
+            if (!isRelay && m.participants.length >= 2) {
+                const sortedP = [...m.participants].sort((a, b) => (a.rank || 99) - (b.rank || 99));
+                const kFactor = sortedP.length === 2 ? 28 : 18;
+                const deltas = new Map<number, number>();
+                for (let i = 0; i < sortedP.length; i++) {
+                    for (let j = i + 1; j < sortedP.length; j++) {
+                        const winId = sortedP[i].competitorId;
+                        const loseId = sortedP[j].competitorId;
+                        const rW = ensureRow(winId).elo;
+                        const rL = ensureRow(loseId).elo;
+                        const expectedW = 1 / (1 + Math.pow(10, (rL - rW) / 400));
+                        const delta = Math.round(kFactor * (1 - expectedW));
+                        deltas.set(winId, (deltas.get(winId) || 0) + delta);
+                        deltas.set(loseId, (deltas.get(loseId) || 0) - delta);
+                    }
+                }
+                deltas.forEach((d, cid) => {
+                    ensureRow(cid).elo = Math.max(600, ensureRow(cid).elo + d);
+                });
+            }
+        }
+    }
+
+    const rankings = Array.from(rowsMap.values())
+        .map(r => ({
+            ...r,
+            winRate: r.matchesPlayed > 0 ? (r.matchWins / r.matchesPlayed) * 100 : 0,
+            avgSparesPerSeries: r.seriesCount > 0 ? r.totalSpares / r.seriesCount : 0,
+            accuracy: computeShotAccuracy(r.totalHits, r.totalSpares),
+            perfectSeriesRate: r.seriesCount > 0 ? (r.perfectSeries / r.seriesCount) * 100 : 0,
+        }))
+        .sort((a, b) => {
+            if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
+            if (b.titles !== a.titles) return b.titles - a.titles;
+            if (b.elo !== a.elo) return b.elo - a.elo;
+            return b.matchWins - a.matchWins;
+        });
+
+    const eloMap = new Map<number, number>();
+    rankings.forEach(r => eloMap.set(r.competitorId, r.elo));
+
+    // Build Records & Hall of Fame Highlights
+    const records: ShootingRecordItem[] = [];
+
+    const topElo = [...rankings].filter(r => r.matchesPlayed >= 2).sort((a, b) => b.elo - a.elo)[0];
+    if (topElo) {
+        records.push({
+            id: 'top-elo',
+            title: 'N°1 Elo Sniper',
+            subtitle: `${topElo.matchWins}V - ${topElo.matchLosses}D (${topElo.winRate.toFixed(0)}%)`,
+            value: `${topElo.elo} Elo`,
+            competitorId: topElo.competitorId,
+            firstName: topElo.firstName,
+            accent: 'amber',
+        });
+    }
+
+    const topAccuracy = [...rankings].filter(r => r.seriesCount >= 3).sort((a, b) => b.accuracy - a.accuracy)[0];
+    if (topAccuracy) {
+        records.push({
+            id: 'top-acc',
+            title: "Sniper d'Or (Précision)",
+            subtitle: `${topAccuracy.avgSparesPerSeries.toFixed(2)} pioche/série`,
+            value: `${topAccuracy.accuracy.toFixed(1)}%`,
+            competitorId: topAccuracy.competitorId,
+            firstName: topAccuracy.firstName,
+            accent: 'emerald',
+        });
+    }
+
+    const topStreak = [...rankings].filter(r => r.bestWinStreak >= 2).sort((a, b) => b.bestWinStreak - a.bestWinStreak)[0];
+    if (topStreak) {
+        records.push({
+            id: 'top-streak',
+            title: 'Plus longue série (Duels)',
+            subtitle: 'Victoires consécutives',
+            value: `${topStreak.bestWinStreak} de suite`,
+            competitorId: topStreak.competitorId,
+            firstName: topStreak.firstName,
+            accent: 'rose',
+        });
+    }
+
+    const topPerfect = [...rankings].filter(r => r.perfectSeries >= 1).sort((a, b) => b.perfectSeries - a.perfectSeries)[0];
+    if (topPerfect) {
+        records.push({
+            id: 'top-perfect',
+            title: 'Roi du Zéro Pioche',
+            subtitle: `${topPerfect.perfectSeriesRate.toFixed(0)}% de séries 5/5`,
+            value: `${topPerfect.perfectSeries} × 5/5`,
+            competitorId: topPerfect.competitorId,
+            firstName: topPerfect.firstName,
+            accent: 'cyan',
+        });
+    }
+
+    const topTitles = [...rankings].filter(r => r.titles >= 1).sort((a, b) => b.titles - a.titles || b.podiums - a.podiums)[0];
+    if (topTitles) {
+        records.push({
+            id: 'top-titles',
+            title: 'Le Plus Titré',
+            subtitle: `${topTitles.podiums} podium${topTitles.podiums > 1 ? 's' : ''}`,
+            value: `${topTitles.titles} titre${topTitles.titles > 1 ? 's' : ''}`,
+            competitorId: topTitles.competitorId,
+            firstName: topTitles.firstName,
+            accent: 'yellow',
+        });
+    }
+
+    const topClutch = [...rankings]
+        .filter(r => r.koPlayed >= 2)
+        .sort((a, b) => b.koWins / b.koPlayed - a.koWins / a.koPlayed || b.koWins - a.koWins)[0];
+    if (topClutch) {
+        records.push({
+            id: 'top-clutch',
+            title: 'Clutch Master (Phase Finale)',
+            subtitle: `${topClutch.koWins}/${topClutch.koPlayed} matchs KO gagnés`,
+            value: `${((topClutch.koWins / topClutch.koPlayed) * 100).toFixed(0)}%`,
+            competitorId: topClutch.competitorId,
+            firstName: topClutch.firstName,
+            accent: 'purple',
+        });
+    }
+
+    return {
+        rankings,
+        records,
+        totalContests: filteredContests.length,
+        totalFinishedMatches,
+        totalTargetsCleared,
+        totalPerfectSeries,
+        availableYears,
+        eloMap,
+    };
+}
+
+// ============================================================================
+// HEAD-TO-HEAD DUELS BETWEEN TWO SHOOTERS
+// ============================================================================
+
+export interface ShootingH2HResult {
+    totalMatches: number;
+    winsA: number;
+    winsB: number;
+    avgSparesA: number;
+    avgSparesB: number;
+    accuracyA: number;
+    accuracyB: number;
+    history: {
+        matchId: number;
+        contestId: number;
+        contestName: string;
+        weapon: ShootingWeapon;
+        date: Date;
+        label: string;
+        winnerId?: number;
+        pA: ShootingMatchParticipant;
+        pB: ShootingMatchParticipant;
+    }[];
+}
+
+export function computeShootingH2H(
+    idA: number,
+    idB: number,
+    contests: ShootingContest[],
+    matches: ShootingMatch[]
+): ShootingH2HResult {
+    const contestMap = new Map<number, ShootingContest>();
+    contests.forEach(c => {
+        if (c.id !== undefined) contestMap.set(c.id, c);
+    });
+
+    let winsA = 0;
+    let winsB = 0;
+    let hitsA = 0, sparesA = 0, seriesA = 0;
+    let hitsB = 0, sparesB = 0, seriesB = 0;
+    const history: ShootingH2HResult['history'] = [];
+
+    for (const m of matches) {
+        if (m.status !== 'finished') continue;
+        const contest = contestMap.get(m.contestId);
+        if (!contest || contest.format === 'relay') continue;
+
+        const pA = m.participants.find(p => p.competitorId === idA);
+        const pB = m.participants.find(p => p.competitorId === idB);
+        if (!pA || !pB) continue;
+
+        const rA = pA.rank || (m.winnerId === idA ? 1 : 2);
+        const rB = pB.rank || (m.winnerId === idB ? 1 : 2);
+        if (rA < rB) winsA++;
+        else if (rB < rA) winsB++;
+
+        hitsA += pA.totalHits;
+        sparesA += pA.totalSpares;
+        seriesA += pA.series.length;
+        hitsB += pB.totalHits;
+        sparesB += pB.totalSpares;
+        seriesB += pB.series.length;
+
+        history.push({
+            matchId: m.id!,
+            contestId: contest.id!,
+            contestName: contest.name,
+            weapon: contest.weapon,
+            date: new Date(contest.date),
+            label: m.label || m.groupName || 'Duel',
+            winnerId: rA < rB ? idA : rB < rA ? idB : undefined,
+            pA,
+            pB,
+        });
+    }
+
+    history.sort((a, b) => b.date.getTime() - a.date.getTime());
+
+    return {
+        totalMatches: history.length,
+        winsA,
+        winsB,
+        avgSparesA: seriesA > 0 ? sparesA / seriesA : 0,
+        avgSparesB: seriesB > 0 ? sparesB / seriesB : 0,
+        accuracyA: computeShotAccuracy(hitsA, sparesA),
+        accuracyB: computeShotAccuracy(hitsB, sparesB),
+        history,
+    };
+}
+
+// ============================================================================
+// TOURNAMENT & BRACKET GENERATORS
+// ============================================================================
+
+function shuffleArr<T>(arr: T[]): T[] {
+    const c = [...arr];
+    for (let i = c.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [c[i], c[j]] = [c[j], c[i]];
+    }
+    return c;
+}
+
+export function orderBySeeding(
+    participantIds: number[],
+    seedingMode: 'random' | 'seeded',
+    eloMap: Map<number, number>
+): number[] {
+    if (seedingMode === 'random') return shuffleArr(participantIds);
+    return [...participantIds].sort((a, b) => (eloMap.get(b) || 1000) - (eloMap.get(a) || 1000));
+}
+
+export function splitIntoPools(
+    participantIds: number[],
+    numPools: number,
+    seedingMode: 'random' | 'seeded',
+    eloMap: Map<number, number>
+): Record<string, number[]> {
+    const ordered = orderBySeeding(participantIds, seedingMode, eloMap);
+    const letters = ['Poule A', 'Poule B', 'Poule C', 'Poule D'];
+    const safePools = Math.max(1, Math.min(4, numPools, Math.floor(ordered.length / 2) || 1));
+    const pools: Record<string, number[]> = {};
+    for (let i = 0; i < safePools; i++) pools[letters[i]] = [];
+
+    // Snake draft so pools have balanced top seeds
+    ordered.forEach((cid, idx) => {
+        const row = Math.floor(idx / safePools);
+        const col = idx % safePools;
+        const target = row % 2 === 0 ? col : safePools - 1 - col;
+        pools[letters[target]].push(cid);
+    });
+    return pools;
+}
+
+/** Generate balanced 2-player round-robin or 3-player heats for a group */
+export function buildGroupMatches(
+    contestId: number,
+    groupParticipants: number[],
+    shotsPerMatch: number,
+    playersPerMatch: 2 | 3,
+    stage: ShootingStage,
+    groupName?: string,
+    startRound = 1
+): Omit<ShootingMatch, 'id'>[] {
+    const matches: Omit<ShootingMatch, 'id'>[] = [];
+    let round = startRound;
+
+    if (playersPerMatch === 2 || groupParticipants.length < 3) {
+        // Circle-method round robin so players alternate cleanly without consecutive repeats
+        const list: (number | null)[] = [...groupParticipants];
+        if (list.length % 2 !== 0) list.push(null);
+        const n = list.length;
+        const totalRounds = n - 1;
+        for (let r = 0; r < totalRounds; r++) {
+            for (let i = 0; i < n / 2; i++) {
+                const a = list[i];
+                const b = list[n - 1 - i];
+                if (a !== null && b !== null) {
+                    matches.push({
+                        contestId,
+                        stage,
+                        roundNumber: round,
+                        groupName,
+                        label: groupName ? `${groupName} • Duel ${round - startRound + 1}` : `Journée ${r + 1}`,
+                        status: 'pending',
+                        participants: [
+                            createMatchParticipant(a, shotsPerMatch),
+                            createMatchParticipant(b, shotsPerMatch),
+                        ],
+                    });
+                    round++;
+                }
+            }
+            // Rotate all except index 0
+            const last = list.pop()!;
+            list.splice(1, 0, last);
+        }
+    } else {
+        // Balanced 3-player heats (Triels)
+        const n = groupParticipants.length;
+        const heats: number[][] = [];
+        if (n === 3) {
+            heats.push([groupParticipants[0], groupParticipants[1], groupParticipants[2]]);
+        } else if (n === 4) {
+            // Every subset of 3 (4 heats -> each player plays 3 times)
+            for (let skip = 0; skip < 4; skip++) {
+                heats.push(groupParticipants.filter((_, idx) => idx !== skip));
+            }
+        } else if (n === 5) {
+            // 5 rotating triples (each player plays 3 times)
+            for (let i = 0; i < 5; i++) {
+                heats.push([groupParticipants[i], groupParticipants[(i + 1) % 5], groupParticipants[(i + 2) % 5]]);
+            }
+        } else {
+            // General N >= 6: 2 full rounds of shuffled triels (each player plays 2-3 heats)
+            for (let pass = 0; pass < 2; pass++) {
+                const shifted = pass === 0 ? [...groupParticipants] : shuffleArr(groupParticipants);
+                for (let i = 0; i < shifted.length; i += 3) {
+                    const chunk = shifted.slice(i, i + 3);
+                    if (chunk.length === 3) {
+                        heats.push(chunk);
+                    } else if (chunk.length === 2) {
+                        heats.push(chunk);
+                    } else if (chunk.length === 1 && heats.length > 0) {
+                        // Pair single leftover with 2 random others from pass
+                        const extras = shifted.filter(id => id !== chunk[0]).slice(0, 2);
+                        heats.push([chunk[0], ...extras]);
+                    }
+                }
+            }
+        }
+
+        heats.forEach((heat, idx) => {
+            matches.push({
+                contestId,
+                stage,
+                roundNumber: round++,
+                groupName,
+                label: groupName ? `${groupName} • Série ${idx + 1}` : `Série ${idx + 1}`,
+                status: 'pending',
+                participants: heat.map(cid => createMatchParticipant(cid, shotsPerMatch)),
+            });
+        });
+    }
+
+    return matches;
+}
+
+export function generateAllPoolMatches(
+    contestId: number,
+    poolAssignments: Record<string, number[]>,
+    shotsPerMatch: number,
+    playersPerMatch: 2 | 3
+): Omit<ShootingMatch, 'id'>[] {
+    const all: Omit<ShootingMatch, 'id'>[] = [];
+    let round = 1;
+    Object.entries(poolAssignments).forEach(([groupName, ids]) => {
+        const gm = buildGroupMatches(contestId, ids, shotsPerMatch, playersPerMatch, 'pool', groupName, round);
+        all.push(...gm);
+        round += gm.length;
+    });
+    return all;
+}
+
+/** Standard seeded bracket pairing order (1 vs 8, 4 vs 5, 2 vs 7, 3 vs 6...) */
+function getSeededBracketSlots(size: number): number[] {
+    let slots = [0, 1];
+    while (slots.length < size) {
+        const nextSize = slots.length * 2;
+        const next: number[] = [];
+        for (const s of slots) {
+            next.push(s, nextSize - 1 - s);
+        }
+        slots = next;
+    }
+    return slots;
+}
+
+export function generateBracketMatches(
+    contestId: number,
+    seededIds: number[],
+    shotsPerMatch: number,
+    startRoundNumber = 1
+): Omit<ShootingMatch, 'id'>[] {
+    const n = seededIds.length;
+    if (n < 2) return [];
+
+    // Choose bracket size: 2, 4, 8, or 16
+    const size = n <= 2 ? 2 : n <= 4 ? 4 : n <= 8 ? 8 : 16;
+    const slotIndices = getSeededBracketSlots(size);
+    const matches: Omit<ShootingMatch, 'id'>[] = [];
+    let roundNum = startRoundNumber;
+
+    const firstStage: ShootingStage =
+        size === 16 ? 'round_of_16' : size === 8 ? 'quarter' : size === 4 ? 'semi' : 'final';
+
+    const stageLabel = (st: ShootingStage, idx: number): string => {
+        if (st === 'round_of_16') return `Huitième ${idx + 1}`;
+        if (st === 'quarter') return `Quart de finale ${idx + 1}`;
+        if (st === 'semi') return `Demi-finale ${idx + 1}`;
+        if (st === 'third_place') return 'Petite Finale (3e place)';
+        return 'GRANDE FINALE';
+    };
+
+    // Build first round with automatic bye handling
+    const firstRoundCount = size / 2;
+    const autoWinners = new Map<number, number>(); // matchIdx -> winner competitorId if BYE
+
+    for (let i = 0; i < firstRoundCount; i++) {
+        const cA = seededIds[slotIndices[i * 2]];
+        const cB = seededIds[slotIndices[i * 2 + 1]];
+
+        if (cA !== undefined && cB !== undefined) {
+            matches.push({
+                contestId,
+                stage: firstStage,
+                roundNumber: roundNum++,
+                label: stageLabel(firstStage, i),
+                status: 'pending',
+                participants: [createMatchParticipant(cA, shotsPerMatch), createMatchParticipant(cB, shotsPerMatch)],
+            });
+        } else if (cA !== undefined || cB !== undefined) {
+            const byeWinner = (cA ?? cB)!;
+            autoWinners.set(i, byeWinner);
+            matches.push({
+                contestId,
+                stage: firstStage,
+                roundNumber: roundNum++,
+                label: `${stageLabel(firstStage, i)} (Exempt)`,
+                status: 'finished',
+                winnerId: byeWinner,
+                participants: [
+                    { ...createMatchParticipant(byeWinner, shotsPerMatch), series: [], totalHits: 0, totalSpares: 0, rank: 1 },
+                ],
+            });
+        }
+    }
+
+    // Build subsequent KO rounds as placeholders (pre-filling any BYE advancers!)
+    const remainingStages: { stage: ShootingStage; count: number }[] = [];
+    if (size === 16) remainingStages.push({ stage: 'quarter', count: 4 });
+    if (size >= 8) remainingStages.push({ stage: 'semi', count: 2 });
+    if (size >= 4) remainingStages.push({ stage: 'third_place', count: 1 });
+    if (size >= 4) remainingStages.push({ stage: 'final', count: 1 });
+
+    let prevAutoWinners = autoWinners;
+    remainingStages.forEach(({ stage, count }) => {
+        const nextAuto = new Map<number, number>();
+        for (let i = 0; i < count; i++) {
+            const participants: ShootingMatchParticipant[] = [];
+            if (stage !== 'third_place') {
+                const w1 = prevAutoWinners.get(i * 2);
+                const w2 = prevAutoWinners.get(i * 2 + 1);
+                if (w1 !== undefined) participants.push(createMatchParticipant(w1, shotsPerMatch));
+                if (w2 !== undefined) participants.push(createMatchParticipant(w2, shotsPerMatch));
+            }
+            matches.push({
+                contestId,
+                stage,
+                roundNumber: roundNum++,
+                label: stageLabel(stage, i),
+                status: 'pending',
+                participants,
+            });
+        }
+        if (stage !== 'third_place') prevAutoWinners = nextAuto;
+    });
+
+    return matches;
+}
+
+/** Cross-seed qualified players from finished pools into Quarter/Semi/Final bracket */
+export function buildKnockoutQualifiersFromPools(
+    contest: ShootingContest,
+    poolMatches: ShootingMatch[]
+): number[] {
+    if (!contest.poolAssignments) return [];
+    const poolEntries = Object.entries(contest.poolAssignments);
+    const poolRankings = poolEntries.map(([name, ids]) => ({
+        name,
+        standings: computePoolStandings(
+            ids,
+            poolMatches.filter(m => m.groupName === name)
+        ),
+    }));
+
+    const numPools = poolRankings.length;
+    if (numPools === 1) {
+        const st = poolRankings[0].standings;
+        const take = st.length >= 8 ? 8 : st.length >= 4 ? 4 : 2;
+        return st.slice(0, take).map(s => s.competitorId);
+    }
+
+    if (numPools === 2) {
+        // A1, B1, A2, B2 -> seeded bracket pairs Seed 1 (A1) vs Seed 4 (B2) and Seed 2 (B1) vs Seed 3 (A2)!
+        const A = poolRankings[0].standings.map(s => s.competitorId);
+        const B = poolRankings[1].standings.map(s => s.competitorId);
+        const totalPlayers = A.length + B.length;
+        if (totalPlayers >= 8 && A.length >= 4 && B.length >= 4) {
+            return [A[0], B[0], B[1], A[1], A[2], B[2], B[3], A[3]].filter(Boolean);
+        }
+        return [A[0], B[0], A[1], B[1]].filter(Boolean);
+    }
+
+    // 3 or 4 pools -> Top 2 of each pool (ordered so pool winners are top seeds)
+    const firsts = poolRankings.map(p => p.standings[0]?.competitorId).filter((x): x is number => x !== undefined);
+    const seconds = poolRankings.map(p => p.standings[1]?.competitorId).filter((x): x is number => x !== undefined);
+    return [...firsts, ...seconds].slice(0, 8);
+}
+
+/** Generate WhatsApp recap text for a shooting contest */
+export function buildShootingWhatsAppRecap(
+    contest: ShootingContest,
+    standings: ContestStandingRow[],
+    compNameMap: Map<number, string>
+): string {
+    const weapon = SHOOTING_WEAPON_META[contest.weapon];
+    const fmt = SHOOTING_FORMAT_META[contest.format];
+    const prestige = getPrestigeMeta(contest.prestige);
+    const dateStr = new Date(contest.date).toLocaleDateString('fr-FR', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+    });
+
+    const lines = [
+        `${weapon.emoji} *CONCOURS DE TIR — ${contest.name}*`,
+        `📍 ${contest.location || 'Stand de tir'} • 📅 ${dateStr}`,
+        `🔫 ${weapon.label} • 🏆 ${fmt.short} • ${prestige.stars} • ${contest.shotsPerMatch} tirs/duel`,
+        '',
+    ];
+
+    standings.slice(0, 6).forEach((row, idx) => {
+        const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${row.rank}`;
+        const name = getFirstName(compNameMap.get(row.competitorId)) || 'Inconnu';
+        const pts = row.prestigePoints > 0 ? ` (+${row.prestigePoints} pts)` : '';
+        lines.push(
+            `${medal} ${name}${pts} — ${row.wins}V/${row.played} • ${row.accuracy.toFixed(0)}% (${row.avgSparesPerSeries.toFixed(1)} pioche/série)`
+        );
+    });
+
+    return lines.join('\n');
+}
+

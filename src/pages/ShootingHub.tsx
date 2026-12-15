@@ -1,0 +1,934 @@
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, type ShootingFormat, type ShootingWeapon } from '../db/db';
+import {
+    SHOOTING_FORMAT_META,
+    SHOOTING_WEAPON_META,
+    computeContestStandings,
+    computeShootingGlobalStats,
+    computeShootingH2H,
+    getPrestigeMeta,
+} from '../utils/shootingStats';
+import { getFirstName } from '../utils/formatName';
+import {
+    Crosshair,
+    Plus,
+    Trophy,
+    Flame,
+    Target,
+    Award,
+    Swords,
+    Calendar,
+    MapPin,
+    Users,
+    ArrowRight,
+    Crown,
+    Sparkles,
+    CheckCircle2,
+    Clock,
+    BarChart3,
+} from 'lucide-react';
+import clsx from 'clsx';
+
+type HubTab = 'overview' | 'contests' | 'rankings' | 'stats' | 'h2h';
+type RankSort = 'points' | 'elo' | 'winRate' | 'accuracy' | 'titles';
+
+export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
+    const navigate = useNavigate();
+    const competitors = useLiveQuery(() => db.competitors.toArray());
+    const contests = useLiveQuery(() => db.shootingContests.toArray());
+    const matches = useLiveQuery(() => db.shootingMatches.toArray());
+
+    const [activeTab, setActiveTab] = useState<HubTab>('overview');
+    const [weaponFilter, setWeaponFilter] = useState<'all' | ShootingWeapon>('all');
+    const [yearFilter, setYearFilter] = useState<'all' | number>('all');
+    const [formatFilter, setFormatFilter] = useState<'all' | ShootingFormat>('all');
+    const [rankSort, setRankSort] = useState<RankSort>('points');
+
+    // H2H selectors
+    const [h2hA, setH2hA] = useState<number | ''>('');
+    const [h2hB, setH2hB] = useState<number | ''>('');
+
+    const compNameMap = useMemo(() => {
+        const m = new Map<number, string>();
+        (competitors || []).forEach(c => {
+            if (c.id !== undefined) m.set(c.id, getFirstName(c.name) || c.name);
+        });
+        return m;
+    }, [competitors]);
+
+    const analytics = useMemo(() => {
+        return computeShootingGlobalStats(competitors || [], contests || [], matches || [], {
+            weapon: weaponFilter,
+            year: yearFilter,
+        });
+    }, [competitors, contests, matches, weaponFilter, yearFilter]);
+
+    const sortedRankings = useMemo(() => {
+        const list = [...analytics.rankings];
+        list.sort((a, b) => {
+            if (rankSort === 'elo') return b.elo - a.elo || b.totalPoints - a.totalPoints;
+            if (rankSort === 'winRate') return b.winRate - a.winRate || b.matchWins - a.matchWins;
+            if (rankSort === 'accuracy') return b.accuracy - a.accuracy || a.avgSparesPerSeries - b.avgSparesPerSeries;
+            if (rankSort === 'titles') return b.titles - a.titles || b.podiums - a.podiums || b.totalPoints - a.totalPoints;
+            return b.totalPoints - a.totalPoints || b.titles - a.titles || b.elo - a.elo;
+        });
+        return list;
+    }, [analytics.rankings, rankSort]);
+
+    const filteredContests = useMemo(() => {
+        return [...(contests || [])]
+            .filter(c => {
+                if (weaponFilter !== 'all' && c.weapon !== weaponFilter) return false;
+                if (yearFilter !== 'all' && new Date(c.date).getFullYear() !== yearFilter) return false;
+                if (formatFilter !== 'all' && c.format !== formatFilter) return false;
+                return true;
+            })
+            .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+    }, [contests, weaponFilter, yearFilter, formatFilter]);
+
+    const matchesByContest = useMemo(() => {
+        const m = new Map<number, typeof matches>();
+        (matches || []).forEach(mt => {
+            const arr = m.get(mt.contestId) || [];
+            arr.push(mt);
+            m.set(mt.contestId, arr);
+        });
+        return m;
+    }, [matches]);
+
+    // Auto-select top 2 shooters for H2H if empty
+    const effectiveA: number | null = h2hA !== '' ? h2hA : (analytics.rankings[0]?.competitorId ?? null);
+    const effectiveB: number | null = h2hB !== '' ? h2hB : (analytics.rankings[1]?.competitorId ?? null);
+
+    const h2hData = useMemo(() => {
+        if (effectiveA === null || effectiveB === null || effectiveA === effectiveB) return null;
+        return computeShootingH2H(effectiveA, effectiveB, contests || [], matches || []);
+    }, [effectiveA, effectiveB, contests, matches]);
+
+    const shootersList = useMemo(() => {
+        if (analytics.rankings.length > 0) {
+            return analytics.rankings.map(r => ({ id: r.competitorId, name: r.firstName }));
+        }
+        return (competitors || [])
+            .filter(c => c.id !== undefined)
+            .map(c => ({ id: c.id!, name: getFirstName(c.name) || c.name }))
+            .sort((a, b) => a.name.localeCompare(b.name));
+    }, [analytics.rankings, competitors]);
+
+    const tabs: { id: HubTab; label: string; icon: typeof Trophy }[] = [
+        { id: 'overview', label: "Vue d'ensemble", icon: Crosshair },
+        { id: 'contests', label: `Tournois (${filteredContests.length})`, icon: Trophy },
+        { id: 'rankings', label: 'Classement Tir', icon: Crown },
+        { id: 'stats', label: 'Stats & Records', icon: BarChart3 },
+        { id: 'h2h', label: 'Face-à-Face', icon: Swords },
+    ];
+
+    const accentBorder = (accent: string) => {
+        if (accent === 'amber') return 'border-amber-500/35 bg-amber-500/10 text-amber-300';
+        if (accent === 'cyan') return 'border-cyan-500/35 bg-cyan-500/10 text-cyan-300';
+        if (accent === 'emerald') return 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300';
+        if (accent === 'rose') return 'border-rose-500/35 bg-rose-500/10 text-rose-300';
+        if (accent === 'purple') return 'border-purple-500/35 bg-purple-500/10 text-purple-300';
+        return 'border-yellow-500/35 bg-yellow-500/10 text-yellow-300';
+    };
+
+    return (
+        <div className="space-y-8 pb-16">
+            {/* Tactical Shooting Range Hero */}
+            <div className="relative overflow-hidden rounded-3xl border border-amber-500/25 bg-gradient-to-br from-slate-950 via-stone-900/95 to-amber-950/60 p-6 sm:p-8 shadow-2xl">
+                <div className="pointer-events-none absolute -top-24 -right-24 w-72 h-72 rounded-full bg-amber-500/20 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 -left-20 w-64 h-64 rounded-full bg-orange-600/15 blur-3xl" />
+
+                {/* Decorative 5-target biathlon shooting range bar */}
+                <div className="pointer-events-none hidden lg:flex items-center gap-3 absolute top-6 right-8 opacity-25">
+                    {[0, 1, 2, 3, 4].map(i => (
+                        <div
+                            key={i}
+                            className="w-8 h-8 rounded-full border-2 border-amber-400/70 flex items-center justify-center bg-slate-950"
+                        >
+                            <div className={clsx('w-4 h-4 rounded-full', i < 4 ? 'bg-amber-300' : 'bg-slate-800')} />
+                        </div>
+                    ))}
+                </div>
+
+                <div className="relative z-10 space-y-6">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
+                        <div>
+                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-xs font-black uppercase tracking-widest mb-3">
+                                <Crosshair className="w-3.5 h-3.5" />
+                                <span>Pas de Tir • Carabine & Pistolet (100% Indépendant)</span>
+                            </div>
+                            <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+                                Concours de Tir
+                            </h1>
+                            <p className="text-slate-300 text-sm sm:text-base mt-1.5 max-w-2xl">
+                                Poules, phases finales, duels, triels et relais avec gestion des séries de 5 cibles, balles de pioche et cote Elo Sniper.
+                            </p>
+                        </div>
+
+                        {!readOnly && (
+                            <button
+                                type="button"
+                                onClick={() => navigate('/shooting/new')}
+                                className="inline-flex items-center justify-center gap-2.5 px-6 py-3.5 rounded-2xl bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 hover:from-amber-400 hover:via-orange-400 hover:to-rose-400 text-slate-950 font-black text-sm shadow-xl shadow-amber-500/25 transition-all hover:scale-[1.02] shrink-0 cursor-pointer"
+                            >
+                                <Plus className="w-5 h-5 stroke-[2.5]" />
+                                <span>Nouveau Concours de Tir</span>
+                            </button>
+                        )}
+                    </div>
+
+                    {/* Global Filter Strip + KPIs */}
+                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pt-2 border-t border-white/10">
+                        <div className="flex flex-wrap items-center gap-2">
+                            {(['all', 'rifle', 'pistol'] as const).map(w => (
+                                <button
+                                    key={w}
+                                    type="button"
+                                    onClick={() => setWeaponFilter(w)}
+                                    className={clsx(
+                                        'px-3.5 py-1.5 rounded-xl text-xs font-black border transition-all cursor-pointer',
+                                        weaponFilter === w
+                                            ? 'bg-amber-500 text-slate-950 border-amber-300 shadow-lg shadow-amber-500/20'
+                                            : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                                    )}
+                                >
+                                    {w === 'all'
+                                        ? '🎯 Toutes Armes'
+                                        : w === 'rifle'
+                                            ? '🎯 Carabine'
+                                            : '🔫 Pistolet'}
+                                </button>
+                            ))}
+
+                            {analytics.availableYears.length > 0 && (
+                                <select
+                                    value={yearFilter === 'all' ? 'all' : String(yearFilter)}
+                                    onChange={e => setYearFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                                    className="bg-slate-900/90 border border-white/15 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-200 focus:outline-none focus:border-amber-400"
+                                >
+                                    <option value="all">Toutes saisons</option>
+                                    {analytics.availableYears.map(y => (
+                                        <option key={y} value={y}>
+                                            Saison {y}
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-3 text-xs">
+                            <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
+                                <span className="text-slate-400">Tournois : </span>
+                                <span className="font-black text-white font-mono">{analytics.totalContests}</span>
+                            </div>
+                            <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
+                                <span className="text-slate-400">Matchs : </span>
+                                <span className="font-black text-amber-300 font-mono">{analytics.totalFinishedMatches}</span>
+                            </div>
+                            <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
+                                <span className="text-slate-400">Cibles : </span>
+                                <span className="font-black text-emerald-300 font-mono">{analytics.totalTargetsCleared}</span>
+                            </div>
+                            <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
+                                <span className="text-slate-400">5/5 Parfaits : </span>
+                                <span className="font-black text-cyan-300 font-mono">{analytics.totalPerfectSeries}</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            {/* Sub-Navigation Tabs */}
+            <div className="flex flex-wrap gap-2">
+                {tabs.map(t => {
+                    const Icon = t.icon;
+                    const active = activeTab === t.id;
+                    return (
+                        <button
+                            key={t.id}
+                            type="button"
+                            onClick={() => setActiveTab(t.id)}
+                            className={clsx(
+                                'inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-bold border transition-all cursor-pointer',
+                                active
+                                    ? 'bg-gradient-to-r from-amber-500/25 to-orange-500/25 text-amber-200 border-amber-400/50 shadow-lg shadow-amber-500/10'
+                                    : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-white/5'
+                            )}
+                        >
+                            <Icon className="w-4 h-4" />
+                            <span>{t.label}</span>
+                        </button>
+                    );
+                })}
+            </div>
+
+            {/* EMPTY STATE */}
+            {filteredContests.length === 0 && activeTab !== 'h2h' && (
+                <div className="glass-panel p-10 rounded-3xl border border-amber-500/20 text-center space-y-5">
+                    <div className="w-16 h-16 rounded-2xl bg-amber-500/15 border border-amber-400/30 flex items-center justify-center mx-auto text-amber-300">
+                        <Crosshair className="w-8 h-8" />
+                    </div>
+                    <div className="space-y-1.5">
+                        <h2 className="text-2xl font-black text-white">Aucun concours de tir enregistré</h2>
+                        <p className="text-slate-400 text-sm max-w-md mx-auto">
+                            {readOnly
+                                ? 'Aucun concours de tir n’est encore présent dans les données synchronisées. Créez-en sur Biathlon-app puis exportez le fichier JSON !'
+                                : 'Lancez votre premier tournoi Carabine ou Pistolet : poules, phase finale, championnat, duels à 2 ou triels à 3 !'}
+                        </p>
+                    </div>
+                    {!readOnly && (
+                        <button
+                            type="button"
+                            onClick={() => navigate('/shooting/new')}
+                            className="inline-flex items-center gap-2 px-6 py-3 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 font-black shadow-lg hover:scale-[1.02] transition-all cursor-pointer"
+                        >
+                            <Plus className="w-5 h-5" />
+                            <span>Créer le 1er Concours de Tir</span>
+                        </button>
+                    )}
+                </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* TAB 1: OVERVIEW                                                   */}
+            {/* ================================================================= */}
+            {activeTab === 'overview' && filteredContests.length > 0 && (
+                <div className="space-y-8">
+                    {/* Top 3 Podium Cards */}
+                    {analytics.rankings.length > 0 && (
+                        <div className="space-y-4">
+                            <div className="flex items-center justify-between">
+                                <h2 className="text-xl font-black text-white flex items-center gap-2">
+                                    <Crown className="w-5 h-5 text-yellow-400" />
+                                    <span>Podium Général Tir</span>
+                                </h2>
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveTab('rankings')}
+                                    className="text-xs font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                    <span>Classement complet</span>
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                </button>
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                                {analytics.rankings.slice(0, 3).map((row, idx) => {
+                                    const medals = ['🥇', '🥈', '🥉'];
+                                    const styles = [
+                                        'border-yellow-400/50 bg-gradient-to-br from-yellow-500/15 via-slate-900/90 to-amber-950/40',
+                                        'border-slate-400/40 bg-gradient-to-br from-slate-400/10 via-slate-900/90 to-slate-900',
+                                        'border-orange-500/40 bg-gradient-to-br from-orange-500/15 via-slate-900/90 to-slate-900',
+                                    ];
+                                    return (
+                                        <div
+                                            key={row.competitorId}
+                                            className={clsx('glass-panel p-5 rounded-3xl border space-y-3', styles[idx])}
+                                        >
+                                            <div className="flex items-center justify-between">
+                                                <span className="text-2xl">{medals[idx]}</span>
+                                                <span className="px-2.5 py-1 rounded-full text-xs font-black font-mono bg-amber-500/20 text-amber-300 border border-amber-400/30">
+                                                    Elo {row.elo}
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <div className="text-2xl font-black text-white">{row.firstName}</div>
+                                                <div className="text-xs text-slate-400 mt-0.5">
+                                                    {row.titles} titre{row.titles > 1 ? 's' : ''} • {row.podiums} podium{row.podiums > 1 ? 's' : ''} • {row.matchWins}V/{row.matchesPlayed}
+                                                </div>
+                                            </div>
+                                            <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
+                                                <span className="font-black text-yellow-300 text-base font-mono">
+                                                    {row.totalPoints} pts
+                                                </span>
+                                                <span className="text-emerald-300 font-bold">
+                                                    🎯 {row.accuracy.toFixed(1)}% ({row.avgSparesPerSeries.toFixed(1)} pioche/s)
+                                                </span>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Recent Contests */}
+                    <div className="space-y-4">
+                        <div className="flex items-center justify-between">
+                            <h2 className="text-xl font-black text-white flex items-center gap-2">
+                                <Trophy className="w-5 h-5 text-amber-400" />
+                                <span>Derniers Concours</span>
+                            </h2>
+                            <button
+                                type="button"
+                                onClick={() => setActiveTab('contests')}
+                                className="text-xs font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                            >
+                                <span>Tous les tournois</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                            {filteredContests.slice(0, 4).map(contest => {
+                                const cMatches = matchesByContest.get(contest.id!) || [];
+                                const done = cMatches.filter(m => m.status === 'finished').length;
+                                const standings = computeContestStandings(contest, cMatches);
+                                const winner = standings[0];
+                                const wMeta = SHOOTING_WEAPON_META[contest.weapon];
+                                const fMeta = SHOOTING_FORMAT_META[contest.format];
+                                const pMeta = getPrestigeMeta(contest.prestige);
+
+                                return (
+                                    <div
+                                        key={contest.id}
+                                        onClick={() => navigate(`/shooting/${contest.id}`)}
+                                        className="glass-panel p-5 rounded-2xl border border-white/10 hover:border-amber-400/50 transition-all cursor-pointer group space-y-3"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                <span className={clsx('px-2.5 py-0.5 rounded-full text-[11px] font-black border', wMeta.badgeClass)}>
+                                                    {wMeta.emoji} {wMeta.label}
+                                                </span>
+                                                <span className={clsx('px-2.5 py-0.5 rounded-full text-[11px] font-bold border', fMeta.badgeClass)}>
+                                                    {fMeta.short}
+                                                </span>
+                                                <span className={clsx('px-2 py-0.5 rounded-full text-[11px] font-bold border', pMeta.colorClass)}>
+                                                    {pMeta.stars}
+                                                </span>
+                                            </div>
+                                            <span
+                                                className={clsx(
+                                                    'inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full',
+                                                    contest.status === 'finished'
+                                                        ? 'bg-emerald-500/15 text-emerald-300'
+                                                        : 'bg-amber-500/15 text-amber-300 animate-pulse'
+                                                )}
+                                            >
+                                                {contest.status === 'finished' ? (
+                                                    <>
+                                                        <CheckCircle2 className="w-3 h-3" /> Terminé
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <Clock className="w-3 h-3" /> En cours
+                                                    </>
+                                                )}
+                                            </span>
+                                        </div>
+
+                                        <div>
+                                            <h3 className="text-lg font-black text-white group-hover:text-amber-300 transition-colors">
+                                                {contest.name}
+                                            </h3>
+                                            <div className="flex flex-wrap items-center gap-3 text-xs text-slate-400 mt-1">
+                                                <span className="inline-flex items-center gap-1">
+                                                    <Calendar className="w-3.5 h-3.5" />
+                                                    {new Date(contest.date).toLocaleDateString('fr-FR')}
+                                                </span>
+                                                {contest.location && (
+                                                    <span className="inline-flex items-center gap-1">
+                                                        <MapPin className="w-3.5 h-3.5 text-amber-400" />
+                                                        {contest.location}
+                                                    </span>
+                                                )}
+                                                <span className="inline-flex items-center gap-1">
+                                                    <Users className="w-3.5 h-3.5" />
+                                                    {contest.participantIds.length} tireurs
+                                                </span>
+                                                <span>
+                                                    🎯 {contest.shotsPerMatch} tirs ({contest.playersPerMatch} par série)
+                                                </span>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
+                                            {winner ? (
+                                                <span className="font-bold text-yellow-300">
+                                                    🥇 {contest.status === 'finished' ? 'Vainqueur' : 'Leader'} : {compNameMap.get(winner.competitorId)}
+                                                </span>
+                                            ) : (
+                                                <span className="text-slate-500 italic">Matchs à jouer ({done}/{cMatches.length})</span>
+                                            )}
+                                            <span className="text-slate-400 font-mono">
+                                                {done}/{cMatches.length} matchs
+                                            </span>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+
+                    {/* Hall of Fame / Records Preview */}
+                    {analytics.records.length > 0 && (
+                        <div className="space-y-4">
+                            <h2 className="text-xl font-black text-white flex items-center gap-2">
+                                <Sparkles className="w-5 h-5 text-amber-400" />
+                                <span>Rois du Pas de Tir</span>
+                            </h2>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {analytics.records.map(rec => (
+                                    <div
+                                        key={rec.id}
+                                        className={clsx('glass-panel p-5 rounded-2xl border space-y-2', accentBorder(rec.accent))}
+                                    >
+                                        <div className="text-xs font-black uppercase tracking-wider opacity-85">{rec.title}</div>
+                                        <div className="flex items-baseline justify-between gap-2">
+                                            <span className="text-2xl font-black text-white">{rec.firstName}</span>
+                                            <span className="text-lg font-black font-mono">{rec.value}</span>
+                                        </div>
+                                        <div className="text-xs text-slate-300">{rec.subtitle}</div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* TAB 2: ALL CONTESTS                                               */}
+            {/* ================================================================= */}
+            {activeTab === 'contests' && filteredContests.length > 0 && (
+                <div className="space-y-5">
+                    <div className="flex flex-wrap items-center gap-2">
+                        {(['all', 'poules_ko', 'bracket', 'league', 'duels', 'relay'] as const).map(f => (
+                            <button
+                                key={f}
+                                type="button"
+                                onClick={() => setFormatFilter(f)}
+                                className={clsx(
+                                    'px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer',
+                                    formatFilter === f
+                                        ? 'bg-amber-500/25 text-amber-200 border-amber-400/50'
+                                        : 'bg-white/5 text-slate-400 border-white/10 hover:text-white'
+                                )}
+                            >
+                                {f === 'all' ? 'Tous formats' : SHOOTING_FORMAT_META[f].short}
+                            </button>
+                        ))}
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        {filteredContests.map(contest => {
+                            const cMatches = matchesByContest.get(contest.id!) || [];
+                            const done = cMatches.filter(m => m.status === 'finished').length;
+                            const standings = computeContestStandings(contest, cMatches);
+                            const podium = standings.slice(0, 3);
+                            const wMeta = SHOOTING_WEAPON_META[contest.weapon];
+                            const fMeta = SHOOTING_FORMAT_META[contest.format];
+                            const pMeta = getPrestigeMeta(contest.prestige);
+
+                            return (
+                                <div
+                                    key={contest.id}
+                                    onClick={() => navigate(`/shooting/${contest.id}`)}
+                                    className="glass-panel p-5 rounded-2xl border border-white/10 hover:border-amber-400/50 transition-all cursor-pointer group space-y-3"
+                                >
+                                    <div className="flex items-start justify-between gap-2">
+                                        <div className="flex flex-wrap gap-1.5">
+                                            <span className={clsx('px-2.5 py-0.5 rounded-full text-[11px] font-black border', wMeta.badgeClass)}>
+                                                {wMeta.emoji} {wMeta.label}
+                                            </span>
+                                            <span className={clsx('px-2.5 py-0.5 rounded-full text-[11px] font-bold border', fMeta.badgeClass)}>
+                                                {fMeta.short}
+                                            </span>
+                                            <span className={clsx('px-2 py-0.5 rounded-full text-[11px] font-bold border', pMeta.colorClass)}>
+                                                {pMeta.stars}
+                                            </span>
+                                        </div>
+                                        <span
+                                            className={clsx(
+                                                'text-[11px] font-bold px-2.5 py-0.5 rounded-full',
+                                                contest.status === 'finished'
+                                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                                    : 'bg-amber-500/15 text-amber-300'
+                                            )}
+                                        >
+                                            {contest.status === 'finished' ? 'Terminé' : 'En cours'}
+                                        </span>
+                                    </div>
+
+                                    <div>
+                                        <h3 className="text-xl font-black text-white group-hover:text-amber-300 transition-colors">
+                                            {contest.name}
+                                        </h3>
+                                        <div className="flex flex-wrap gap-3 text-xs text-slate-400 mt-1">
+                                            <span>📅 {new Date(contest.date).toLocaleDateString('fr-FR')}</span>
+                                            {contest.location && <span>📍 {contest.location}</span>}
+                                            <span>👥 {contest.participantIds.length} tireurs</span>
+                                            <span>🎯 {contest.shotsPerMatch} tirs ({contest.playersPerMatch}p)</span>
+                                        </div>
+                                    </div>
+
+                                    {podium.length > 0 && (
+                                        <div className="flex flex-wrap gap-2 pt-2 border-t border-white/10 text-xs">
+                                            {podium.map((p, idx) => (
+                                                <span key={p.competitorId} className="px-2.5 py-1 rounded-lg bg-white/5 font-bold text-slate-200">
+                                                    {idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'} {compNameMap.get(p.competitorId)}
+                                                    {p.prestigePoints > 0 && <span className="text-yellow-300 ml-1">+{p.prestigePoints}</span>}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+
+                                    <div className="flex items-center justify-between text-xs text-slate-400 pt-1">
+                                        <span>Progression : {done}/{cMatches.length} matchs</span>
+                                        <span className="text-amber-300 font-bold inline-flex items-center gap-1 group-hover:translate-x-1 transition-transform">
+                                            Ouvrir <ArrowRight className="w-3.5 h-3.5" />
+                                        </span>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* TAB 3: GLOBAL SHOOTING RANKINGS                                   */}
+            {/* ================================================================= */}
+            {activeTab === 'rankings' && sortedRankings.length > 0 && (
+                <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h2 className="text-xl font-black text-white">Classement Général — Concours de Tir</h2>
+                        <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                            <span className="text-slate-400 mr-1">Trier par :</span>
+                            {(
+                                [
+                                    { id: 'points', label: 'Points Prestige' },
+                                    { id: 'elo', label: 'Elo Sniper' },
+                                    { id: 'titles', label: 'Titres' },
+                                    { id: 'winRate', label: '% Victoires' },
+                                    { id: 'accuracy', label: 'Précision' },
+                                ] as const
+                            ).map(s => (
+                                <button
+                                    key={s.id}
+                                    type="button"
+                                    onClick={() => setRankSort(s.id)}
+                                    className={clsx(
+                                        'px-3 py-1.5 rounded-xl font-bold border transition-all cursor-pointer',
+                                        rankSort === s.id
+                                            ? 'bg-amber-500 text-slate-950 border-amber-300'
+                                            : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                                    )}
+                                >
+                                    {s.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="glass-panel rounded-3xl border border-white/10 overflow-x-auto">
+                        <table className="w-full text-left border-collapse">
+                            <thead className="bg-white/5 text-[11px] uppercase tracking-wider text-slate-400">
+                                <tr>
+                                    <th className="p-4">#</th>
+                                    <th className="p-4">Tireur</th>
+                                    <th className="p-4 text-right">Points</th>
+                                    <th className="p-4 text-right">Elo Sniper</th>
+                                    <th className="p-4 text-center">Titres / Pod.</th>
+                                    <th className="p-4 text-center">Duels (V-D)</th>
+                                    <th className="p-4 text-right">Précision</th>
+                                    <th className="p-4 text-right">Pioches/Série</th>
+                                    <th className="p-4 text-right">Séries 5/5</th>
+                                </tr>
+                            </thead>
+                            <tbody className="divide-y divide-white/5 text-sm">
+                                {sortedRankings.map((r, idx) => (
+                                    <tr key={r.competitorId} className="hover:bg-white/5 transition-colors">
+                                        <td className="p-4 font-black font-mono text-slate-400">
+                                            {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`}
+                                        </td>
+                                        <td className="p-4">
+                                            <div className="font-black text-white flex items-center gap-2">
+                                                <span>{r.firstName}</span>
+                                                {r.currentStreak >= 3 && (
+                                                    <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-orange-500/20 text-orange-300 border border-orange-500/30 font-bold">
+                                                        🔥 {r.currentStreak}
+                                                    </span>
+                                                )}
+                                            </div>
+                                            <div className="text-[11px] text-slate-500">
+                                                {r.contestsPlayed} tournoi{r.contestsPlayed > 1 ? 's' : ''}
+                                            </div>
+                                        </td>
+                                        <td className="p-4 text-right font-mono font-black text-yellow-300 text-base">
+                                            {r.totalPoints}
+                                        </td>
+                                        <td className="p-4 text-right">
+                                            <span
+                                                className={clsx(
+                                                    'px-2.5 py-1 rounded-lg font-mono font-black text-xs border',
+                                                    r.elo >= 1060
+                                                        ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                                                        : r.elo >= 1000
+                                                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                                            : 'bg-slate-800 text-slate-300 border-white/10'
+                                                )}
+                                            >
+                                                {r.elo}
+                                            </span>
+                                        </td>
+                                        <td className="p-4 text-center font-mono">
+                                            <span className="text-yellow-300 font-bold">{r.titles}</span>
+                                            <span className="text-slate-500"> / </span>
+                                            <span className="text-slate-200 font-bold">{r.podiums}</span>
+                                        </td>
+                                        <td className="p-4 text-center font-mono">
+                                            <span className="text-emerald-400 font-bold">{r.matchWins}V</span>
+                                            <span className="text-slate-500">-</span>
+                                            <span className="text-rose-400 font-bold">{r.matchLosses}D</span>
+                                            <span className="text-xs text-slate-400 ml-1.5">({r.winRate.toFixed(0)}%)</span>
+                                        </td>
+                                        <td className="p-4 text-right font-mono font-bold text-emerald-300">
+                                            {r.seriesCount > 0 ? `${r.accuracy.toFixed(1)}%` : '-'}
+                                        </td>
+                                        <td className="p-4 text-right font-mono text-slate-200">
+                                            {r.seriesCount > 0 ? r.avgSparesPerSeries.toFixed(2) : '-'}
+                                        </td>
+                                        <td className="p-4 text-right font-mono text-cyan-300 font-bold">
+                                            {r.perfectSeries}
+                                            {r.seriesCount > 0 && (
+                                                <span className="text-slate-500 text-xs font-normal ml-1">
+                                                    ({r.perfectSeriesRate.toFixed(0)}%)
+                                                </span>
+                                            )}
+                                        </td>
+                                    </tr>
+                                ))}
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* TAB 4: STATS & RECORDS                                            */}
+            {/* ================================================================= */}
+            {activeTab === 'stats' && filteredContests.length > 0 && (
+                <div className="space-y-8">
+                    {/* Hall of Fame Records */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {analytics.records.map(rec => (
+                            <div
+                                key={rec.id}
+                                className={clsx('glass-panel p-5 rounded-2xl border space-y-2', accentBorder(rec.accent))}
+                            >
+                                <div className="text-xs font-black uppercase tracking-wider opacity-85">{rec.title}</div>
+                                <div className="flex items-baseline justify-between gap-2">
+                                    <span className="text-2xl font-black text-white">{rec.firstName}</span>
+                                    <span className="text-xl font-black font-mono">{rec.value}</span>
+                                </div>
+                                <div className="text-xs text-slate-300">{rec.subtitle}</div>
+                            </div>
+                        ))}
+                    </div>
+
+                    {/* Rifle vs Pistol Breakdown per Athlete */}
+                    <div className="glass-panel p-6 rounded-3xl border border-white/10 space-y-4">
+                        <h3 className="text-lg font-black text-white flex items-center gap-2">
+                            <Target className="w-5 h-5 text-amber-400" />
+                            <span>Bilan par Arme & Clutch Phase Finale</span>
+                        </h3>
+
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left border-collapse text-sm">
+                                <thead className="bg-white/5 text-[11px] uppercase tracking-wider text-slate-400">
+                                    <tr>
+                                        <th className="p-3.5">Tireur</th>
+                                        <th className="p-3.5 text-center">🎯 Carabine</th>
+                                        <th className="p-3.5 text-center">🔫 Pistolet</th>
+                                        <th className="p-3.5 text-center">Phase Finale (KO)</th>
+                                        <th className="p-3.5 text-center">Finales</th>
+                                        <th className="p-3.5 text-right">Meilleure Série</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-white/5">
+                                    {analytics.rankings.map(r => (
+                                        <tr key={r.competitorId} className="hover:bg-white/5">
+                                            <td className="p-3.5 font-bold text-white">{r.firstName}</td>
+                                            <td className="p-3.5 text-center font-mono text-cyan-300">
+                                                {r.riflePlayed > 0
+                                                    ? `${r.rifleWins}V / ${r.riflePlayed} (${((r.rifleWins / r.riflePlayed) * 100).toFixed(0)}%)`
+                                                    : '—'}
+                                            </td>
+                                            <td className="p-3.5 text-center font-mono text-amber-300">
+                                                {r.pistolPlayed > 0
+                                                    ? `${r.pistolWins}V / ${r.pistolPlayed} (${((r.pistolWins / r.pistolPlayed) * 100).toFixed(0)}%)`
+                                                    : '—'}
+                                            </td>
+                                            <td className="p-3.5 text-center font-mono text-purple-300">
+                                                {r.koPlayed > 0 ? `${r.koWins}V / ${r.koPlayed}` : '—'}
+                                            </td>
+                                            <td className="p-3.5 text-center font-mono text-yellow-300 font-bold">
+                                                {r.finalsPlayed > 0 ? `${r.finalsWon}/${r.finalsPlayed}` : '—'}
+                                            </td>
+                                            <td className="p-3.5 text-right font-mono text-orange-300 font-bold">
+                                                {r.bestWinStreak > 0 ? `🔥 ${r.bestWinStreak}` : '—'}
+                                            </td>
+                                        </tr>
+                                    ))}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* ================================================================= */}
+            {/* TAB 5: HEAD-TO-HEAD DUELS                                         */}
+            {/* ================================================================= */}
+            {activeTab === 'h2h' && (
+                <div className="space-y-6">
+                    <div className="glass-panel p-6 rounded-3xl border border-white/10 space-y-5">
+                        <h2 className="text-xl font-black text-white flex items-center gap-2">
+                            <Swords className="w-5 h-5 text-rose-400" />
+                            <span>Face-à-Face au Pas de Tir</span>
+                        </h2>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-center">
+                            <select
+                                value={effectiveA ?? ''}
+                                onChange={e => setH2hA(e.target.value ? Number(e.target.value) : '')}
+                                className="bg-slate-900 border border-cyan-500/35 rounded-xl px-4 py-3 font-bold text-white focus:outline-none focus:border-cyan-400"
+                            >
+                                <option value="">Tireur A...</option>
+                                {shootersList.map(s => (
+                                    <option key={s.id} value={s.id}>
+                                        {s.name}
+                                    </option>
+                                ))}
+                            </select>
+
+                            <div className="text-center font-black text-slate-500 uppercase tracking-widest text-sm">
+                                VS
+                            </div>
+
+                            <select
+                                value={effectiveB ?? ''}
+                                onChange={e => setH2hB(e.target.value ? Number(e.target.value) : '')}
+                                className="bg-slate-900 border border-amber-500/35 rounded-xl px-4 py-3 font-bold text-white focus:outline-none focus:border-amber-400"
+                            >
+                                <option value="">Tireur B...</option>
+                                {shootersList.map(s => (
+                                    <option key={s.id} value={s.id}>
+                                        {s.name}
+                                    </option>
+                                ))}
+                            </select>
+                        </div>
+
+                        {h2hData && effectiveA !== null && effectiveB !== null ? (
+                            h2hData.totalMatches === 0 ? (
+                                <div className="p-8 text-center text-slate-400 text-sm bg-slate-900/50 rounded-2xl border border-white/5">
+                                    Ces deux tireurs ne se sont pas encore affrontés en concours de tir.
+                                </div>
+                            ) : (
+                                <div className="space-y-6 pt-2">
+                                    {/* Big Scoreboard */}
+                                    <div className="grid grid-cols-3 items-center gap-4 p-6 rounded-2xl bg-gradient-to-r from-cyan-950/40 via-slate-900/90 to-amber-950/40 border border-white/10">
+                                        <div className="text-center">
+                                            <div className="text-xl sm:text-2xl font-black text-cyan-300">
+                                                {compNameMap.get(Number(effectiveA))}
+                                            </div>
+                                            <div className="text-4xl sm:text-5xl font-black font-mono text-white mt-1">
+                                                {h2hData.winsA}
+                                            </div>
+                                            <div className="text-xs text-slate-400 mt-1">
+                                                🎯 {h2hData.accuracyA.toFixed(1)}% • {h2hData.avgSparesA.toFixed(1)} pioche/s
+                                            </div>
+                                        </div>
+
+                                        <div className="text-center space-y-2">
+                                            <div className="text-xs font-black uppercase tracking-wider text-slate-400">
+                                                {h2hData.totalMatches} duel{h2hData.totalMatches > 1 ? 's' : ''}
+                                            </div>
+                                            <div className="h-3 rounded-full bg-slate-800 overflow-hidden flex">
+                                                <div
+                                                    className="bg-cyan-400 h-full transition-all"
+                                                    style={{ width: `${(h2hData.winsA / h2hData.totalMatches) * 100}%` }}
+                                                />
+                                                <div
+                                                    className="bg-amber-400 h-full transition-all"
+                                                    style={{ width: `${(h2hData.winsB / h2hData.totalMatches) * 100}%` }}
+                                                />
+                                            </div>
+                                        </div>
+
+                                        <div className="text-center">
+                                            <div className="text-xl sm:text-2xl font-black text-amber-300">
+                                                {compNameMap.get(Number(effectiveB))}
+                                            </div>
+                                            <div className="text-4xl sm:text-5xl font-black font-mono text-white mt-1">
+                                                {h2hData.winsB}
+                                            </div>
+                                            <div className="text-xs text-slate-400 mt-1">
+                                                🎯 {h2hData.accuracyB.toFixed(1)}% • {h2hData.avgSparesB.toFixed(1)} pioche/s
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* Duel History */}
+                                    <div className="space-y-2">
+                                        <div className="text-xs font-black uppercase tracking-wider text-slate-400">
+                                            Historique des confrontations
+                                        </div>
+                                        {h2hData.history.map(h => (
+                                            <div
+                                                key={h.matchId}
+                                                onClick={() => navigate(`/shooting/${h.contestId}`)}
+                                                className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 flex flex-wrap items-center justify-between gap-3 text-sm cursor-pointer transition-colors"
+                                            >
+                                                <div>
+                                                    <div className="font-bold text-white">
+                                                        {SHOOTING_WEAPON_META[h.weapon].emoji} {h.contestName}{' '}
+                                                        <span className="text-slate-400 font-normal">• {h.label}</span>
+                                                    </div>
+                                                    <div className="text-xs text-slate-500">
+                                                        {h.date.toLocaleDateString('fr-FR')}
+                                                    </div>
+                                                </div>
+                                                <div className="flex items-center gap-3 font-mono text-xs">
+                                                    <span className={clsx('px-2.5 py-1 rounded-lg font-bold', h.winnerId === Number(effectiveA) ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40' : 'bg-slate-800 text-slate-400')}>
+                                                        {compNameMap.get(Number(effectiveA))}: {h.pA.totalHits} ({h.pA.totalSpares}p)
+                                                    </span>
+                                                    <span className={clsx('px-2.5 py-1 rounded-lg font-bold', h.winnerId === Number(effectiveB) ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40' : 'bg-slate-800 text-slate-400')}>
+                                                        {compNameMap.get(Number(effectiveB))}: {h.pB.totalHits} ({h.pB.totalSpares}p)
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )
+                        ) : (
+                            <div className="p-6 text-center text-slate-500 text-sm">
+                                Sélectionnez deux tireurs différents pour comparer leur historique.
+                            </div>
+                        )}
+                    </div>
+                </div>
+            )}
+
+            {/* Quick legend footer */}
+            {filteredContests.length > 0 && (
+                <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-500 pt-2">
+                    <span className="inline-flex items-center gap-1.5">
+                        <Award className="w-3.5 h-3.5 text-amber-400" />
+                        Elo Sniper : départ 1000, évolue à chaque duel/triel
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                        <Flame className="w-3.5 h-3.5 text-orange-400" />
+                        Précision = Cibles blanchies / (Cibles + Balles de pioche)
+                    </span>
+                </div>
+            )}
+        </div>
+    );
+};
