@@ -160,11 +160,13 @@ export const HallOfFame = () => {
             firstName: string;
             durationMs: number;
             shootLabel: string;
+            posture: 'prone' | 'stand';
             eventName: string;
             location: string;
             raceId: number;
         }
-        const fastestCleanShoots: CleanShootRecord[] = [];
+        const fastestCleanProne: CleanShootRecord[] = [];
+        const fastestCleanStand: CleanShootRecord[] = [];
 
         const compStats = competitors.map(c => {
             const cRaces = filteredRaces
@@ -178,6 +180,10 @@ export const HallOfFame = () => {
             let wins = 0;
             let podiums = 0;
             let perfectRaces = 0;
+            let cleanProneStages = 0;
+            let cleanStandStages = 0;
+            let proneStagesCount = 0;
+            let standStagesCount = 0;
             let pShots = 0, pHits = 0, sShots = 0, sHits = 0;
 
             // Streaks
@@ -210,32 +216,32 @@ export const HallOfFame = () => {
                 }
 
                 const isIndiv = ev.type === 'individual';
-                const stages: { errors: number; label: string; start?: number; end?: number }[] = [];
+                const stages: { errors: number; label: string; posture: 'prone' | 'stand'; start?: number; end?: number }[] = [];
                 if (isIndiv) {
                     if (r.shooting1) {
                         pShots += 5; pHits += 5 - (r.shooting1.errors || 0);
-                        stages.push({ errors: r.shooting1.errors || 0, label: 'Tir 1 (C)', start: r.splits?.lap1, end: r.splits?.shoot1 });
+                        stages.push({ errors: r.shooting1.errors || 0, label: 'Tir 1 (C)', posture: 'prone', start: r.splits?.lap1, end: r.splits?.shoot1 });
                     }
                     if (r.shooting2) {
                         pShots += 5; pHits += 5 - (r.shooting2.errors || 0);
-                        stages.push({ errors: r.shooting2.errors || 0, label: 'Tir 2 (C)', start: r.splits?.lap2, end: r.splits?.shoot2 });
+                        stages.push({ errors: r.shooting2.errors || 0, label: 'Tir 2 (C)', posture: 'prone', start: r.splits?.lap2, end: r.splits?.shoot2 });
                     }
                     if (r.shooting3) {
                         sShots += 5; sHits += 5 - (r.shooting3.errors || 0);
-                        stages.push({ errors: r.shooting3.errors || 0, label: 'Tir 3 (D)', start: r.splits?.lap3, end: r.splits?.shoot3 });
+                        stages.push({ errors: r.shooting3.errors || 0, label: 'Tir 3 (D)', posture: 'stand', start: r.splits?.lap3, end: r.splits?.shoot3 });
                     }
                     if (r.shooting4) {
                         sShots += 5; sHits += 5 - (r.shooting4.errors || 0);
-                        stages.push({ errors: r.shooting4.errors || 0, label: 'Tir 4 (D)', start: r.splits?.lap4, end: r.splits?.shoot4 });
+                        stages.push({ errors: r.shooting4.errors || 0, label: 'Tir 4 (D)', posture: 'stand', start: r.splits?.lap4, end: r.splits?.shoot4 });
                     }
                 } else {
                     if (r.shooting1) {
                         pShots += 5; pHits += 5 - (r.shooting1.errors || 0);
-                        stages.push({ errors: r.shooting1.errors || 0, label: 'Couché', start: r.splits?.lap1, end: r.splits?.shoot1 });
+                        stages.push({ errors: r.shooting1.errors || 0, label: 'Couché', posture: 'prone', start: r.splits?.lap1, end: r.splits?.shoot1 });
                     }
                     if (r.shooting2) {
                         sShots += 5; sHits += 5 - (r.shooting2.errors || 0);
-                        stages.push({ errors: r.shooting2.errors || 0, label: 'Debout', start: r.splits?.lap2, end: r.splits?.shoot2 });
+                        stages.push({ errors: r.shooting2.errors || 0, label: 'Debout', posture: 'stand', start: r.splits?.lap2, end: r.splits?.shoot2 });
                     }
                 }
 
@@ -246,22 +252,31 @@ export const HallOfFame = () => {
                 }
 
                 for (const st of stages) {
+                    if (st.posture === 'prone') proneStagesCount++;
+                    else standStagesCount++;
+
                     if (st.errors === 0) {
+                        if (st.posture === 'prone') cleanProneStages++;
+                        else cleanStandStages++;
+
                         curCleanStageStreak++;
                         if (curCleanStageStreak > bestCleanStageStreak) bestCleanStageStreak = curCleanStageStreak;
 
                         if (st.start !== undefined && st.end !== undefined && st.end > st.start) {
                             const dur = st.end - st.start;
                             if (dur >= 5000 && dur <= 120000) {
-                                fastestCleanShoots.push({
+                                const rec: CleanShootRecord = {
                                     competitorId: c.id!,
                                     firstName: getFirstName(c.name),
                                     durationMs: dur,
                                     shootLabel: st.label,
+                                    posture: st.posture,
                                     eventName: ev.name,
                                     location: ev.location || 'Feucherolles',
                                     raceId: r.id!,
-                                });
+                                };
+                                if (st.posture === 'prone') fastestCleanProne.push(rec);
+                                else fastestCleanStand.push(rec);
                             }
                         }
                     } else {
@@ -284,6 +299,10 @@ export const HallOfFame = () => {
                 winRate: racesCount > 0 ? (wins / racesCount) * 100 : 0,
                 podiumRate: racesCount > 0 ? (podiums / racesCount) * 100 : 0,
                 perfectRaces,
+                cleanProneStages,
+                cleanStandStages,
+                proneStagesCount,
+                standStagesCount,
                 pShots,
                 pHits,
                 sShots,
@@ -298,7 +317,8 @@ export const HallOfFame = () => {
             };
         }).filter(s => s.racesCount > 0);
 
-        fastestCleanShoots.sort((a, b) => a.durationMs - b.durationMs);
+        fastestCleanProne.sort((a, b) => a.durationMs - b.durationMs);
+        fastestCleanStand.sort((a, b) => a.durationMs - b.durationMs);
 
         // Speed & Chrono records grouped by Location + Discipline
         interface SpeedRecord {
@@ -443,7 +463,10 @@ export const HallOfFame = () => {
             topStand: [...eligibleShooters].sort((a, b) => b.standAcc - a.standAcc || b.sHits - a.sHits).slice(0, 8),
             topTotalAcc: [...eligibleShooters].sort((a, b) => b.totalAcc - a.totalAcc || b.totalShots - a.totalShots).slice(0, 8),
             perfectClub: [...compStats].filter(c => c.perfectRaces > 0).sort((a, b) => b.perfectRaces - a.perfectRaces || b.totalAcc - a.totalAcc).slice(0, 8),
-            fastestCleanShoots: fastestCleanShoots.slice(0, 8),
+            cleanProneClub: [...compStats].filter(c => c.cleanProneStages > 0).sort((a, b) => b.cleanProneStages - a.cleanProneStages || b.proneAcc - a.proneAcc).slice(0, 8),
+            cleanStandClub: [...compStats].filter(c => c.cleanStandStages > 0).sort((a, b) => b.cleanStandStages - a.cleanStandStages || b.standAcc - a.standAcc).slice(0, 8),
+            fastestCleanProne: fastestCleanProne.slice(0, 8),
+            fastestCleanStand: fastestCleanStand.slice(0, 8),
             speedBuckets,
             bestWinStreaks: [...compStats].filter(c => c.bestWinStreak >= 2).sort((a, b) => b.bestWinStreak - a.bestWinStreak || b.wins - a.wins).slice(0, 6),
             bestPodiumStreaks: [...compStats].filter(c => c.bestPodiumStreak >= 2).sort((a, b) => b.bestPodiumStreak - a.bestPodiumStreak || b.podiums - a.podiums).slice(0, 6),
@@ -655,11 +678,64 @@ export const HallOfFame = () => {
                         <ShootingColumn title="Précision Totale" subtitle="Min. 20 tirs" data={data.topTotalAcc} type="total" navigate={navigate} />
                     </div>
 
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-                        {/* Club des Sans-Faute */}
+                    {/* Row 2: 5/5 Couché · 5/5 Debout · Club des Sans-Faute (Tir Total) */}
+                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                        {/* 5/5 Couché */}
+                        <RecordSection
+                            title="Rois du 5/5 — Couché"
+                            subtitle="Nombre de passages parfaits (5/5) au tir couché"
+                            icon={<Target className="w-5 h-5 text-cyan-400" />}
+                            accent="cyan"
+                        >
+                            {data.cleanProneClub.length > 0 ? data.cleanProneClub.map((c, idx) => {
+                                const rate = c.proneStagesCount > 0 ? (c.cleanProneStages / c.proneStagesCount) * 100 : 0;
+                                return (
+                                    <RecordRow
+                                        key={c.id}
+                                        rank={idx + 1}
+                                        name={c.firstName}
+                                        value={`${c.cleanProneStages} × 5/5`}
+                                        subValue={`${rate.toFixed(1)}% des passages (${c.cleanProneStages}/${c.proneStagesCount} couchés)`}
+                                        pct={(c.cleanProneStages / data.cleanProneClub[0].cleanProneStages) * 100}
+                                        barColor="from-cyan-400 to-blue-500"
+                                        onClick={() => navigate(`/competitors/${c.id}`)}
+                                    />
+                                );
+                            }) : (
+                                <div className="text-center py-8 text-slate-500 italic">Aucun 5/5 couché enregistré pour ce filtre.</div>
+                            )}
+                        </RecordSection>
+
+                        {/* 5/5 Debout */}
+                        <RecordSection
+                            title="Rois du 5/5 — Debout"
+                            subtitle="Nombre de passages parfaits (5/5) au tir debout"
+                            icon={<Target className="w-5 h-5 text-amber-400" />}
+                            accent="amber"
+                        >
+                            {data.cleanStandClub.length > 0 ? data.cleanStandClub.map((c, idx) => {
+                                const rate = c.standStagesCount > 0 ? (c.cleanStandStages / c.standStagesCount) * 100 : 0;
+                                return (
+                                    <RecordRow
+                                        key={c.id}
+                                        rank={idx + 1}
+                                        name={c.firstName}
+                                        value={`${c.cleanStandStages} × 5/5`}
+                                        subValue={`${rate.toFixed(1)}% des passages (${c.cleanStandStages}/${c.standStagesCount} debout)`}
+                                        pct={(c.cleanStandStages / data.cleanStandClub[0].cleanStandStages) * 100}
+                                        barColor="from-amber-400 to-orange-500"
+                                        onClick={() => navigate(`/competitors/${c.id}`)}
+                                    />
+                                );
+                            }) : (
+                                <div className="text-center py-8 text-slate-500 italic">Aucun 5/5 debout enregistré pour ce filtre.</div>
+                            )}
+                        </RecordSection>
+
+                        {/* Club des Sans-Faute (Total) */}
                         <RecordSection
                             title="Club des Sans-Faute (0 faute)"
-                            subtitle="Nombre de courses terminées avec 100% de réussite (10/10 ou 20/20)"
+                            subtitle="Courses terminées à 100% au tir total (10/10 ou 20/20)"
                             icon={<CheckCircle2 className="w-5 h-5 text-emerald-400" />}
                             accent="emerald"
                         >
@@ -678,24 +754,27 @@ export const HallOfFame = () => {
                                 <div className="text-center py-8 text-slate-500 italic">Aucun sans-faute enregistré pour ce filtre.</div>
                             )}
                         </RecordSection>
+                    </div>
 
-                        {/* Gâchettes d'Or (Fastest 5/5 shootings) */}
+                    {/* Row 3: Gâchettes d'Or séparées — Tir Couché & Tir Debout */}
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                        {/* Gâchettes d'Or — Tir Couché */}
                         <RecordSection
-                            title="Gâchettes d'Or (5/5 les plus rapides)"
-                            subtitle="Passages au pas de tir sans aucune faute les plus rapides"
+                            title="Gâchettes d'Or — Couché (5/5)"
+                            subtitle="Passages au tir couché sans aucune faute les plus rapides"
                             icon={<Crosshair className="w-5 h-5 text-cyan-400" />}
                             accent="cyan"
                         >
-                            {data.fastestCleanShoots.length > 0 ? data.fastestCleanShoots.map((s, idx) => (
+                            {data.fastestCleanProne.length > 0 ? data.fastestCleanProne.map((s, idx) => (
                                 <div
-                                    key={`${s.raceId}-${s.shootLabel}-${idx}`}
+                                    key={`prone-${s.raceId}-${s.shootLabel}-${idx}`}
                                     onClick={() => navigate(`/competitors/${s.competitorId}`)}
                                     className="flex items-center justify-between p-3.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/5 cursor-pointer transition-all group"
                                 >
                                     <div className="flex items-center gap-3">
                                         <span className={clsx(
                                             'w-8 h-8 rounded-xl flex items-center justify-center font-black text-sm',
-                                            idx === 0 ? 'bg-yellow-500 text-slate-950' : 'bg-white/10 text-slate-300'
+                                            idx === 0 ? 'bg-yellow-500 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-amber-700 text-white' : 'bg-white/10 text-slate-300'
                                         )}>
                                             {idx + 1}
                                         </span>
@@ -726,7 +805,58 @@ export const HallOfFame = () => {
                                     </div>
                                 </div>
                             )) : (
-                                <div className="text-center py-8 text-slate-500 italic">Aucun passage 5/5 chronométré.</div>
+                                <div className="text-center py-8 text-slate-500 italic">Aucun passage 5/5 couché chronométré.</div>
+                            )}
+                        </RecordSection>
+
+                        {/* Gâchettes d'Or — Tir Debout */}
+                        <RecordSection
+                            title="Gâchettes d'Or — Debout (5/5)"
+                            subtitle="Passages au tir debout sans aucune faute les plus rapides"
+                            icon={<Crosshair className="w-5 h-5 text-amber-400" />}
+                            accent="amber"
+                        >
+                            {data.fastestCleanStand.length > 0 ? data.fastestCleanStand.map((s, idx) => (
+                                <div
+                                    key={`stand-${s.raceId}-${s.shootLabel}-${idx}`}
+                                    onClick={() => navigate(`/competitors/${s.competitorId}`)}
+                                    className="flex items-center justify-between p-3.5 rounded-2xl bg-white/5 hover:bg-white/10 border border-white/5 cursor-pointer transition-all group"
+                                >
+                                    <div className="flex items-center gap-3">
+                                        <span className={clsx(
+                                            'w-8 h-8 rounded-xl flex items-center justify-center font-black text-sm',
+                                            idx === 0 ? 'bg-yellow-500 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-amber-700 text-white' : 'bg-white/10 text-slate-300'
+                                        )}>
+                                            {idx + 1}
+                                        </span>
+                                        <div>
+                                            <div className="font-bold text-white group-hover:text-amber-300 transition-colors">
+                                                {s.firstName} <span className="text-xs font-semibold text-emerald-400 ml-1">5/5</span>
+                                            </div>
+                                            <div className="text-[11px] text-slate-400">
+                                                {s.shootLabel} • {s.eventName} ({s.location})
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="flex items-center gap-2">
+                                        <span className="font-mono font-black text-amber-300 text-base">
+                                            {formatMs(s.durationMs)}
+                                        </span>
+                                        <button
+                                            type="button"
+                                            title="Voir l'analyse de la course"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                navigate(`/competitors/${s.competitorId}/analysis/${s.raceId}`);
+                                            }}
+                                            className="p-1.5 rounded-lg bg-white/5 hover:bg-amber-500/20 text-slate-400 hover:text-amber-300 transition-colors"
+                                        >
+                                            <BarChart3 className="w-3.5 h-3.5" />
+                                        </button>
+                                    </div>
+                                </div>
+                            )) : (
+                                <div className="text-center py-8 text-slate-500 italic">Aucun passage 5/5 debout chronométré.</div>
                             )}
                         </RecordSection>
                     </div>
