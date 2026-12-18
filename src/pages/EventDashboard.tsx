@@ -22,6 +22,7 @@ import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import { Modal } from '../components/ui/Modal';
 import { getFirstName } from '../utils/formatName';
+import { EventSessionStats } from '../components/EventSessionStats';
 
 const POINTS_SYSTEM: Record<number, number[]> = {
     0: [5, 3, 1],
@@ -918,6 +919,17 @@ export const EventDashboard = () => {
                     </div>
                 )}
             </div>
+
+            {/* Session Deep-Dive Stats: Top 3 Ski, Top 3 5/5 Prone & Standing Speed, Top 3 per Lap & Insights */}
+            {event.type !== 'relay' && races && competitors && (
+                <EventSessionStats
+                    event={event}
+                    races={races}
+                    competitors={competitors}
+                    renderBibName={renderBibName}
+                    onSelectCompetitor={(cid) => navigate(`/competitors/${cid}`)}
+                />
+            )}
 
             {/* Duels / Participants & Race Entry Controls */}
             <div className="space-y-6">
