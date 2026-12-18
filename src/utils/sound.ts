@@ -1,17 +1,29 @@
 const SOUND_STORAGE_KEY = 'biathlon_chrono_sound_enabled';
 
 let audioCtx: AudioContext | null = null;
+let masterCompressor: DynamicsCompressorNode | null = null;
 
-function getAudioContext(): AudioContext | null {
+function getAudioChain(): { ctx: AudioContext; destination: AudioNode } | null {
     if (typeof window === 'undefined') return null;
     if (!audioCtx) {
         const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
         if (Ctx) audioCtx = new Ctx();
     }
-    if (audioCtx && audioCtx.state === 'suspended') {
+    if (!audioCtx) return null;
+    if (audioCtx.state === 'suspended') {
         audioCtx.resume().catch(() => {});
     }
-    return audioCtx;
+    if (!masterCompressor) {
+        // DynamicsCompressor acts as a loudness maximizer & soft limiter so outdoor beeps hit hard without harsh clipping
+        masterCompressor = audioCtx.createDynamicsCompressor();
+        masterCompressor.threshold.setValueAtTime(-10, audioCtx.currentTime);
+        masterCompressor.knee.setValueAtTime(12, audioCtx.currentTime);
+        masterCompressor.ratio.setValueAtTime(12, audioCtx.currentTime);
+        masterCompressor.attack.setValueAtTime(0.002, audioCtx.currentTime);
+        masterCompressor.release.setValueAtTime(0.08, audioCtx.currentTime);
+        masterCompressor.connect(audioCtx.destination);
+    }
+    return { ctx: audioCtx, destination: masterCompressor };
 }
 
 export function isSoundEnabled(): boolean {
@@ -31,43 +43,98 @@ export function setSoundEnabled(enabled: boolean): void {
     }
 }
 
-export function playTone(freq = 880, durationMs = 110, volume = 0.25, force = false): void {
+export function playTone(
+    freq = 880,
+    durationMs = 110,
+    volume = 0.45,
+    force = false,
+    wave: OscillatorType = 'triangle'
+): void {
     if (!force && !isSoundEnabled()) return;
-    const ctx = getAudioContext();
-    if (!ctx) return;
+    const chain = getAudioChain();
+    if (!chain) return;
+    const { ctx, destination } = chain;
 
     try {
+        const now = ctx.currentTime;
+        const durSec = durationMs / 1000;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, ctx.currentTime);
+        osc.type = wave;
+        osc.frequency.setValueAtTime(freq, now);
 
-        gain.gain.setValueAtTime(0.001, ctx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(volume, ctx.currentTime + 0.01);
-        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + durationMs / 1000);
+        gain.gain.setValueAtTime(0.001, now);
+        gain.gain.linearRampToValueAtTime(volume, now + 0.008);
+        gain.gain.setValueAtTime(volume, Math.max(now + 0.01, now + durSec - 0.03));
+        gain.gain.exponentialRampToValueAtTime(0.001, now + durSec);
 
         osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start();
-        osc.stop(ctx.currentTime + durationMs / 1000 + 0.02);
+        gain.connect(destination);
+        osc.start(now);
+        osc.stop(now + durSec + 0.02);
+    } catch {
+        // Ignore audio errors
+    }
+}
+
+/** Layered loud stadium-horn beep using sawtooth + square harmonics for maximum outdoor audibility */
+function playLoudHorn(
+    baseFreq: number,
+    durationMs: number,
+    peakGain: number
+): void {
+    if (!isSoundEnabled()) return;
+    const chain = getAudioChain();
+    if (!chain) return;
+    const { ctx, destination } = chain;
+
+    try {
+        const now = ctx.currentTime;
+        const durSec = durationMs / 1000;
+
+        const layers: { freq: number; type: OscillatorType; gainMul: number }[] = [
+            { freq: baseFreq, type: 'sawtooth', gainMul: 0.72 },
+            { freq: baseFreq * 1.004, type: 'square', gainMul: 0.52 }, // Slight detune adds intense acoustic presence
+            { freq: baseFreq * 2, type: 'square', gainMul: 0.32 }, // Cutting upper harmonic
+        ];
+
+        const masterGain = ctx.createGain();
+        masterGain.gain.setValueAtTime(0.001, now);
+        masterGain.gain.linearRampToValueAtTime(peakGain, now + 0.006);
+        masterGain.gain.setValueAtTime(peakGain, Math.max(now + 0.01, now + durSec - 0.04));
+        masterGain.gain.exponentialRampToValueAtTime(0.001, now + durSec);
+        masterGain.connect(destination);
+
+        layers.forEach(layer => {
+            const osc = ctx.createOscillator();
+            const g = ctx.createGain();
+            osc.type = layer.type;
+            osc.frequency.setValueAtTime(layer.freq, now);
+            g.gain.setValueAtTime(layer.gainMul, now);
+            osc.connect(g);
+            g.connect(masterGain);
+            osc.start(now);
+            osc.stop(now + durSec + 0.03);
+        });
     } catch {
         // Ignore audio errors
     }
 }
 
 export function playSplitBeep(): void {
-    playTone(760, 75, 0.18);
+    playTone(920, 95, 0.45, false, 'square');
 }
 
+/** Punchy, unmistakable 3 — 2 — 1 countdown horn */
 export function playCountdownTick(): void {
-    playTone(660, 140, 0.28);
+    playLoudHorn(880, 230, 0.95);
 }
 
+/** Violent, piercing World-Cup start-gate BIIIIIP! */
 export function playStartGo(): void {
-    playTone(1180, 340, 0.35);
+    playLoudHorn(1396.9, 620, 1.0);
 }
 
 export function playUndoBeep(): void {
-    playTone(420, 90, 0.16);
+    playTone(420, 110, 0.3, false, 'triangle');
 }
-

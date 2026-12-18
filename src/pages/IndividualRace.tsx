@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
+import { TargetRackInput, buildShootingScore, defaultTargets, targetsFromShootingScore } from '../components/TargetRackInput';
 
 // Format helper: ms -> MM:SS.t
 const formatTime = (ms: number) => {
@@ -87,6 +88,7 @@ export const IndividualRace = () => {
                 break;
             case 'shoot1':
                 splits.shoot1 = currentTime;
+                if (!race.shooting1?.targets) updates.shooting1 = buildShootingScore(targetsFromShootingScore(race.shooting1));
                 if (!silent) playSplitBeep();
                 break;
             case 'lap2':
@@ -95,6 +97,7 @@ export const IndividualRace = () => {
                 break;
             case 'shoot2':
                 splits.shoot2 = currentTime;
+                if (!race.shooting2?.targets) updates.shooting2 = buildShootingScore(targetsFromShootingScore(race.shooting2));
                 if (!silent) playSplitBeep();
                 break;
             case 'lap3':
@@ -103,6 +106,7 @@ export const IndividualRace = () => {
                 break;
             case 'shoot3':
                 splits.shoot3 = currentTime;
+                if (!race.shooting3?.targets) updates.shooting3 = buildShootingScore(targetsFromShootingScore(race.shooting3));
                 if (!silent) playSplitBeep();
                 break;
             case 'lap4':
@@ -111,6 +115,7 @@ export const IndividualRace = () => {
                 break;
             case 'shoot4':
                 splits.shoot4 = currentTime;
+                if (!race.shooting4?.targets) updates.shooting4 = buildShootingScore(targetsFromShootingScore(race.shooting4));
                 if (!silent) playSplitBeep();
                 break;
             case 'finish': {
@@ -118,6 +123,10 @@ export const IndividualRace = () => {
                 const skiTime = splits.finish - (splits.start || 0);
                 const totalErrors = (race.shooting1?.errors || 0) + (race.shooting2?.errors || 0) + (race.shooting3?.errors || 0) + (race.shooting4?.errors || 0);
                 updates.totalTime = hasPenaltyLoops ? skiTime : skiTime + (totalErrors * 15000); // 15s penalty per miss unless penalty loops mode
+                if (!race.shooting1?.targets) updates.shooting1 = buildShootingScore(targetsFromShootingScore(race.shooting1));
+                if (!race.shooting2?.targets) updates.shooting2 = buildShootingScore(targetsFromShootingScore(race.shooting2));
+                if (!race.shooting3?.targets) updates.shooting3 = buildShootingScore(targetsFromShootingScore(race.shooting3));
+                if (!race.shooting4?.targets) updates.shooting4 = buildShootingScore(targetsFromShootingScore(race.shooting4));
                 if (!silent) playStartGo();
                 break;
             }
@@ -142,19 +151,19 @@ export const IndividualRace = () => {
         toast('Dernier clic annulé', { icon: '↩️' });
     };
 
-    const handleShooting = async (race: RaceType, hits: number, round: 1 | 2 | 3 | 4) => {
+    const handleShootingTargets = async (race: RaceType, nextTargets: boolean[], round: 1 | 2 | 3 | 4) => {
         const updates: Partial<RaceType> = {};
-        const errors = 5 - hits;
+        const score = buildShootingScore(nextTargets);
 
-        if (round === 1) updates.shooting1 = { errors };
-        else if (round === 2) updates.shooting2 = { errors };
-        else if (round === 3) updates.shooting3 = { errors };
-        else if (round === 4) updates.shooting4 = { errors };
+        if (round === 1) updates.shooting1 = score;
+        else if (round === 2) updates.shooting2 = score;
+        else if (round === 3) updates.shooting3 = score;
+        else if (round === 4) updates.shooting4 = score;
 
-        const s1 = round === 1 ? errors : (race.shooting1?.errors || 0);
-        const s2 = round === 2 ? errors : (race.shooting2?.errors || 0);
-        const s3 = round === 3 ? errors : (race.shooting3?.errors || 0);
-        const s4 = round === 4 ? errors : (race.shooting4?.errors || 0);
+        const s1 = round === 1 ? score.errors : (race.shooting1?.errors || 0);
+        const s2 = round === 2 ? score.errors : (race.shooting2?.errors || 0);
+        const s3 = round === 3 ? score.errors : (race.shooting3?.errors || 0);
+        const s4 = round === 4 ? score.errors : (race.shooting4?.errors || 0);
 
         updates.penaltyCount = s1 + s2 + s3 + s4;
 
@@ -172,10 +181,10 @@ export const IndividualRace = () => {
         await db.races.update(race.id!, {
             splits: {},
             totalTime: undefined,
-            shooting1: { errors: 0 },
-            shooting2: { errors: 0 },
-            shooting3: { errors: 0 },
-            shooting4: { errors: 0 },
+            shooting1: buildShootingScore(defaultTargets()),
+            shooting2: buildShootingScore(defaultTargets()),
+            shooting3: buildShootingScore(defaultTargets()),
+            shooting4: buildShootingScore(defaultTargets()),
             penaltyCount: 0
         });
     };
@@ -230,7 +239,7 @@ export const IndividualRace = () => {
                     hasPenaltyLoops={hasPenaltyLoops}
                     onSplit={(phase) => handleSplit(mainRace, phase)}
                     onUndo={() => handleUndoLastSplit(mainRace)}
-                    onShooting={(hits, round) => handleShooting(mainRace, hits, round as 1 | 2 | 3 | 4)}
+                    onShootingTargets={(targets, round) => handleShootingTargets(mainRace, targets, round)}
                     onReset={() => resetRace(mainRace)}
                 />
 
@@ -242,7 +251,7 @@ export const IndividualRace = () => {
                         hasPenaltyLoops={hasPenaltyLoops}
                         onSplit={(phase) => handleSplit(opponentRace, phase)}
                         onUndo={() => handleUndoLastSplit(opponentRace)}
-                        onShooting={(hits, round) => handleShooting(opponentRace, hits, round as 1 | 2 | 3 | 4)}
+                        onShootingTargets={(targets, round) => handleShootingTargets(opponentRace, targets, round)}
                         onReset={() => resetRace(opponentRace)}
                     />
                 )}
@@ -251,14 +260,14 @@ export const IndividualRace = () => {
     );
 };
 
-const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, onSplit, onUndo, onShooting, onReset }: {
+const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, onSplit, onUndo, onShootingTargets, onReset }: {
     racer: RaceType;
     competitor: Competitor;
     now: number;
     hasPenaltyLoops: boolean;
     onSplit: (phase: string) => void;
     onUndo: () => void;
-    onShooting: (hits: number, round: number) => void;
+    onShootingTargets: (targets: boolean[], round: 1 | 2 | 3 | 4) => void;
     onReset: () => void;
 }) => {
     // Determine Phase based on existing splits
@@ -280,10 +289,10 @@ const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, onSplit, onUndo,
         timerValue = racer.splits.finish - (racer.splits.start || 0);
     }
 
-    const hits1 = 5 - (racer.shooting1?.errors || 0);
-    const hits2 = 5 - (racer.shooting2?.errors || 0);
-    const hits3 = 5 - (racer.shooting3?.errors || 0);
-    const hits4 = 5 - (racer.shooting4?.errors || 0);
+    const targets1 = targetsFromShootingScore(racer.shooting1);
+    const targets2 = targetsFromShootingScore(racer.shooting2);
+    const targets3 = targetsFromShootingScore(racer.shooting3);
+    const targets4 = targetsFromShootingScore(racer.shooting4);
 
     return (
         <div className="glass-panel p-6 rounded-3xl border-t-4 border-t-indigo-500 flex flex-col space-y-6 relative overflow-visible">
@@ -334,10 +343,10 @@ const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, onSplit, onUndo,
             )}
 
             <div className="grid grid-cols-1 gap-4">
-                <ShootingRow round={1} label="Tir 1 (Couché)" hits={hits1} onShooting={onShooting} color="emerald" />
-                <ShootingRow round={2} label="Tir 2 (Couché)" hits={hits2} onShooting={onShooting} color="emerald" />
-                <ShootingRow round={3} label="Tir 3 (Debout)" hits={hits3} onShooting={onShooting} color="blue" />
-                <ShootingRow round={4} label="Tir 4 (Debout)" hits={hits4} onShooting={onShooting} color="blue" />
+                <TargetRackInput label="Tir 1 (Couché)" targets={targets1} onChange={(next) => onShootingTargets(next, 1)} accent="emerald" />
+                <TargetRackInput label="Tir 2 (Couché)" targets={targets2} onChange={(next) => onShootingTargets(next, 2)} accent="emerald" />
+                <TargetRackInput label="Tir 3 (Debout)" targets={targets3} onChange={(next) => onShootingTargets(next, 3)} accent="blue" />
+                <TargetRackInput label="Tir 4 (Debout)" targets={targets4} onChange={(next) => onShootingTargets(next, 4)} accent="blue" />
             </div>
 
             <div className="space-y-1 text-sm font-mono text-slate-400 border-t border-white/5 pt-4">
@@ -359,37 +368,6 @@ const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, onSplit, onUndo,
         </div>
     );
 };
-
-const ShootingRow = ({ round, label, hits, onShooting, color }: {
-    round: number;
-    label: string;
-    hits: number;
-    onShooting: (hits: number, round: number) => void;
-    color: 'emerald' | 'blue';
-}) => (
-    <div className="bg-white/5 p-4 rounded-xl">
-        <div className="text-sm text-slate-400 mb-2 flex justify-between">
-            <span>{label}</span>
-            <span className={clsx("font-bold", hits === 5 ? "text-emerald-400" : "text-white")}>{hits}/5</span>
-        </div>
-        <div className="flex justify-between gap-1">
-            {[0, 1, 2, 3, 4, 5].map(h => (
-                <button
-                    key={h}
-                    onClick={() => onShooting(h, round)}
-                    className={clsx(
-                        "flex-1 aspect-square rounded-lg font-bold transition-all",
-                        hits === h ?
-                            (color === 'emerald' ? "bg-emerald-500 text-slate-900" : "bg-blue-500 text-white") + " scale-110 shadow-lg"
-                            : "bg-slate-800 text-slate-400 hover:bg-slate-700"
-                    )}
-                >
-                    {h}
-                </button>
-            ))}
-        </div>
-    </div>
-);
 
 const SplitRow = ({ label, time }: { label: string, time: number }) => (
     <div className="flex justify-between">

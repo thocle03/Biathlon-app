@@ -6,6 +6,13 @@ import { ArrowLeft, Save } from 'lucide-react';
 import toast from 'react-hot-toast';
 import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
+import {
+    TargetRackInput,
+    buildShootingScore,
+    countErrorsFromTargets,
+    defaultTargets,
+    targetsFromShootingScore,
+} from '../components/TargetRackInput';
 
 const parseTimeInput = (input: string): number | null => {
     if (!input) return null;
@@ -21,7 +28,7 @@ const parseTimeInput = (input: string): number | null => {
             return null;
         }
         return Math.round(seconds * 1000);
-    } catch (e) {
+    } catch {
         return null;
     }
 };
@@ -54,10 +61,10 @@ export const ManualRaceEntry = () => {
     const [shoot4Time, setShoot4Time] = useState('');
     const [finish, setFinish] = useState('');
 
-    const [shoot1Errors, setShoot1Errors] = useState(0);
-    const [shoot2Errors, setShoot2Errors] = useState(0);
-    const [shoot3Errors, setShoot3Errors] = useState(0);
-    const [shoot4Errors, setShoot4Errors] = useState(0);
+    const [shoot1Targets, setShoot1Targets] = useState<boolean[]>(defaultTargets);
+    const [shoot2Targets, setShoot2Targets] = useState<boolean[]>(defaultTargets);
+    const [shoot3Targets, setShoot3Targets] = useState<boolean[]>(defaultTargets);
+    const [shoot4Targets, setShoot4Targets] = useState<boolean[]>(defaultTargets);
 
     const isIndividual = race?.mode === 'individual';
     const hasPenaltyLoops = Boolean(event?.usePenaltyLoops);
@@ -81,10 +88,10 @@ export const ManualRaceEntry = () => {
             setShoot4Time(formatTimeInput(getDuration(race.splits.shoot4)));
             setFinish(formatTimeInput(getDuration(race.splits.finish)));
         }
-        if (race?.shooting1) setShoot1Errors(race.shooting1.errors);
-        if (race?.shooting2) setShoot2Errors(race.shooting2.errors);
-        if (race?.shooting3) setShoot3Errors(race.shooting3.errors);
-        if (race?.shooting4) setShoot4Errors(race.shooting4.errors);
+        if (race?.shooting1) setShoot1Targets(targetsFromShootingScore(race.shooting1));
+        if (race?.shooting2) setShoot2Targets(targetsFromShootingScore(race.shooting2));
+        if (race?.shooting3) setShoot3Targets(targetsFromShootingScore(race.shooting3));
+        if (race?.shooting4) setShoot4Targets(targetsFromShootingScore(race.shooting4));
     }, [race]);
 
     const handleSave = async () => {
@@ -119,7 +126,16 @@ export const ManualRaceEntry = () => {
         if (s4 !== null) splits.shoot4 = toAbsolute(s4);
         if (fin !== null) splits.finish = toAbsolute(fin);
 
-        const totalErrors = shoot1Errors + shoot2Errors + (isIndividual ? shoot3Errors + shoot4Errors : 0);
+        const s1Score = buildShootingScore(shoot1Targets);
+        const s2Score = buildShootingScore(shoot2Targets);
+        const s3Score = isIndividual ? buildShootingScore(shoot3Targets) : undefined;
+        const s4Score = isIndividual ? buildShootingScore(shoot4Targets) : undefined;
+
+        const totalErrors =
+            countErrorsFromTargets(shoot1Targets) +
+            countErrorsFromTargets(shoot2Targets) +
+            (isIndividual ? countErrorsFromTargets(shoot3Targets) + countErrorsFromTargets(shoot4Targets) : 0);
+
         let finalTime = fin !== null ? fin : race.totalTime;
 
         // Add Individual Penalty: 15s per miss (unless penalty loops mode is enabled for this event)
@@ -129,10 +145,10 @@ export const ManualRaceEntry = () => {
 
         await db.races.update(raceId, {
             splits,
-            shooting1: { errors: shoot1Errors },
-            shooting2: { errors: shoot2Errors },
-            shooting3: isIndividual ? { errors: shoot3Errors } : undefined,
-            shooting4: isIndividual ? { errors: shoot4Errors } : undefined,
+            shooting1: s1Score,
+            shooting2: s2Score,
+            shooting3: s3Score,
+            shooting4: s4Score,
             totalTime: finalTime,
             penaltyCount: totalErrors,
         });
@@ -179,14 +195,22 @@ export const ManualRaceEntry = () => {
                         </div>
                     </div>
 
-                    <div className="space-y-6">
-                        <ShootingSelector label="Tir 1 (Couché)" value={shoot1Errors} onChange={setShoot1Errors} color="emerald" />
-                        <ShootingSelector label={isIndividual ? "Tir 2 (Couché)" : "Tir 2 (Debout)"} value={shoot2Errors} onChange={setShoot2Errors} color={isIndividual ? "emerald" : "blue"} />
+                    <div className="space-y-4">
+                        <div className="text-xs text-slate-400 bg-white/5 px-3 py-2 rounded-xl border border-white/10">
+                            Par défaut <strong>0 faute</strong> (5 cibles blanches). Cliquez sur une cible précise (1 à 5) pour la passer en <strong className="text-red-400">rouge (ratée)</strong>.
+                        </div>
+                        <TargetRackInput label="Tir 1 (Couché)" targets={shoot1Targets} onChange={setShoot1Targets} accent="emerald" />
+                        <TargetRackInput
+                            label={isIndividual ? "Tir 2 (Couché)" : "Tir 2 (Debout)"}
+                            targets={shoot2Targets}
+                            onChange={setShoot2Targets}
+                            accent={isIndividual ? "emerald" : "blue"}
+                        />
 
                         {isIndividual && (
                             <>
-                                <ShootingSelector label="Tir 3 (Debout)" value={shoot3Errors} onChange={setShoot3Errors} color="blue" />
-                                <ShootingSelector label="Tir 4 (Debout)" value={shoot4Errors} onChange={setShoot4Errors} color="blue" />
+                                <TargetRackInput label="Tir 3 (Debout)" targets={shoot3Targets} onChange={setShoot3Targets} accent="blue" />
+                                <TargetRackInput label="Tir 4 (Debout)" targets={shoot4Targets} onChange={setShoot4Targets} accent="blue" />
                             </>
                         )}
 
@@ -221,27 +245,5 @@ const InputGroup = ({ label, value, onChange, isFinal = false }: any) => (
                 isFinal ? "border-emerald-500/50 text-emerald-400 text-lg font-bold focus:border-emerald-400" : "border-white/10 focus:border-blue-500"
             )}
         />
-    </div>
-);
-
-const ShootingSelector = ({ label, value, onChange, color }: any) => (
-    <div className="bg-slate-800/30 p-4 rounded-xl">
-        <label className="block text-sm font-medium mb-3">{label} - Fautes</label>
-        <div className="flex gap-1.5">
-            {[0, 1, 2, 3, 4, 5].map(v => (
-                <button
-                    key={v}
-                    onClick={() => onChange(v)}
-                    className={clsx(
-                        "flex-1 h-10 rounded-lg font-bold transition-all",
-                        value === v ?
-                            (color === 'emerald' ? 'bg-emerald-500' : 'bg-blue-500') + ' text-white scale-110 shadow-lg'
-                            : 'bg-slate-700 hover:bg-slate-600 text-slate-400'
-                    )}
-                >
-                    {v}
-                </button>
-            ))}
-        </div>
     </div>
 );

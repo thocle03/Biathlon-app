@@ -42,6 +42,8 @@ export interface SplitTimes {
 
 export interface ShootingScore {
     errors: number; // 0-5
+    /** Per-target hit status [t1..t5]: true = hit (blanchie), false = miss (rouge/faute). Recorded on races >= 2026-12-17. */
+    targets?: boolean[];
 }
 
 export interface Race {

@@ -38,6 +38,7 @@ import { computeAllGlobes, getEventPoints, type CompetitorGlobeStats } from '../
 import { getFirstName } from '../utils/formatName';
 import { getCachedAiAnalysis, type AthleteAiProfile } from '../utils/aiEngine';
 import { computeBibCarries, type BibHistoryBySeason, type CompetitorBibSummary } from '../utils/bibs';
+import { CompetitorShootingAnalysis } from '../components/CompetitorShootingAnalysis';
 
 interface ComputedRaceMetrics {
     race: Race;
@@ -235,16 +236,16 @@ export const CompetitorProfile = () => {
     const compId = Number(id);
     const { location: activeLocation } = useLocation();
 
-    const initialTab = (searchParams.get('tab') as 'profile' | 'ski' | 'palmares') || 'profile';
+    const initialTab = (searchParams.get('tab') as 'profile' | 'ski' | 'palmares' | 'shooting') || 'profile';
     const [selectedLocation, setSelectedLocation] = useState<string>(activeLocation);
     const [selectedYear, setSelectedYear] = useState<number | 'all'>('all');
-    const [activeTab, setActiveTab] = useState<'profile' | 'ski' | 'palmares'>(initialTab);
+    const [activeTab, setActiveTab] = useState<'profile' | 'ski' | 'palmares' | 'shooting'>(initialTab);
     const [isEditingName, setIsEditingName] = useState(false);
     const [editedName, setEditedName] = useState('');
     const [isSavingName, setIsSavingName] = useState(false);
 
     useEffect(() => {
-        const paramTab = searchParams.get('tab') as 'profile' | 'ski' | 'palmares' | null;
+        const paramTab = searchParams.get('tab') as 'profile' | 'ski' | 'palmares' | 'shooting' | null;
         if (paramTab) setActiveTab(paramTab);
         setSelectedYear('all');
         setIsEditingName(false);
@@ -621,9 +622,11 @@ export const CompetitorProfile = () => {
                                 <p className="text-slate-400 text-sm mt-1">
                                     {activeTab === 'palmares'
                                         ? 'Palmarès complet des Globes de Cristal et classements annuels'
-                                        : activeTab === 'ski'
-                                            ? `Télémétrie & vitesse de ski · ${scopeLabel}${selectedYear !== 'all' ? ` · ${selectedYear}` : ''}`
-                                            : `Fiche athlète & statistiques · ${scopeLabel}${selectedYear !== 'all' ? ` · ${selectedYear}` : ''}`}
+                                        : activeTab === 'shooting'
+                                            ? 'Analyse complète du tir · Balle par balle (dès le 17/12/2026), par lieu & par épreuve'
+                                            : activeTab === 'ski'
+                                                ? `Télémétrie & vitesse de ski · ${scopeLabel}${selectedYear !== 'all' ? ` · ${selectedYear}` : ''}`
+                                                : `Fiche athlète & statistiques · ${scopeLabel}${selectedYear !== 'all' ? ` · ${selectedYear}` : ''}`}
                                 </p>
                             </div>
                         </div>
@@ -666,11 +669,23 @@ export const CompetitorProfile = () => {
                                 <Trophy className="w-4 h-4" />
                                 <span>Palmarès & Globes</span>
                             </button>
+                            <button
+                                onClick={() => setActiveTab('shooting')}
+                                className={clsx(
+                                    'px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2',
+                                    activeTab === 'shooting'
+                                        ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-black shadow-lg shadow-emerald-500/25'
+                                        : 'text-slate-400 hover:text-emerald-300'
+                                )}
+                            >
+                                <Target className="w-4 h-4" />
+                                <span>Analyse Tir</span>
+                            </button>
                         </div>
                     </div>
 
                     {/* Filter Bar (Location + Year) for Profile & Ski tabs */}
-                    {activeTab !== 'palmares' && (
+                    {activeTab !== 'palmares' && activeTab !== 'shooting' && (
                         <div className="pt-4 border-t border-white/10 flex flex-col md:flex-row md:items-center justify-between gap-3">
                             {/* Location Selector */}
                             <div className="flex flex-wrap items-center gap-1.5">
@@ -761,6 +776,13 @@ export const CompetitorProfile = () => {
                     showLocationBadge={selectedLocation === 'all'}
                     scopeLabel={scopeLabel}
                     navigate={navigate}
+                />
+            ) : activeTab === 'shooting' ? (
+                <CompetitorShootingAnalysis
+                    compId={compId}
+                    competitorName={competitor.name}
+                    allEvents={allEventsGlobal || []}
+                    allRaces={allRacesInDb || []}
                 />
             ) : (
                 <CompetitorPalmaresView

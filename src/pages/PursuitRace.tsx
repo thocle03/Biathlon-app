@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
+import { TargetRackInput, buildShootingScore, targetsFromShootingScore } from '../components/TargetRackInput';
 
 const formatTime = (ms: number) => {
     if (ms < 0) return "00:00.0";
@@ -153,6 +154,7 @@ export const PursuitRace = () => {
                 break;
             case 'shoot1':
                 splits.shoot1 = currentTime;
+                if (!race.shooting1?.targets) updates.shooting1 = buildShootingScore(targetsFromShootingScore(race.shooting1));
                 playSplitBeep();
                 break;
             case 'lap2':
@@ -161,11 +163,14 @@ export const PursuitRace = () => {
                 break;
             case 'shoot2':
                 splits.shoot2 = currentTime;
+                if (!race.shooting2?.targets) updates.shooting2 = buildShootingScore(targetsFromShootingScore(race.shooting2));
                 playSplitBeep();
                 break;
             case 'finish':
                 splits.finish = currentTime;
                 updates.totalTime = splits.finish - (splits.start || 0);
+                if (!race.shooting1?.targets) updates.shooting1 = buildShootingScore(targetsFromShootingScore(race.shooting1));
+                if (!race.shooting2?.targets) updates.shooting2 = buildShootingScore(targetsFromShootingScore(race.shooting2));
                 playStartGo();
                 break;
         }
@@ -192,13 +197,15 @@ export const PursuitRace = () => {
         toast(`Dernier clic annulé (${getFirstName(name)})`, { icon: '↩️' });
     };
 
-    const handleShooting = async (race: RaceType, hits: number, round: 1 | 2) => {
+    const handleShootingTargets = async (race: RaceType, nextTargets: boolean[], round: 1 | 2) => {
+        const score = buildShootingScore(nextTargets);
         const updates: Partial<RaceType> = {};
-        const errors = 5 - hits;
-        if (round === 1) updates.shooting1 = { errors };
-        else updates.shooting2 = { errors };
+        if (round === 1) updates.shooting1 = score;
+        else updates.shooting2 = score;
 
-        updates.penaltyCount = (race.penaltyCount || 0) - ((round === 1 ? race.shooting1?.errors || 0 : race.shooting2?.errors || 0)) + errors;
+        const err1 = round === 1 ? score.errors : (race.shooting1?.errors || 0);
+        const err2 = round === 2 ? score.errors : (race.shooting2?.errors || 0);
+        updates.penaltyCount = err1 + err2;
         await db.races.update(race.id!, updates);
     };
 
@@ -327,9 +334,8 @@ export const PursuitRace = () => {
                             if (isCountingDown) rowClass += ' bg-amber-500/10';
                             else if (shouldStart) rowClass += ' from-emerald-900/20 to-transparent bg-gradient-to-r';
 
-                            // Hits
-                            const h1 = 5 - (race.shooting1?.errors ?? 0);
-                            const h2 = 5 - (race.shooting2?.errors ?? 0);
+                            const targets1 = targetsFromShootingScore(race.shooting1);
+                            const targets2 = targetsFromShootingScore(race.shooting2);
 
                             const hasAnySplit = Boolean(race.splits.start);
 
@@ -365,30 +371,22 @@ export const PursuitRace = () => {
 
                                     {/* Shoot 1 */}
                                     <td className="p-4">
-                                        <div className="flex gap-1">
-                                            {[0, 1, 2, 3, 4, 5].map(h => (
-                                                <button key={h} onClick={() => handleShooting(race, h, 1)}
-                                                    className={clsx("w-6 h-6 rounded flex items-center justify-center text-xs font-bold",
-                                                        h1 === h ? "bg-emerald-500 text-slate-900" : "bg-slate-700 text-slate-500 hover:bg-slate-600")}
-                                                >
-                                                    {h}
-                                                </button>
-                                            ))}
-                                        </div>
+                                        <TargetRackInput
+                                            targets={targets1}
+                                            onChange={(next) => handleShootingTargets(race, next, 1)}
+                                            accent="emerald"
+                                            compact
+                                        />
                                     </td>
 
                                     {/* Shoot 2 */}
                                     <td className="p-4">
-                                        <div className="flex gap-1">
-                                            {[0, 1, 2, 3, 4, 5].map(h => (
-                                                <button key={h} onClick={() => handleShooting(race, h, 2)}
-                                                    className={clsx("w-6 h-6 rounded flex items-center justify-center text-xs font-bold",
-                                                        h2 === h ? "bg-blue-500 text-white" : "bg-slate-700 text-slate-500 hover:bg-slate-600")}
-                                                >
-                                                    {h}
-                                                </button>
-                                            ))}
-                                        </div>
+                                        <TargetRackInput
+                                            targets={targets2}
+                                            onChange={(next) => handleShootingTargets(race, next, 2)}
+                                            accent="blue"
+                                            compact
+                                        />
                                     </td>
 
                                     <td className="p-4">

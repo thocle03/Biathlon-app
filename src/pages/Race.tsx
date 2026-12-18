@@ -7,6 +7,7 @@ import clsx from 'clsx';
 import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
+import { TargetRackInput, buildShootingScore, defaultTargets, targetsFromShootingScore } from '../components/TargetRackInput';
 
 // Format helper: ms -> MM:SS.t
 const formatTime = (ms: number) => {
@@ -86,6 +87,7 @@ export const Race = () => {
                 break;
             case 'shoot1':
                 splits.shoot1 = currentTime; // Sortie Tir 1
+                if (!race.shooting1?.targets) updates.shooting1 = buildShootingScore(targetsFromShootingScore(race.shooting1));
                 if (!silent) playSplitBeep();
                 break;
             case 'lap2':
@@ -94,11 +96,14 @@ export const Race = () => {
                 break;
             case 'shoot2':
                 splits.shoot2 = currentTime; // Sortie Tir 2
+                if (!race.shooting2?.targets) updates.shooting2 = buildShootingScore(targetsFromShootingScore(race.shooting2));
                 if (!silent) playSplitBeep();
                 break;
             case 'finish':
                 splits.finish = currentTime;
                 updates.totalTime = splits.finish - (splits.start || 0);
+                if (!race.shooting1?.targets) updates.shooting1 = buildShootingScore(targetsFromShootingScore(race.shooting1));
+                if (!race.shooting2?.targets) updates.shooting2 = buildShootingScore(targetsFromShootingScore(race.shooting2));
                 if (!silent) playStartGo();
                 break;
         }
@@ -120,17 +125,19 @@ export const Race = () => {
         toast('Dernier clic annulé', { icon: '↩️' });
     };
 
-    const handleShooting = async (race: RaceType, hits: number, round: 1 | 2) => {
+    const handleShootingTargets = async (race: RaceType, nextTargets: boolean[], round: 1 | 2) => {
+        const score = buildShootingScore(nextTargets);
         const updates: Partial<RaceType> = {};
-        const errors = 5 - hits;
 
         if (round === 1) {
-            updates.shooting1 = { errors };
+            updates.shooting1 = score;
         } else {
-            updates.shooting2 = { errors };
+            updates.shooting2 = score;
         }
 
-        updates.penaltyCount = (race.penaltyCount || 0) - ((round === 1 ? race.shooting1?.errors || 0 : race.shooting2?.errors || 0)) + errors;
+        const err1 = round === 1 ? score.errors : (race.shooting1?.errors || 0);
+        const err2 = round === 2 ? score.errors : (race.shooting2?.errors || 0);
+        updates.penaltyCount = err1 + err2;
         await db.races.update(race.id!, updates);
     };
 
@@ -139,8 +146,8 @@ export const Race = () => {
         await db.races.update(race.id!, {
             splits: {},
             totalTime: undefined,
-            shooting1: { errors: 0 },
-            shooting2: { errors: 0 },
+            shooting1: buildShootingScore(defaultTargets()),
+            shooting2: buildShootingScore(defaultTargets()),
             penaltyCount: 0
         });
     };
@@ -193,7 +200,7 @@ export const Race = () => {
                     competitor={c1}
                     now={now}
                     onSplit={(phase) => handleSplit(mainRace, phase)}
-                    onShooting={(hits, round) => handleShooting(mainRace, hits, round)}
+                    onShootingTargets={(targets, round) => handleShootingTargets(mainRace, targets, round)}
                     onUndo={() => handleUndoLastSplit(mainRace)}
                     onReset={() => resetRace(mainRace)}
                 />
@@ -205,7 +212,7 @@ export const Race = () => {
                         competitor={c2}
                         now={now}
                         onSplit={(phase) => handleSplit(opponentRace, phase)}
-                        onShooting={(hits, round) => handleShooting(opponentRace, hits, round)}
+                        onShootingTargets={(targets, round) => handleShootingTargets(opponentRace, targets, round)}
                         onUndo={() => handleUndoLastSplit(opponentRace)}
                         onReset={() => resetRace(opponentRace)}
                     />
@@ -215,12 +222,12 @@ export const Race = () => {
     );
 };
 
-const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onUndo, onReset }: {
+const RacerColumn = ({ racer, competitor, now, onSplit, onShootingTargets, onUndo, onReset }: {
     racer: RaceType;
     competitor: Competitor;
     now: number;
     onSplit: (phase: string) => void;
-    onShooting: (hits: number, round: 1 | 2) => void;
+    onShootingTargets: (targets: boolean[], round: 1 | 2) => void;
     onUndo: () => void;
     onReset: () => void;
 }) => {
@@ -249,9 +256,8 @@ const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onUndo, onRe
         timerValue = racer.splits.finish - (racer.splits.start || 0);
     }
 
-    // Hits count
-    const hits1 = 5 - (racer.shooting1?.errors || 0);
-    const hits2 = 5 - (racer.shooting2?.errors || 0);
+    const targets1 = targetsFromShootingScore(racer.shooting1);
+    const targets2 = targetsFromShootingScore(racer.shooting2);
 
     return (
         <div className="glass-panel p-6 rounded-3xl border-t-4 border-t-blue-500 flex flex-col space-y-6 relative overflow-visible">
@@ -298,49 +304,20 @@ const RacerColumn = ({ racer, competitor, now, onSplit, onShooting, onUndo, onRe
                 </button>
             )}
 
-            {/* Shooting Inputs - Always Visible */}
+            {/* Shooting Inputs - 5 Clickable Targets (default 0 fault, click to mark red) */}
             <div className="grid grid-cols-1 gap-4">
-                <div className="bg-white/5 p-4 rounded-xl">
-                    <div className="text-sm text-slate-400 mb-2 flex justify-between">
-                        <span>Tir 1 (Couché)</span>
-                        <span className={clsx("font-bold", hits1 === 5 ? "text-emerald-400" : "text-white")}>{hits1}/5</span>
-                    </div>
-                    <div className="flex justify-between gap-1">
-                        {[0, 1, 2, 3, 4, 5].map(h => (
-                            <button
-                                key={h}
-                                onClick={() => onShooting(h, 1)}
-                                className={clsx(
-                                    "flex-1 aspect-square rounded-lg font-bold transition-all",
-                                    hits1 === h ? "bg-emerald-500 text-slate-900 scale-110 shadow-lg shadow-emerald-500/20" : "bg-slate-800 text-slate-400 hover:bg-slate-700"
-                                )}
-                            >
-                                {h}
-                            </button>
-                        ))}
-                    </div>
-                </div>
-
-                <div className="bg-white/5 p-4 rounded-xl">
-                    <div className="text-sm text-slate-400 mb-2 flex justify-between">
-                        <span>Tir 2 (Debout)</span>
-                        <span className={clsx("font-bold", hits2 === 5 ? "text-emerald-400" : "text-white")}>{hits2}/5</span>
-                    </div>
-                    <div className="flex justify-between gap-1">
-                        {[0, 1, 2, 3, 4, 5].map(h => (
-                            <button
-                                key={h}
-                                onClick={() => onShooting(h, 2)}
-                                className={clsx(
-                                    "flex-1 aspect-square rounded-lg font-bold transition-all",
-                                    hits2 === h ? "bg-blue-500 text-white scale-110 shadow-lg shadow-blue-500/20" : "bg-slate-800 text-slate-400 hover:bg-slate-700"
-                                )}
-                            >
-                                {h}
-                            </button>
-                        ))}
-                    </div>
-                </div>
+                <TargetRackInput
+                    label="Tir 1 (Couché)"
+                    targets={targets1}
+                    onChange={(next) => onShootingTargets(next, 1)}
+                    accent="emerald"
+                />
+                <TargetRackInput
+                    label="Tir 2 (Debout)"
+                    targets={targets2}
+                    onChange={(next) => onShootingTargets(next, 2)}
+                    accent="blue"
+                />
             </div>
 
             {/* Split List */}

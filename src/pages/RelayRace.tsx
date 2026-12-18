@@ -9,6 +9,7 @@ import confetti from 'canvas-confetti';
 import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
+import { TargetRackInput, buildShootingScore, countErrorsFromTargets, defaultTargets } from '../components/TargetRackInput';
 
 export const RelayRace = () => {
     const { id } = useParams();
@@ -31,6 +32,8 @@ export const RelayRace = () => {
 
     const [team1Index, setTeam1Index] = useState(0);
     const [team2Index, setTeam2Index] = useState(0);
+    const [team1DraftTargets, setTeam1DraftTargets] = useState<boolean[]>(defaultTargets);
+    const [team2DraftTargets, setTeam2DraftTargets] = useState<boolean[]>(defaultTargets);
 
     // Initial state loading
     useEffect(() => {
@@ -92,7 +95,7 @@ export const RelayRace = () => {
 
     const getName = (cid: number) => getFirstName(competitors?.find(c => c.id === cid)?.name) || 'Inconnu';
 
-    const handleRecordSplit = async (teamId: 1 | 2, action: 'lap1' | 'shoot1' | 'finish', value?: number) => {
+    const handleRecordSplit = async (teamId: 1 | 2, action: 'lap1' | 'shoot1' | 'finish', targetsArg?: boolean[]) => {
         if (!startTime) return;
 
         const races = teamId === 1 ? team1Races : team2Races;
@@ -107,15 +110,21 @@ export const RelayRace = () => {
         if (action === 'lap1') {
             updates.splits!.lap1 = currentTime;
             await db.races.update(currentRace.id!, updates);
+            if (teamId === 1) setTeam1DraftTargets(defaultTargets());
+            else setTeam2DraftTargets(defaultTargets());
             playSplitBeep();
             toast.success(`Fin Tour 1 (Équipe ${teamId})`);
         } else if (action === 'shoot1') {
+            const t = targetsArg || defaultTargets();
+            const score = buildShootingScore(t);
             updates.splits!.shoot1 = currentTime;
-            updates.shooting1 = { errors: value || 0 };
-            updates.penaltyCount = value || 0;
+            updates.shooting1 = score;
+            updates.penaltyCount = score.errors;
             await db.races.update(currentRace.id!, updates);
+            if (teamId === 1) setTeam1DraftTargets(defaultTargets());
+            else setTeam2DraftTargets(defaultTargets());
             playSplitBeep();
-            toast.success(`Tir ${value} fautes (Équipe ${teamId})`);
+            toast.success(`Tir ${5 - score.errors}/5 (Équipe ${teamId})`);
         } else if (action === 'finish') {
             updates.splits!.finish = currentTime;
             updates.totalTime = currentTime;
@@ -241,22 +250,20 @@ export const RelayRace = () => {
                                         FIN DU TOUR
                                     </button>
                                 ) : !currentRace.splits.shoot1 ? (
-                                    <div className="bg-slate-700/50 p-4 rounded-xl border border-white/10">
-                                        <div className="text-center mb-2 text-sm text-slate-400 uppercase font-bold tracking-wider">Score du Tir (Fautes)</div>
-                                        <div className="flex gap-2 justify-center">
-                                            {[0, 1, 2, 3, 4, 5].map((misses) => (
-                                                <button
-                                                    key={misses}
-                                                    onClick={() => handleRecordSplit(teamId, 'shoot1', misses)}
-                                                    className={`w-12 h-12 rounded-lg font-bold text-lg transition-all ${misses === 0 ? 'bg-green-500 hover:bg-green-400' :
-                                                        misses < 3 ? 'bg-yellow-500 hover:bg-yellow-400 text-black' :
-                                                            'bg-red-500 hover:bg-red-400'
-                                                        } text-white shadow-lg transform hover:scale-110`}
-                                                >
-                                                    {misses}
-                                                </button>
-                                            ))}
-                                        </div>
+                                    <div className="space-y-3">
+                                        <TargetRackInput
+                                            label="Cibles du tir (cliquer pour faute en rouge)"
+                                            targets={teamId === 1 ? team1DraftTargets : team2DraftTargets}
+                                            onChange={next => (teamId === 1 ? setTeam1DraftTargets(next) : setTeam2DraftTargets(next))}
+                                            accent={teamId === 1 ? 'blue' : 'emerald'}
+                                        />
+                                        <button
+                                            type="button"
+                                            onClick={() => handleRecordSplit(teamId, 'shoot1', teamId === 1 ? team1DraftTargets : team2DraftTargets)}
+                                            className="w-full py-3.5 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-xl font-black text-base shadow-lg transition-transform active:scale-95"
+                                        >
+                                            SORTIE TIR ({5 - countErrorsFromTargets(teamId === 1 ? team1DraftTargets : team2DraftTargets)}/5)
+                                        </button>
                                     </div>
                                 ) : (
                                     <button
