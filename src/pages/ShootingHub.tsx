@@ -12,6 +12,11 @@ import {
 } from '../utils/shootingStats';
 import { getFirstName } from '../utils/formatName';
 import {
+    SNIPER_BADGE_DEFS,
+    computeShootingBadges,
+    type SniperBadgeTier,
+} from '../utils/shootingBadges';
+import {
     Crosshair,
     Plus,
     Trophy,
@@ -31,8 +36,39 @@ import {
 } from 'lucide-react';
 import clsx from 'clsx';
 
-type HubTab = 'overview' | 'contests' | 'rankings' | 'stats' | 'h2h';
+type HubTab = 'overview' | 'contests' | 'rankings' | 'stats' | 'h2h' | 'badges';
 type RankSort = 'points' | 'elo' | 'winRate' | 'accuracy' | 'titles';
+
+const SNIPER_TIER_STYLES: Record<SniperBadgeTier, { label: string; border: string; bg: string; pill: string; bar: string }> = {
+    legend: {
+        label: '💎 Légende',
+        border: 'border-cyan-300/60 shadow-[0_0_24px_rgba(34,211,238,0.22)]',
+        bg: 'from-cyan-950/85 via-indigo-950/80 to-slate-950',
+        pill: 'bg-cyan-400/20 text-cyan-200 border-cyan-300/50',
+        bar: 'from-cyan-400 via-fuchsia-400 to-indigo-400',
+    },
+    gold: {
+        label: '🥇 Or',
+        border: 'border-yellow-400/55 shadow-[0_0_18px_rgba(250,204,21,0.18)]',
+        bg: 'from-amber-950/80 via-yellow-950/60 to-slate-950',
+        pill: 'bg-yellow-400/20 text-yellow-200 border-yellow-400/50',
+        bar: 'from-yellow-400 to-amber-500',
+    },
+    bronze: {
+        label: '🥉 Bronze',
+        border: 'border-orange-500/45',
+        bg: 'from-orange-950/75 via-stone-900/90 to-slate-950',
+        pill: 'bg-orange-500/20 text-orange-200 border-orange-500/45',
+        bar: 'from-orange-400 to-amber-600',
+    },
+    locked: {
+        label: '🔒 Verrouillé',
+        border: 'border-white/10 opacity-75',
+        bg: 'from-slate-900/90 via-slate-950 to-slate-950',
+        pill: 'bg-slate-800 text-slate-400 border-slate-700',
+        bar: 'from-slate-500 to-slate-400',
+    },
+};
 
 export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
     const navigate = useNavigate();
@@ -49,6 +85,11 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
     // H2H selectors
     const [h2hA, setH2hA] = useState<number | ''>('');
     const [h2hB, setH2hB] = useState<number | ''>('');
+    const [badgeFocusId, setBadgeFocusId] = useState<'all' | number>('all');
+
+    const sniperBadgeProfiles = useMemo(() => {
+        return computeShootingBadges(competitors || [], contests || [], matches || []);
+    }, [competitors, contests, matches]);
 
     const compNameMap = useMemo(() => {
         const m = new Map<number, string>();
@@ -123,6 +164,7 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
         { id: 'rankings', label: 'Classement Tir', icon: Crown },
         { id: 'stats', label: 'Stats & Records', icon: BarChart3 },
         { id: 'h2h', label: 'Face-à-Face', icon: Swords },
+        { id: 'badges', label: `Badges Tir (${SNIPER_BADGE_DEFS.length})`, icon: Award },
     ];
 
     const accentBorder = (accent: string) => {
@@ -913,6 +955,218 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                             </div>
                         )}
                     </div>
+                </div>
+            )}
+
+            {/* ==================== TAB 6: BADGES SNIPER / CONCOURS DE TIR ==================== */}
+            {activeTab === 'badges' && (
+                <div className="space-y-6">
+                    {/* Top Sniper Badge Hunters Strip + Shooter Selector */}
+                    <div className="glass-panel rounded-3xl p-5 sm:p-6 border border-amber-500/25 bg-gradient-to-br from-slate-900/90 via-amber-950/20 to-slate-900/90 space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div>
+                                <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-[10px] font-black uppercase tracking-wider mb-1">
+                                    <Award className="w-3 h-3" />
+                                    <span>Trophées Exclusifs Concours de Tir</span>
+                                </div>
+                                <h2 className="text-xl font-black text-white">
+                                    Badges Sniper (Carabine &amp; Pistolet)
+                                </h2>
+                                <p className="text-xs text-slate-400">
+                                    10 badges indépendants à 3 paliers (Bronze · Or · Légende) calculés uniquement sur tes concours de tir.
+                                </p>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                    type="button"
+                                    onClick={() => setBadgeFocusId('all')}
+                                    className={clsx(
+                                        'px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer',
+                                        badgeFocusId === 'all'
+                                            ? 'bg-amber-500 text-slate-950 border-amber-300 font-black'
+                                            : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                                    )}
+                                >
+                                    Tous les tireurs
+                                </button>
+                                {sniperBadgeProfiles.map(p => (
+                                    <button
+                                        key={p.competitorId}
+                                        type="button"
+                                        onClick={() => setBadgeFocusId(p.competitorId)}
+                                        className={clsx(
+                                            'px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer',
+                                            badgeFocusId === p.competitorId
+                                                ? 'bg-cyan-400 text-slate-950 border-cyan-300 font-black'
+                                                : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
+                                        )}
+                                    >
+                                        {p.firstName} ({p.unlockedCount})
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* Leaderboard when viewing All */}
+                        {badgeFocusId === 'all' && sniperBadgeProfiles.length > 0 && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 pt-2">
+                                {sniperBadgeProfiles.slice(0, 6).map((p, idx) => (
+                                    <button
+                                        key={p.competitorId}
+                                        type="button"
+                                        onClick={() => setBadgeFocusId(p.competitorId)}
+                                        className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-left transition-all cursor-pointer"
+                                    >
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                            <span className={clsx(
+                                                'w-7 h-7 rounded-xl flex items-center justify-center font-black font-mono text-xs shrink-0',
+                                                idx === 0 ? 'bg-yellow-500 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-amber-600 text-white' : 'bg-white/10 text-slate-400'
+                                            )}>
+                                                {idx + 1}
+                                            </span>
+                                            <div className="min-w-0">
+                                                <div className="font-black text-white text-sm truncate">{p.firstName}</div>
+                                                <div className="text-[11px] font-mono text-slate-400 flex items-center gap-2">
+                                                    <span className="text-cyan-300">💎{p.legendCount}</span>
+                                                    <span className="text-yellow-300">🥇{p.goldCount}</span>
+                                                    <span className="text-orange-300">🥉{p.bronzeCount}</span>
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <span className="font-mono font-black text-amber-300 text-sm shrink-0">
+                                            {p.unlockedCount}/{SNIPER_BADGE_DEFS.length}
+                                        </span>
+                                    </button>
+                                ))}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Focused Shooter View vs Global Catalog View */}
+                    {badgeFocusId !== 'all' ? (() => {
+                        const focused = sniperBadgeProfiles.find(p => p.competitorId === badgeFocusId);
+                        if (!focused) return null;
+                        return (
+                            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                {focused.badges.map(b => {
+                                    const st = SNIPER_TIER_STYLES[b.tier];
+                                    return (
+                                        <div
+                                            key={b.def.id}
+                                            className={clsx(
+                                                'rounded-3xl p-5 border bg-gradient-to-br flex flex-col justify-between gap-4 transition-all',
+                                                st.border,
+                                                st.bg
+                                            )}
+                                        >
+                                            <div className="space-y-2.5">
+                                                <div className="flex items-start justify-between gap-2">
+                                                    <span className="text-3xl leading-none">{b.def.emoji}</span>
+                                                    <span className={clsx('px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border', st.pill)}>
+                                                        {st.label}
+                                                    </span>
+                                                </div>
+                                                <div>
+                                                    <h3 className="text-base font-black text-white">{b.def.title}</h3>
+                                                    <p className="text-xs text-slate-400 mt-0.5 leading-snug">{b.def.description}</p>
+                                                </div>
+                                            </div>
+
+                                            <div className="space-y-2">
+                                                <div className="flex items-center justify-between text-xs font-mono">
+                                                    <span className="font-bold text-white">{b.valueLabel}</span>
+                                                    <span className="text-slate-400">{b.progressPct}%</span>
+                                                </div>
+                                                <div className="h-2 rounded-full bg-slate-800 overflow-hidden">
+                                                    <div
+                                                        className={clsx('h-full rounded-full bg-gradient-to-r', st.bar)}
+                                                        style={{ width: `${b.progressPct}%` }}
+                                                    />
+                                                </div>
+                                                <div className="text-[11px] text-slate-400">
+                                                    {b.nextLabel ? (
+                                                        <span>Prochain palier : <strong className="text-amber-300">{b.nextLabel}</strong></span>
+                                                    ) : (
+                                                        <span className="text-cyan-300 font-bold">Palier Légende maximal atteint !</span>
+                                                    )}
+                                                </div>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        );
+                    })() : (
+                        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                            {SNIPER_BADGE_DEFS.map(def => {
+                                const tierRank = { legend: 3, gold: 2, bronze: 1, locked: 0 } as const;
+                                const holders = sniperBadgeProfiles
+                                    .map(p => {
+                                        const found = p.badges.find(b => b.def.id === def.id);
+                                        if (!found || found.tier === 'locked') return null;
+                                        return { id: p.competitorId, name: p.firstName, tier: found.tier, label: found.valueLabel };
+                                    })
+                                    .filter((x): x is { id: number; name: string; tier: 'bronze' | 'gold' | 'legend'; label: string } => x !== null)
+                                    .sort((a, b) => tierRank[b.tier] - tierRank[a.tier]);
+
+                                const highestTier: SniperBadgeTier = holders[0]?.tier || 'locked';
+                                const st = SNIPER_TIER_STYLES[highestTier];
+
+                                return (
+                                    <div
+                                        key={def.id}
+                                        className={clsx(
+                                            'rounded-3xl p-5 border bg-gradient-to-br flex flex-col justify-between gap-4',
+                                            st.border,
+                                            st.bg
+                                        )}
+                                    >
+                                        <div className="space-y-2.5">
+                                            <div className="flex items-start justify-between gap-2">
+                                                <span className="text-3xl leading-none">{def.emoji}</span>
+                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white/10 text-slate-300">
+                                                    {holders.length} détenteur{holders.length > 1 ? 's' : ''}
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <h3 className="text-base font-black text-white">{def.title}</h3>
+                                                <p className="text-xs text-slate-400 mt-0.5 leading-snug">{def.description}</p>
+                                            </div>
+                                            <div className="space-y-1 pt-1 text-[11px] text-slate-300">
+                                                <div>🥉 <span className="text-orange-200">{def.tiers[0].label}</span></div>
+                                                <div>🥇 <span className="text-yellow-200">{def.tiers[1].label}</span></div>
+                                                <div>💎 <span className="text-cyan-200">{def.tiers[2].label}</span></div>
+                                            </div>
+                                        </div>
+
+                                        <div className="pt-2 border-t border-white/10">
+                                            {holders.length > 0 ? (
+                                                <div className="flex flex-wrap gap-1.5">
+                                                    {holders.map(h => (
+                                                        <button
+                                                            key={h.id}
+                                                            type="button"
+                                                            onClick={() => setBadgeFocusId(h.id)}
+                                                            title={h.label}
+                                                            className={clsx(
+                                                                'px-2 py-0.5 rounded-lg text-[11px] font-bold border cursor-pointer hover:scale-105 transition-transform',
+                                                                SNIPER_TIER_STYLES[h.tier].pill
+                                                            )}
+                                                        >
+                                                            {h.tier === 'legend' ? '💎' : h.tier === 'gold' ? '🥇' : '🥉'} {h.name}
+                                                        </button>
+                                                    ))}
+                                                </div>
+                                            ) : (
+                                                <span className="text-xs text-slate-500 italic">Personne ne l&apos;a encore débloqué</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    )}
                 </div>
             )}
 

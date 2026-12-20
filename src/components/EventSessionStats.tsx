@@ -15,14 +15,40 @@ import {
     Flame,
 } from 'lucide-react';
 import type { BiathlonEvent, Competitor, Race, ShootingScore } from '../db/db';
+import type { EventRecordBadges, RecordTag } from '../utils/eventRecords';
 
 interface EventSessionStatsProps {
     event: BiathlonEvent;
     races: Race[];
     competitors: Competitor[];
+    recordBadges?: EventRecordBadges | null;
     renderBibName: (competitorId: number | undefined, fallbackName?: string, extraClass?: string) => ReactNode;
     onSelectCompetitor: (competitorId: number) => void;
 }
+
+const RecordMiniPills = ({ tags }: { tags?: RecordTag[] }) => {
+    if (!tags || tags.length === 0) return null;
+    return (
+        <span className="inline-flex flex-wrap items-center gap-1 ml-1">
+            {tags.map((t, i) => (
+                <span
+                    key={`${t.kind}-${i}`}
+                    title={t.title}
+                    className={clsx(
+                        'px-1.5 py-[1px] rounded text-[9px] font-black uppercase tracking-tight border leading-tight',
+                        t.kind === 'site'
+                            ? 'bg-yellow-500/20 border-yellow-400/50 text-yellow-300'
+                            : t.kind === 'year'
+                                ? 'bg-cyan-500/15 border-cyan-400/45 text-cyan-300'
+                                : 'bg-fuchsia-500/15 border-fuchsia-400/45 text-fuchsia-300'
+                    )}
+                >
+                    {t.shortLabel}
+                </span>
+            ))}
+        </span>
+    );
+};
 
 function getDuration(end: number | undefined, start: number): number | null {
     if (end === undefined) return null;
@@ -70,6 +96,7 @@ export const EventSessionStats = ({
     event,
     races,
     competitors,
+    recordBadges,
     renderBibName,
     onSelectCompetitor,
 }: EventSessionStatsProps) => {
@@ -562,8 +589,9 @@ export const EventSessionStats = ({
                                                     {idx + 1}
                                                 </span>
                                                 <div className="min-w-0">
-                                                    <div className="text-sm truncate">
+                                                    <div className="text-sm truncate flex flex-wrap items-center gap-y-0.5">
                                                         {renderBibName(item.competitorId, item.name)}
+                                                        <RecordMiniPills tags={recordBadges?.skiByRaceId.get(item.raceId)} />
                                                     </div>
                                                     <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5">
                                                         <span>#{item.finalRank} final</span>
@@ -851,13 +879,14 @@ export const EventSessionStats = ({
                                                         )}>
                                                             {idx + 1}
                                                         </span>
-                                                        <div className="text-xs sm:text-sm truncate flex items-center gap-1">
+                                                        <div className="text-xs sm:text-sm truncate flex flex-wrap items-center gap-1">
                                                             {renderBibName(entry.competitorId, entry.name)}
                                                             {isSessionBest && (
                                                                 <span title="Tour le plus rapide de la session">
                                                                     <Snowflake className="w-3.5 h-3.5 text-cyan-300 shrink-0" />
                                                                 </span>
                                                             )}
+                                                            <RecordMiniPills tags={recordBadges?.lapByKey.get(`${entry.raceId}:${lap.num}`)} />
                                                         </div>
                                                     </div>
                                                     <div className="text-right font-mono shrink-0">

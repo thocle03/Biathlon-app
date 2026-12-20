@@ -27,6 +27,7 @@ import {
     recomputeParticipantTotals,
 } from '../utils/shootingStats';
 import { getFirstName } from '../utils/formatName';
+import { downloadShootingBracketPng } from '../utils/shootingBracketPng';
 import {
     ArrowLeft,
     Trophy,
@@ -47,6 +48,7 @@ import {
     Users,
     Pencil,
     Layers,
+    Download,
 } from 'lucide-react';
 import clsx from 'clsx';
 import toast from 'react-hot-toast';
@@ -912,14 +914,28 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
 
                     <div className="flex flex-wrap items-center gap-2">
                         {standings.length > 0 && (
-                            <button
-                                type="button"
-                                onClick={handleCopyRecap}
-                                className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
-                            >
-                                {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-amber-300" />}
-                                <span>{copied ? 'Copié !' : 'Bilan WhatsApp'}</span>
-                            </button>
+                            <>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        downloadShootingBracketPng(contest, matches || [], standings, compNameMap);
+                                        toast.success('Tableau PNG téléchargé !');
+                                    }}
+                                    className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-xs font-black text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
+                                    title="Exporter l'arbre final / classement en image PNG partageable"
+                                >
+                                    <Download className="w-4 h-4 text-cyan-300" />
+                                    <span>Tableau PNG</span>
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={handleCopyRecap}
+                                    className="px-3.5 py-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 text-xs font-bold text-slate-200 inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4 text-amber-300" />}
+                                    <span>{copied ? 'Copié !' : 'Bilan WhatsApp'}</span>
+                                </button>
+                            </>
                         )}
                         {!readOnly && (
                             <>

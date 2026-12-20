@@ -23,6 +23,7 @@ import clsx from 'clsx';
 import { Modal } from '../components/ui/Modal';
 import { getFirstName } from '../utils/formatName';
 import { EventSessionStats } from '../components/EventSessionStats';
+import { computeEventRecordBadges, type RecordTag } from '../utils/eventRecords';
 
 const POINTS_SYSTEM: Record<number, number[]> = {
     0: [5, 3, 1],
@@ -309,6 +310,35 @@ export const EventDashboard = () => {
             secondGapMs: detailedRows[1] ? detailedRows[1].gapMs : null,
         };
     }, [event, races, competitors]);
+
+    const eventRecordBadges = useMemo(() => {
+        if (!event || !allEvents || !allRaces) return null;
+        return computeEventRecordBadges(event, allEvents, allRaces);
+    }, [event, allEvents, allRaces]);
+
+    const renderRecordPills = (tags?: RecordTag[]) => {
+        if (!tags || tags.length === 0) return null;
+        return (
+            <div className="flex flex-wrap items-center justify-end gap-1 mt-1">
+                {tags.map((t, idx) => (
+                    <span
+                        key={`${t.kind}-${idx}`}
+                        title={t.title}
+                        className={clsx(
+                            'px-1.5 py-[1px] rounded-md text-[10px] font-black border leading-tight whitespace-nowrap',
+                            t.kind === 'site'
+                                ? 'bg-yellow-500/20 border-yellow-400/50 text-yellow-300'
+                                : t.kind === 'year'
+                                    ? 'bg-cyan-500/15 border-cyan-400/45 text-cyan-300'
+                                    : 'bg-fuchsia-500/15 border-fuchsia-400/45 text-fuchsia-300'
+                        )}
+                    >
+                        {t.label}
+                    </span>
+                ))}
+            </div>
+        );
+    };
 
     if (!event) return null;
 
@@ -849,16 +879,19 @@ export const EventDashboard = () => {
                                             </td>
                                             <td className="hidden md:table-cell p-4 text-right font-mono">
                                                 {row.bestPersonalLap ? (
-                                                    <div className="inline-flex items-center gap-1.5">
-                                                        {isEventBestLap && (
-                                                            <Snowflake className="w-3.5 h-3.5 text-cyan-400" />
-                                                        )}
-                                                        <span className={clsx(
-                                                            'font-bold',
-                                                            isEventBestLap ? 'text-cyan-300' : 'text-slate-300'
-                                                        )}>
-                                                            {formatMs(row.bestPersonalLap.time)}
-                                                        </span>
+                                                    <div>
+                                                        <div className="inline-flex items-center gap-1.5">
+                                                            {isEventBestLap && (
+                                                                <Snowflake className="w-3.5 h-3.5 text-cyan-400" />
+                                                            )}
+                                                            <span className={clsx(
+                                                                'font-bold',
+                                                                isEventBestLap ? 'text-cyan-300' : 'text-slate-300'
+                                                            )}>
+                                                                {formatMs(row.bestPersonalLap.time)}
+                                                            </span>
+                                                        </div>
+                                                        {renderRecordPills(eventRecordBadges?.bestLapByRaceId.get(row.race.id!))}
                                                     </div>
                                                 ) : (
                                                     <span className="text-slate-600">-</span>
@@ -871,6 +904,7 @@ export const EventDashboard = () => {
                                                 <div className="text-[11px] text-slate-500">
                                                     {row.rank === 1 ? 'Vainqueur' : `+${(row.gapMs / 1000).toFixed(1)}s`}
                                                 </div>
+                                                {renderRecordPills(eventRecordBadges?.totalByRaceId.get(row.race.id!))}
                                             </td>
                                             <td className="p-4 text-right">
                                                 {row.points > 0 ? (
@@ -926,6 +960,7 @@ export const EventDashboard = () => {
                     event={event}
                     races={races}
                     competitors={competitors}
+                    recordBadges={eventRecordBadges}
                     renderBibName={renderBibName}
                     onSelectCompetitor={(cid) => navigate(`/competitors/${cid}`)}
                 />
