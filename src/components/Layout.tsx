@@ -1,8 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { NavLink, Outlet, Link, useLocation as useRouteLocation } from 'react-router-dom';
+import { useLiveQuery } from 'dexie-react-hooks';
 import { LayoutDashboard, Users, Timer, Trophy, Settings, MapPin, Menu, X, Star, ChevronDown, Globe, Brain, Crosshair } from 'lucide-react';
 import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
+import { db } from '../db/db';
+import { computeExportDiff, readLastExportSnapshot } from '../utils/exportSnapshot';
 
 const NavItem = ({
     to,
@@ -11,7 +14,8 @@ const NavItem = ({
     onClick,
     accent = false,
     ai = false,
-    shooting = false
+    shooting = false,
+    badge,
 }: {
     to: string;
     icon: React.ElementType;
@@ -20,13 +24,14 @@ const NavItem = ({
     accent?: boolean;
     ai?: boolean;
     shooting?: boolean;
+    badge?: string | null;
 }) => (
     <NavLink
         to={to}
         onClick={onClick}
         className={({ isActive }) =>
             clsx(
-                "flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 group text-sm font-medium",
+                "flex items-center justify-between gap-2 px-4 py-3 rounded-xl transition-all duration-200 group text-sm font-medium",
                 isActive
                     ? accent
                         ? "bg-yellow-500 text-slate-950 font-bold shadow-lg shadow-yellow-500/20"
@@ -45,8 +50,15 @@ const NavItem = ({
             )
         }
     >
-        <Icon className="w-5 h-5 shrink-0" />
-        <span>{label}</span>
+        <span className="flex items-center gap-3 min-w-0">
+            <Icon className="w-5 h-5 shrink-0" />
+            <span className="truncate">{label}</span>
+        </span>
+        {badge && (
+            <span className="px-1.5 py-0.5 rounded-full bg-cyan-400/20 border border-cyan-300/40 text-cyan-200 text-[10px] font-black font-mono shrink-0">
+                {badge}
+            </span>
+        )}
     </NavLink>
 );
 
@@ -56,6 +68,35 @@ export const Layout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [isEventsOpen, setIsEventsOpen] = useState(false);
     const [isStatsOpen, setIsStatsOpen] = useState(false);
+    const [exportSnapshot, setExportSnapshot] = useState(() => readLastExportSnapshot());
+
+    const competitors = useLiveQuery(() => db.competitors.toArray());
+    const events = useLiveQuery(() => db.events.toArray());
+    const races = useLiveQuery(() => db.races.toArray());
+    const shootingContests = useLiveQuery(() => db.shootingContests.toArray());
+    const shootingMatches = useLiveQuery(() => db.shootingMatches.toArray());
+
+    useEffect(() => {
+        const refresh = () => setExportSnapshot(readLastExportSnapshot());
+        window.addEventListener('biathlon-export-snapshot-updated', refresh);
+        window.addEventListener('storage', refresh);
+        return () => {
+            window.removeEventListener('biathlon-export-snapshot-updated', refresh);
+            window.removeEventListener('storage', refresh);
+        };
+    }, []);
+
+    const pendingExportBadge = useMemo(() => {
+        if (!exportSnapshot || !competitors || !events || !races || !shootingContests || !shootingMatches) {
+            return null;
+        }
+        const diff = computeExportDiff(
+            { competitors, events, races, shootingContests, shootingMatches },
+            exportSnapshot
+        );
+        if (!diff.hasChanges || diff.totalChangesCount <= 0) return null;
+        return `+${diff.totalChangesCount}`;
+    }, [exportSnapshot, competitors, events, races, shootingContests, shootingMatches]);
 
     // Close mobile sidebar on route change
     useEffect(() => {
@@ -234,7 +275,7 @@ export const Layout = () => {
                 </nav>
 
                 <div className="pt-4 mt-2 border-t border-white/10 space-y-1.5">
-                    <NavItem to="/settings" icon={Settings} label="Paramètres" onClick={() => setIsSidebarOpen(false)} />
+                    <NavItem to="/settings" icon={Settings} label="Paramètres" badge={pendingExportBadge} onClick={() => setIsSidebarOpen(false)} />
                     <NavItem to="/shooting" icon={Crosshair} label="Concours de Tir" shooting onClick={() => setIsSidebarOpen(false)} />
                 </div>
             </aside>
