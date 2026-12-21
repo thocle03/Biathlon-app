@@ -35,6 +35,8 @@ import {
     BarChart3,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { motion } from 'framer-motion';
+import { AnimatedNumber } from '../components/AnimatedNumber';
 
 type HubTab = 'overview' | 'contests' | 'rankings' | 'stats' | 'h2h' | 'badges';
 type RankSort = 'points' | 'elo' | 'winRate' | 'accuracy' | 'titles';
@@ -264,26 +266,26 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                         <div className="flex flex-wrap items-center gap-3 text-xs">
                             <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
                                 <span className="text-slate-400">Tournois : </span>
-                                <span className="font-black text-white font-mono">{analytics.totalContests}</span>
+                                <AnimatedNumber value={analytics.totalContests} className="font-black text-white font-mono" />
                             </div>
                             <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
                                 <span className="text-slate-400">Matchs : </span>
-                                <span className="font-black text-amber-300 font-mono">{analytics.totalFinishedMatches}</span>
+                                <AnimatedNumber value={analytics.totalFinishedMatches} className="font-black text-amber-300 font-mono" />
                             </div>
                             <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
                                 <span className="text-slate-400">Cibles : </span>
-                                <span className="font-black text-emerald-300 font-mono">{analytics.totalTargetsCleared}</span>
+                                <AnimatedNumber value={analytics.totalTargetsCleared} className="font-black text-emerald-300 font-mono" />
                             </div>
                             <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
                                 <span className="text-slate-400">5/5 Parfaits : </span>
-                                <span className="font-black text-cyan-300 font-mono">{analytics.totalPerfectSeries}</span>
+                                <AnimatedNumber value={analytics.totalPerfectSeries} className="font-black text-cyan-300 font-mono" />
                             </div>
                         </div>
                     </div>
                 </div>
             </div>
 
-            {/* Sub-Navigation Tabs */}
+            {/* Sub-Navigation Tabs with smooth sliding indicator */}
             <div className="flex flex-wrap gap-2">
                 {tabs.map(t => {
                     const Icon = t.icon;
@@ -294,14 +296,21 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                             type="button"
                             onClick={() => setActiveTab(t.id)}
                             className={clsx(
-                                'inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-bold border transition-all cursor-pointer',
+                                'relative inline-flex items-center gap-2 px-4 py-2.5 rounded-2xl text-sm font-bold border transition-colors cursor-pointer',
                                 active
-                                    ? 'bg-gradient-to-r from-amber-500/25 to-orange-500/25 text-amber-200 border-amber-400/50 shadow-lg shadow-amber-500/10'
+                                    ? 'text-amber-200 border-amber-400/50'
                                     : 'bg-slate-900/60 text-slate-400 border-white/10 hover:text-white hover:bg-white/5'
                             )}
                         >
-                            <Icon className="w-4 h-4" />
-                            <span>{t.label}</span>
+                            {active && (
+                                <motion.span
+                                    layoutId="shooting-hub-tab-pill"
+                                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                    className="absolute inset-0 rounded-2xl bg-gradient-to-r from-amber-500/25 to-orange-500/25 shadow-lg shadow-amber-500/10"
+                                />
+                            )}
+                            <Icon className="relative z-10 w-4 h-4" />
+                            <span className="relative z-10">{t.label}</span>
                         </button>
                     );
                 })}

@@ -22,6 +22,7 @@ import {
     Minus,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { motion } from 'framer-motion';
 import {
     getCachedAiAnalysis,
     predictRaceOutcome,
@@ -241,7 +242,7 @@ export const AiPredictions = () => {
                 </div>
             </div>
 
-            {/* Navigation Tabs */}
+            {/* Navigation Tabs with smooth sliding indicator */}
             <div className="flex flex-wrap items-center gap-2 bg-slate-900/70 p-2 rounded-2xl border border-white/10">
                 {tabs.map(t => {
                     const Icon = t.icon;
@@ -252,14 +253,21 @@ export const AiPredictions = () => {
                             type="button"
                             onClick={() => setActiveTab(t.id)}
                             className={clsx(
-                                'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all',
+                                'relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-colors cursor-pointer',
                                 active
-                                    ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-600/25'
+                                    ? 'text-white'
                                     : 'text-slate-400 hover:text-white hover:bg-white/5'
                             )}
                         >
-                            <Icon className="w-4 h-4" />
-                            <span>{t.label}</span>
+                            {active && (
+                                <motion.span
+                                    layoutId="ai-tab-pill"
+                                    transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 shadow-lg shadow-violet-600/25"
+                                />
+                            )}
+                            <Icon className="relative z-10 w-4 h-4" />
+                            <span className="relative z-10">{t.label}</span>
                         </button>
                     );
                 })}

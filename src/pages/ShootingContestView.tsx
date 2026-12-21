@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
@@ -49,6 +49,8 @@ import {
     Pencil,
     Layers,
     Download,
+    Maximize2,
+    Minimize2,
 } from 'lucide-react';
 import clsx from 'clsx';
 import toast from 'react-hot-toast';
@@ -92,6 +94,16 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
 
     const [activeTab, setActiveTab] = useState<ViewTab | null>(null);
     const [copied, setCopied] = useState(false);
+    const [isTvMode, setIsTvMode] = useState(false);
+
+    useEffect(() => {
+        if (!isTvMode) return;
+        const onKey = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') setIsTvMode(false);
+        };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [isTvMode]);
 
     // Match scoring & structure editing modal
     const [editingMatch, setEditingMatch] = useState<ShootingMatch | null>(null);
@@ -857,7 +869,12 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         .sort((a, b) => a.name.localeCompare(b.name));
 
     return (
-        <div className="space-y-7 pb-16">
+        <div
+            className={clsx(
+                'space-y-7 pb-16',
+                isTvMode && 'fixed inset-0 z-[180] bg-slate-950/98 backdrop-blur-xl overflow-y-auto p-6 sm:p-10'
+            )}
+        >
             {/* Header */}
             <div className="relative overflow-hidden rounded-3xl border border-amber-500/25 bg-gradient-to-br from-slate-950 via-stone-900/95 to-amber-950/50 p-6 shadow-2xl">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -913,6 +930,20 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
+                        <button
+                            type="button"
+                            onClick={() => setIsTvMode(v => !v)}
+                            title={isTvMode ? 'Quitter le Mode Plein Écran TV (Échap)' : 'Projeter le tableau en Plein Écran TV'}
+                            className={clsx(
+                                'px-3.5 py-2 rounded-xl text-xs font-black border inline-flex items-center gap-1.5 cursor-pointer transition-all',
+                                isTvMode
+                                    ? 'bg-amber-400 text-slate-950 border-amber-300'
+                                    : 'bg-white/5 hover:bg-white/10 border-white/15 text-slate-200'
+                            )}
+                        >
+                            {isTvMode ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4 text-cyan-300" />}
+                            <span>{isTvMode ? 'Quitter TV' : 'Mode TV'}</span>
+                        </button>
                         {standings.length > 0 && (
                             <>
                                 <button

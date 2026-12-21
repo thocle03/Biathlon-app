@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 import { db } from '../db/db';
 import { computeExportDiff, readLastExportSnapshot } from '../utils/exportSnapshot';
+import { SiteAtmosphere, useAtmosphereEnabled } from './SiteAtmosphere';
 
 const NavItem = ({
     to,
@@ -68,6 +69,7 @@ export const Layout = () => {
     const [isSidebarOpen, setIsSidebarOpen] = useState(false);
     const [isEventsOpen, setIsEventsOpen] = useState(false);
     const [isStatsOpen, setIsStatsOpen] = useState(false);
+    const [atmosphereEnabled, toggleAtmosphere] = useAtmosphereEnabled();
     const [exportSnapshot, setExportSnapshot] = useState(() => readLastExportSnapshot());
 
     const competitors = useLiveQuery(() => db.competitors.toArray());
@@ -108,8 +110,18 @@ export const Layout = () => {
 
     return (
         <div className="flex h-screen bg-slate-900 text-slate-100 overflow-hidden bg-[url('/biathlon_bg.png')] bg-cover bg-center">
-            {/* Overlay for readability */}
-            <div className="absolute inset-0 bg-slate-900/80 backdrop-blur-sm" />
+            {/* Dynamic Site-Aware Overlay & Atmosphere */}
+            <div
+                className={clsx(
+                    'absolute inset-0 backdrop-blur-sm transition-colors duration-700',
+                    location === 'Meribel'
+                        ? 'bg-gradient-to-br from-slate-950/85 via-sky-950/75 to-slate-900/85'
+                        : location === 'Le Home'
+                            ? 'bg-gradient-to-br from-slate-950/85 via-amber-950/45 to-teal-950/75'
+                            : 'bg-slate-900/80'
+                )}
+            />
+            <SiteAtmosphere enabled={atmosphereEnabled} />
 
             {/* Mobile Navigation Header */}
             <header className="md:hidden fixed top-0 left-0 right-0 z-[100] bg-slate-900/60 backdrop-blur-md border-b border-white/10 p-4 flex items-center justify-between">
@@ -155,9 +167,28 @@ export const Layout = () => {
                             </h1>
                         </div>
 
-                        <div className="flex items-center gap-2 text-xs font-medium text-slate-400 bg-white/5 py-1 px-3 rounded-full w-fit border border-white/5 group-hover:border-white/20 transition-colors">
-                            <MapPin className="w-3 h-3 text-blue-400" />
-                            {location}
+                        <div className="flex items-center gap-1.5">
+                            <div className="flex items-center gap-2 text-xs font-medium text-slate-300 bg-white/5 py-1 px-3 rounded-full w-fit border border-white/10 group-hover:border-white/25 transition-colors">
+                                <MapPin className={clsx('w-3 h-3', location === 'Meribel' ? 'text-cyan-300' : location === 'Le Home' ? 'text-amber-300' : 'text-blue-400')} />
+                                {location}
+                            </div>
+                            <button
+                                type="button"
+                                onClick={(e) => {
+                                    e.preventDefault();
+                                    e.stopPropagation();
+                                    toggleAtmosphere();
+                                }}
+                                title={atmosphereEnabled ? 'Désactiver ambiance & particules' : 'Activer ambiance & particules du site'}
+                                className={clsx(
+                                    'px-2 py-1 rounded-full text-[11px] border transition-all cursor-pointer',
+                                    atmosphereEnabled
+                                        ? 'bg-cyan-500/15 border-cyan-400/35 text-cyan-200 hover:bg-cyan-500/25'
+                                        : 'bg-white/5 border-white/10 text-slate-500 hover:text-slate-300'
+                                )}
+                            >
+                                {location === 'Meribel' ? '❄️' : location === 'Le Home' ? '🌊' : '✨'}
+                            </button>
                         </div>
                     </Link>
 

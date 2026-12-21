@@ -7,6 +7,8 @@ import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
 import { computeBibCarries, computeSeasonProgression } from '../utils/bibs';
 import { SeasonProgressionChart } from '../components/SeasonProgressionChart';
+import { AnimatedNumber } from '../components/AnimatedNumber';
+import { motion } from 'framer-motion';
 
 const DISCIPLINE_ORDER = ['sprint', 'pursuit', 'individual', 'relay'] as const;
 
@@ -464,127 +466,151 @@ export const GlobalRankings = () => {
                 </div>
             ) : (
                 <>
-                    {/* Top 3 Podium Cards - Full Width */}
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                    {/* Top 3 Visual 3-Step Podium Stage */}
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end pt-2">
                         {/* 2nd Place */}
                         {stats[1] && (
-                            <div
+                            <motion.div
+                                initial={{ opacity: 0, y: 24 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.45, delay: 0.08 }}
                                 onClick={() => navigate(`/competitors/${stats[1].id}`)}
-                                className="order-2 md:order-1 glass-panel p-6 rounded-3xl border border-slate-300/25 border-t-4 border-t-slate-300 bg-gradient-to-b from-slate-300/15 via-slate-900/80 to-slate-950/90 hover:scale-[1.02] transition-all cursor-pointer group"
+                                className="order-2 md:order-1 flex flex-col items-center cursor-pointer group"
                             >
-                                <div className="flex items-center justify-between mb-4">
-                                    <span className="w-11 h-11 rounded-2xl bg-slate-300/20 border border-slate-300/30 flex items-center justify-center text-2xl font-black text-slate-200">
-                                        2
-                                    </span>
-                                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                                        -{leaderPoints - stats[1].totalPoints} pts
-                                    </span>
-                                </div>
-                                <div className="text-center my-4">
-                                    <h3 className="text-2xl md:text-3xl font-black text-white group-hover:text-slate-200 transition-colors">
-                                        {getFirstName(stats[1].name)}
-                                    </h3>
-                                    <div className="text-4xl md:text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-slate-200 to-slate-400 mt-2 font-mono">
-                                        {stats[1].totalPoints}
-                                        <span className="text-base font-bold text-slate-400 ml-1">pts</span>
+                                <div className="w-full glass-panel p-6 rounded-t-3xl rounded-b-xl border border-slate-300/30 border-t-4 border-t-slate-300 bg-gradient-to-b from-slate-300/15 via-slate-900/80 to-slate-950/90 group-hover:-translate-y-1.5 transition-all">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <span className="w-11 h-11 rounded-2xl bg-slate-300/20 border border-slate-300/30 flex items-center justify-center text-2xl font-black text-slate-200">
+                                            🥈
+                                        </span>
+                                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                                            -{leaderPoints - stats[1].totalPoints} pts
+                                        </span>
+                                    </div>
+                                    <div className="text-center my-4">
+                                        <h3 className="text-2xl md:text-3xl font-black text-white group-hover:text-slate-200 transition-colors">
+                                            {getFirstName(stats[1].name)}
+                                        </h3>
+                                        <div className="text-4xl md:text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-slate-200 to-slate-400 mt-2 font-mono">
+                                            <AnimatedNumber value={stats[1].totalPoints} />
+                                            <span className="text-base font-bold text-slate-400 ml-1">pts</span>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10 text-center">
+                                        <div>
+                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Courses</div>
+                                            <div className="text-lg font-bold text-white">{stats[1].racesCount}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Victoires</div>
+                                            <div className="text-lg font-bold text-emerald-400">{stats[1].wins}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Podiums</div>
+                                            <div className="text-lg font-bold text-blue-400">{stats[1].podiums}</div>
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10 text-center">
-                                    <div>
-                                        <div className="text-[11px] text-slate-400 uppercase font-semibold">Courses</div>
-                                        <div className="text-lg font-bold text-white">{stats[1].racesCount}</div>
-                                    </div>
-                                    <div>
-                                        <div className="text-[11px] text-slate-400 uppercase font-semibold">Victoires</div>
-                                        <div className="text-lg font-bold text-emerald-400">{stats[1].wins}</div>
-                                    </div>
-                                    <div>
-                                        <div className="text-[11px] text-slate-400 uppercase font-semibold">Podiums</div>
-                                        <div className="text-lg font-bold text-blue-400">{stats[1].podiums}</div>
-                                    </div>
+                                <div className="w-[92%] py-2 rounded-b-2xl bg-gradient-to-r from-slate-300 via-slate-200 to-slate-400 text-slate-950 font-mono font-black text-sm text-center shadow-lg">
+                                    #2 · ARGENT
                                 </div>
-                            </div>
+                            </motion.div>
                         )}
 
                         {/* 1st Place */}
                         {stats[0] && (
-                            <div
+                            <motion.div
+                                initial={{ opacity: 0, y: 28 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.45 }}
                                 onClick={() => navigate(`/competitors/${stats[0].id}`)}
-                                className="order-1 md:order-2 glass-panel p-7 md:p-8 rounded-3xl border border-yellow-500/40 border-t-4 border-t-yellow-400 bg-gradient-to-b from-yellow-500/20 via-amber-500/5 to-slate-950/90 shadow-2xl shadow-yellow-500/15 hover:scale-[1.02] transition-all cursor-pointer group relative overflow-hidden md:-translate-y-2"
+                                className="order-1 md:order-2 flex flex-col items-center cursor-pointer group"
                             >
-                                <div className="absolute top-0 right-0 w-40 h-40 bg-yellow-500/10 rounded-full -mr-16 -mt-16 blur-xl pointer-events-none" />
-                                <div className="relative z-10">
-                                    <div className="flex items-center justify-between mb-3">
-                                        <span className="w-12 h-12 rounded-2xl bg-yellow-500 text-slate-950 flex items-center justify-center text-2xl font-black shadow-lg shadow-yellow-500/30">
-                                            1
-                                        </span>
-                                        <Crown className="w-9 h-9 text-yellow-400 fill-yellow-400/30 animate-bounce" />
-                                    </div>
-                                    <div className="text-center my-5">
-                                        <h3 className="text-3xl md:text-4xl font-black text-white group-hover:text-yellow-300 transition-colors">
-                                            {getFirstName(stats[0].name)}
-                                        </h3>
-                                        <div className="text-5xl md:text-6xl font-black bg-clip-text text-transparent bg-gradient-to-r from-yellow-200 via-yellow-400 to-amber-500 mt-2 font-mono">
-                                            {stats[0].totalPoints}
-                                            <span className="text-lg font-bold text-yellow-400/80 ml-1">pts</span>
+                                <div className="w-full glass-panel p-7 md:p-8 rounded-t-3xl rounded-b-xl border border-yellow-500/45 border-t-4 border-t-yellow-400 bg-gradient-to-b from-yellow-500/20 via-amber-500/5 to-slate-950/90 shadow-2xl shadow-yellow-500/15 group-hover:-translate-y-1.5 transition-all relative overflow-hidden">
+                                    <div className="absolute top-0 right-0 w-40 h-40 bg-yellow-500/10 rounded-full -mr-16 -mt-16 blur-xl pointer-events-none" />
+                                    <div className="relative z-10">
+                                        <div className="flex items-center justify-between mb-3">
+                                            <span className="w-12 h-12 rounded-2xl bg-yellow-500 text-slate-950 flex items-center justify-center text-2xl font-black shadow-lg shadow-yellow-500/30">
+                                                🥇
+                                            </span>
+                                            <Crown className="w-9 h-9 text-yellow-400 fill-yellow-400/30 animate-bounce" />
                                         </div>
-                                    </div>
-                                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-yellow-500/20 text-center">
-                                        <div>
-                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Courses</div>
-                                            <div className="text-xl font-bold text-white">{stats[0].racesCount}</div>
+                                        <div className="text-center my-5">
+                                            <h3 className="text-3xl md:text-4xl font-black text-yellow-300 drop-shadow-[0_0_12px_rgba(250,204,21,0.35)]">
+                                                {getFirstName(stats[0].name)}
+                                            </h3>
+                                            <div className="text-5xl md:text-6xl font-black bg-clip-text text-transparent bg-gradient-to-r from-yellow-200 via-yellow-400 to-amber-500 mt-2 font-mono">
+                                                <AnimatedNumber value={stats[0].totalPoints} />
+                                                <span className="text-lg font-bold text-yellow-400/80 ml-1">pts</span>
+                                            </div>
                                         </div>
-                                        <div>
-                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Victoires</div>
-                                            <div className="text-xl font-bold text-emerald-400">{stats[0].wins}</div>
-                                        </div>
-                                        <div>
-                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Podiums</div>
-                                            <div className="text-xl font-bold text-blue-400">{stats[0].podiums}</div>
+                                        <div className="grid grid-cols-3 gap-2 pt-4 border-t border-yellow-500/20 text-center">
+                                            <div>
+                                                <div className="text-[11px] text-slate-400 uppercase font-semibold">Courses</div>
+                                                <div className="text-xl font-bold text-white">{stats[0].racesCount}</div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[11px] text-slate-400 uppercase font-semibold">Victoires</div>
+                                                <div className="text-xl font-bold text-emerald-400">{stats[0].wins}</div>
+                                            </div>
+                                            <div>
+                                                <div className="text-[11px] text-slate-400 uppercase font-semibold">Podiums</div>
+                                                <div className="text-xl font-bold text-blue-400">{stats[0].podiums}</div>
+                                            </div>
                                         </div>
                                     </div>
                                 </div>
-                            </div>
+                                <div className="w-[94%] py-3.5 rounded-b-2xl bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-600 text-slate-950 font-mono font-black text-base text-center shadow-xl shadow-yellow-500/20">
+                                    #1 · DOSSARD JAUNE
+                                </div>
+                            </motion.div>
                         )}
 
                         {/* 3rd Place */}
                         {stats[2] && (
-                            <div
+                            <motion.div
+                                initial={{ opacity: 0, y: 24 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                transition={{ duration: 0.45, delay: 0.16 }}
                                 onClick={() => navigate(`/competitors/${stats[2].id}`)}
-                                className="order-3 md:order-3 glass-panel p-6 rounded-3xl border border-amber-700/30 border-t-4 border-t-amber-600 bg-gradient-to-b from-amber-700/15 via-slate-900/80 to-slate-950/90 hover:scale-[1.02] transition-all cursor-pointer group"
+                                className="order-3 md:order-3 flex flex-col items-center cursor-pointer group"
                             >
-                                <div className="flex items-center justify-between mb-4">
-                                    <span className="w-11 h-11 rounded-2xl bg-amber-700/25 border border-amber-600/30 flex items-center justify-center text-2xl font-black text-amber-500">
-                                        3
-                                    </span>
-                                    <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                                        -{leaderPoints - stats[2].totalPoints} pts
-                                    </span>
-                                </div>
-                                <div className="text-center my-4">
-                                    <h3 className="text-2xl md:text-3xl font-black text-white group-hover:text-amber-400 transition-colors">
-                                        {getFirstName(stats[2].name)}
-                                    </h3>
-                                    <div className="text-4xl md:text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-amber-400 to-amber-700 mt-2 font-mono">
-                                        {stats[2].totalPoints}
-                                        <span className="text-base font-bold text-amber-500/80 ml-1">pts</span>
+                                <div className="w-full glass-panel p-6 rounded-t-3xl rounded-b-xl border border-amber-700/35 border-t-4 border-t-amber-600 bg-gradient-to-b from-amber-700/15 via-slate-900/80 to-slate-950/90 group-hover:-translate-y-1.5 transition-all">
+                                    <div className="flex items-center justify-between mb-4">
+                                        <span className="w-11 h-11 rounded-2xl bg-amber-700/25 border border-amber-600/30 flex items-center justify-center text-2xl font-black text-amber-500">
+                                            🥉
+                                        </span>
+                                        <span className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                                            -{leaderPoints - stats[2].totalPoints} pts
+                                        </span>
+                                    </div>
+                                    <div className="text-center my-4">
+                                        <h3 className="text-2xl md:text-3xl font-black text-white group-hover:text-amber-400 transition-colors">
+                                            {getFirstName(stats[2].name)}
+                                        </h3>
+                                        <div className="text-4xl md:text-5xl font-black bg-clip-text text-transparent bg-gradient-to-r from-amber-400 to-amber-700 mt-2 font-mono">
+                                            <AnimatedNumber value={stats[2].totalPoints} />
+                                            <span className="text-base font-bold text-amber-500/80 ml-1">pts</span>
+                                        </div>
+                                    </div>
+                                    <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10 text-center">
+                                        <div>
+                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Courses</div>
+                                            <div className="text-lg font-bold text-white">{stats[2].racesCount}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Victoires</div>
+                                            <div className="text-lg font-bold text-emerald-400">{stats[2].wins}</div>
+                                        </div>
+                                        <div>
+                                            <div className="text-[11px] text-slate-400 uppercase font-semibold">Podiums</div>
+                                            <div className="text-lg font-bold text-blue-400">{stats[2].podiums}</div>
+                                        </div>
                                     </div>
                                 </div>
-                                <div className="grid grid-cols-3 gap-2 pt-4 border-t border-white/10 text-center">
-                                    <div>
-                                        <div className="text-[11px] text-slate-400 uppercase font-semibold">Courses</div>
-                                        <div className="text-lg font-bold text-white">{stats[2].racesCount}</div>
-                                    </div>
-                                    <div>
-                                        <div className="text-[11px] text-slate-400 uppercase font-semibold">Victoires</div>
-                                        <div className="text-lg font-bold text-emerald-400">{stats[2].wins}</div>
-                                    </div>
-                                    <div>
-                                        <div className="text-[11px] text-slate-400 uppercase font-semibold">Podiums</div>
-                                        <div className="text-lg font-bold text-blue-400">{stats[2].podiums}</div>
-                                    </div>
+                                <div className="w-[90%] py-1.5 rounded-b-2xl bg-gradient-to-r from-orange-400 via-amber-600 to-amber-800 text-white font-mono font-black text-xs text-center shadow-lg">
+                                    #3 · BRONZE
                                 </div>
-                            </div>
+                            </motion.div>
                         )}
                     </div>
 

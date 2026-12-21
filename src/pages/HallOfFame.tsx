@@ -21,6 +21,7 @@ import {
     CheckCircle2,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { motion } from 'framer-motion';
 import { getFirstName } from '../utils/formatName';
 import { computeAllGlobes } from '../utils/globes';
 
@@ -541,14 +542,21 @@ export const HallOfFame = () => {
                                 type="button"
                                 onClick={() => setActiveTab(t.id)}
                                 className={clsx(
-                                    'flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-all',
+                                    'relative flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-bold transition-colors cursor-pointer',
                                     active
-                                        ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 shadow-lg shadow-amber-500/20'
+                                        ? 'text-slate-950'
                                         : 'text-slate-400 hover:text-white hover:bg-white/5'
                                 )}
                             >
-                                <Icon className="w-4 h-4" />
-                                <span>{t.label}</span>
+                                {active && (
+                                    <motion.span
+                                        layoutId="hof-tab-pill"
+                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                        className="absolute inset-0 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-500 shadow-lg shadow-amber-500/20"
+                                    />
+                                )}
+                                <Icon className="relative z-10 w-4 h-4" />
+                                <span className="relative z-10">{t.label}</span>
                             </button>
                         );
                     })}
