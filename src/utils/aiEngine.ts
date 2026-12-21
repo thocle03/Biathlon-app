@@ -16,9 +16,12 @@ export interface EnrichedRace {
     percentileRank: number; // 0..100 (Hazen midpoint formula, fair for small fields)
     totalTime: number; // ms
     skiTime: number | null; // ms
-    avgLapTime: number | null; // ms
+    avgLapTime: number | null; // ms (raw average lap)
+    sprintEquivLapMs: number | null; // ms normalized to 3-lap sprint pace
     shootTime: number | null; // ms (raw range + penalty loop in sprint/pursuit)
     cleanShootPerVisitMs: number | null; // ms per shooting visit excluding penalty loops
+    siteCleanShootRefMs: number; // empirical clean 5/5 shoot duration for this location
+    sitePenaltyLoopMs: number; // empirical penalty loop cost per error for this location
     proneAcc: number | null; // 0..100
     standAcc: number | null; // 0..100
     totalAcc: number | null; // 0..100
@@ -71,6 +74,7 @@ export interface AthleteAiProfile {
 
     avgCleanShootMs: number; // per visit
     recentCleanShootMs: number;
+    cleanShootSpeedRatio: number; // <1.0 = faster than site median clean shoot, >1.0 = slower
     shootSpeedDeltaMs: number; // negative = faster
 
     winRate: number;
@@ -200,8 +204,22 @@ export interface AiAnalysisBundle {
     };
 }
 
-const PENALTY_LOOP_MS = 8500; // Measured ~8.5s per missed target in sprint/pursuit range+penalty splits
-const INDIVIDUAL_MISS_PENALTY_MS = 10000;
+const DEFAULT_PENALTY_LOOP_MS = 8200; // Fallback per missed target in sprint/pursuit
+const INDIVIDUAL_MISS_PENALTY_MS = 15000; // Real Individual penalty rule (+15s per miss)
+
+// Competitors explicitly excluded from ALL AI predictions/rankings regardless of theme
+const EXCLUDED_AI_FIRST_NAMES = new Set(['mathis']);
+
+export function isExcludedFromAi(name: string | undefined): boolean {
+    if (!name) return false;
+    return EXCLUDED_AI_FIRST_NAMES.has(getFirstName(name).trim().toLowerCase());
+}
+
+function getDisciplineLapFactor(type: string): number {
+    if (type === 'individual') return 1.06;
+    if (type === 'pursuit') return 1.02;
+    return 1.0;
+}
 
 function getDuration(end: number | undefined, start: number): number | null {
     if (end === undefined) return null;
@@ -266,6 +284,68 @@ function gaussianRandom(rng: () => number): number {
 
 export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): EnrichedRace[] {
     const nonRelayEvents = events.filter(e => e.type !== 'relay');
+
+    // Pass 0: Measure empirical clean 5/5 shoot duration & penalty loop cost per site
+    const maxDataYear = nonRelayEvents.reduce((mx, e) => Math.max(mx, new Date(e.date).getFullYear()), 0) || new Date().getFullYear();
+    const cleanStagesByLoc = new Map<string, { dur: number; year: number }[]>();
+    const dirtyStagesByLoc = new Map<string, { dur: number; errors: number; year: number }[]>();
+
+    for (const event of nonRelayEvents) {
+        const loc = event.location || 'Feucherolles';
+        const isIndiv = event.type === 'individual';
+        const usesLoops = !isIndiv || Boolean((event as BiathlonEvent & { usePenaltyLoops?: boolean }).usePenaltyLoops);
+        const yr = new Date(event.date).getFullYear();
+        const evRaces = races.filter(r => r.eventId === event.id && r.totalTime && r.totalTime > 0);
+
+        for (const r of evRaces) {
+            const s = r.splits || {};
+            const stList: { start?: number; end?: number; errors: number }[] = isIndiv
+                ? [
+                    { start: s.lap1, end: s.shoot1, errors: r.shooting1?.errors || 0 },
+                    { start: s.lap2, end: s.shoot2, errors: r.shooting2?.errors || 0 },
+                    { start: s.lap3, end: s.shoot3, errors: r.shooting3?.errors || 0 },
+                    { start: s.lap4, end: s.shoot4, errors: r.shooting4?.errors || 0 },
+                ]
+                : [
+                    { start: s.lap1, end: s.shoot1, errors: r.shooting1?.errors || 0 },
+                    { start: s.lap2, end: s.shoot2, errors: r.shooting2?.errors || 0 },
+                ];
+
+            for (const st of stList) {
+                if (st.start === undefined || st.end === undefined || st.end <= st.start) continue;
+                const dur = st.end - st.start;
+                if (dur < 8000 || dur > 120000) continue;
+                if (st.errors === 0 || !usesLoops) {
+                    const arr = cleanStagesByLoc.get(loc) || [];
+                    arr.push({ dur, year: yr });
+                    cleanStagesByLoc.set(loc, arr);
+                } else if (usesLoops && st.errors >= 1) {
+                    const arr = dirtyStagesByLoc.get(loc) || [];
+                    arr.push({ dur, errors: st.errors, year: yr });
+                    dirtyStagesByLoc.set(loc, arr);
+                }
+            }
+        }
+    }
+
+    const siteCleanShootRef = new Map<string, number>();
+    const sitePenaltyLoopRef = new Map<string, number>();
+    const allLocsPass0 = new Set([...cleanStagesByLoc.keys(), ...dirtyStagesByLoc.keys()]);
+    for (const loc of allLocsPass0) {
+        const cleanAll = cleanStagesByLoc.get(loc) || [];
+        const cleanRecent = cleanAll.filter(x => x.year >= maxDataYear - 1);
+        const cleanPool = cleanRecent.length >= 3 ? cleanRecent : cleanAll;
+        const cleanMed = cleanPool.length > 0 ? clamp(median(cleanPool.map(x => x.dur)), 13000, 38000) : 19500;
+        siteCleanShootRef.set(loc, cleanMed);
+
+        const dirtyAll = dirtyStagesByLoc.get(loc) || [];
+        const perErr = dirtyAll
+            .map(d => (d.dur - cleanMed) / d.errors)
+            .filter(v => v >= 3000 && v <= 20000);
+        const penMed = perErr.length >= 2 ? clamp(median(perErr), 6500, 14000) : DEFAULT_PENALTY_LOOP_MS;
+        sitePenaltyLoopRef.set(loc, penMed);
+    }
+
     const rawRows: Omit<EnrichedRace, 'skiPaceIndex' | 'totalPaceIndex'>[] = [];
 
     for (const event of nonRelayEvents) {
@@ -276,10 +356,13 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
         if (evRaces.length === 0) continue;
 
         const isIndividual = event.type === 'individual';
+        const usesLoops = !isIndividual || Boolean((event as BiathlonEvent & { usePenaltyLoops?: boolean }).usePenaltyLoops);
         const dateObj = new Date(event.date);
         const year = dateObj.getFullYear();
         const location = event.location || 'Feucherolles';
         const type = event.type || 'sprint';
+        const locCleanRef = siteCleanShootRef.get(location) || 19500;
+        const locPenRef = sitePenaltyLoopRef.get(location) || DEFAULT_PENALTY_LOOP_MS;
 
         evRaces.forEach((race, idx) => {
             const rank = idx + 1;
@@ -297,11 +380,15 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
             if (l1 && l1 > 2000 && l1 < 600000) laps.push(l1);
             if (s.lap2 !== undefined && s.shoot1 !== undefined && s.lap2 > s.shoot1) laps.push(s.lap2 - s.shoot1);
             const lastShoot = isIndividual ? s.shoot4 : s.shoot2;
+            const prevLapBeforeLastShoot = isIndividual ? s.lap4 : s.lap2;
             if (isIndividual) {
                 if (s.lap3 !== undefined && s.shoot2 !== undefined && s.lap3 > s.shoot2) laps.push(s.lap3 - s.shoot2);
                 if (s.lap4 !== undefined && s.shoot3 !== undefined && s.lap4 > s.shoot3) laps.push(s.lap4 - s.shoot3);
             }
-            if (lastShoot !== undefined) {
+            const lastShootIsMonotonic =
+                lastShoot !== undefined &&
+                (prevLapBeforeLastShoot === undefined || lastShoot > prevLapBeforeLastShoot);
+            if (lastShootIsMonotonic && lastShoot !== undefined) {
                 let lastLapTime: number | null = null;
                 if (s.finish !== undefined && (s.finish > 1e12) === (lastShoot > 1e12) && s.finish > lastShoot) {
                     lastLapTime = s.finish - lastShoot;
@@ -341,13 +428,14 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
 
             const skiTime = laps.length >= 2 ? laps.reduce((a, b) => a + b, 0) : null;
             const avgLapTime = laps.length >= 2 ? (skiTime! / laps.length) : null;
+            const sprintEquivLapMs = avgLapTime !== null ? avgLapTime / getDisciplineLapFactor(type) : null;
             const shootTime = shoots.length >= 1 ? shoots.reduce((a, b) => a + b, 0) : null;
 
-            // Clean shooting time per visit (subtracting penalty loops in sprint/pursuit)
+            // Clean shooting time per visit (subtracting site-calibrated penalty loops when run inside range splits)
             let cleanShootPerVisitMs: number | null = null;
             if (shootTime !== null && shoots.length > 0) {
-                const penaltyInsideRange = isIndividual ? 0 : errors * PENALTY_LOOP_MS;
-                const cleanTotal = Math.max(shoots.length * 14000, shootTime - penaltyInsideRange);
+                const penaltyInsideRange = usesLoops ? errors * locPenRef : 0;
+                const cleanTotal = Math.max(shoots.length * 11500, shootTime - penaltyInsideRange);
                 cleanShootPerVisitMs = cleanTotal / shoots.length;
             }
 
@@ -367,8 +455,11 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
                 totalTime: race.totalTime!,
                 skiTime,
                 avgLapTime,
+                sprintEquivLapMs,
                 shootTime,
                 cleanShootPerVisitMs,
+                siteCleanShootRefMs: locCleanRef,
+                sitePenaltyLoopMs: locPenRef,
                 proneAcc: pShots > 0 ? (pHits / pShots) * 100 : null,
                 standAcc: sShots > 0 ? (sHits / sShots) * 100 : null,
                 totalAcc: totalShots > 0 ? (totalHits / totalShots) * 100 : null,
@@ -378,24 +469,29 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
         });
     }
 
-    // Compute cross-site calibrated baselines so elite-only sites (like Meribel) share the exact same universal scale as the main site!
+    // Compute cross-site calibrated baselines (sprint-equivalent laps, recency-aware)
     const locRaceCounts = new Map<string, number>();
     rawRows.forEach(r => locRaceCounts.set(r.location, (locRaceCounts.get(r.location) || 0) + 1));
     const sortedLocs = Array.from(locRaceCounts.keys()).sort((a, b) => (locRaceCounts.get(b) || 0) - (locRaceCounts.get(a) || 0));
     const refSite = sortedLocs[0] || 'Feucherolles';
 
-    const refSiteLaps = rawRows.filter(r => r.location === refSite && r.avgLapTime !== null).map(r => r.avgLapTime!);
-    const refSiteMedianLap = median(refSiteLaps) || 80000;
+    const refSiteRecentLaps = rawRows.filter(r => r.location === refSite && r.year >= maxDataYear - 1 && r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!);
+    const refSiteAllLaps = rawRows.filter(r => r.location === refSite && r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!);
+    const refSiteMedianLap = median(refSiteRecentLaps.length >= 6 ? refSiteRecentLaps : refSiteAllLaps) || 80000;
+
     const refSiteSprintTotals = rawRows.filter(r => r.location === refSite && r.type === 'sprint' && r.totalTime > 0).map(r => r.totalTime);
     const refSiteMedianSprintTotal = median(refSiteSprintTotals) || 300000;
 
-    // Average lap & sprint total per athlete on refSite
+    // Recent sprint-equiv lap & sprint total per athlete on refSite
     const athleteRefLap = new Map<number, number>();
     const athleteRefTotal = new Map<number, number>();
     const athleteIds = Array.from(new Set(rawRows.map(r => r.competitorId)));
     for (const cid of athleteIds) {
-        const cLaps = rawRows.filter(r => r.competitorId === cid && r.location === refSite && r.avgLapTime !== null).map(r => r.avgLapTime!);
-        if (cLaps.length > 0) athleteRefLap.set(cid, mean(cLaps));
+        const cRecentLaps = rawRows.filter(r => r.competitorId === cid && r.location === refSite && r.year >= maxDataYear - 1 && r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!);
+        const cAllLaps = rawRows.filter(r => r.competitorId === cid && r.location === refSite && r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!);
+        const useLaps = cRecentLaps.length > 0 ? cRecentLaps : cAllLaps;
+        if (useLaps.length > 0) athleteRefLap.set(cid, mean(useLaps));
+
         const cTots = rawRows.filter(r => r.competitorId === cid && r.location === refSite && r.type === 'sprint').map(r => r.totalTime);
         if (cTots.length > 0) athleteRefTotal.set(cid, mean(cTots));
     }
@@ -411,10 +507,10 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
             for (const cid of athleteIds) {
                 const refL = athleteRefLap.get(cid);
                 if (!refL) continue;
-                const locLaps = rawRows.filter(r => r.competitorId === cid && r.location === loc && r.avgLapTime !== null).map(r => r.avgLapTime!);
+                const locLaps = rawRows.filter(r => r.competitorId === cid && r.location === loc && r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!);
                 if (locLaps.length > 0) ratios.push(mean(locLaps) / refL);
             }
-            const locAllLaps = rawRows.filter(r => r.location === loc && r.avgLapTime !== null).map(r => r.avgLapTime!);
+            const locAllLaps = rawRows.filter(r => r.location === loc && r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!);
             const calibrated = ratios.length > 0
                 ? refSiteMedianLap * median(ratios)
                 : (median(locAllLaps) || refSiteMedianLap);
@@ -447,12 +543,7 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
         const baseLap = siteLapBaseline.get(row.location) || 80000;
         const baseTotal = siteTypeTotalBaseline.get(`${row.location}___${row.type}`) || 300000;
 
-        // Slight adjustment when comparing 5-lap individual lap pace to 3-lap sprint lap pace
-        const adjLap = row.avgLapTime !== null
-            ? (row.type === 'individual' ? row.avgLapTime * 0.96 : row.avgLapTime)
-            : null;
-
-        const skiPaceIndex = adjLap && adjLap > 0 ? (baseLap / adjLap) * 100 : null;
+        const skiPaceIndex = row.sprintEquivLapMs && row.sprintEquivLapMs > 0 ? (baseLap / row.sprintEquivLapMs) * 100 : null;
         const totalPaceIndex = row.totalTime > 0 ? (baseTotal / row.totalTime) * 100 : null;
 
         return {
@@ -492,6 +583,7 @@ export function computeAiAnalysis(
 
     for (const comp of competitors) {
         if (comp.id === undefined) continue;
+        if (isExcludedFromAi(comp.name)) continue;
         const compRaces = enriched
             .filter(r => r.competitorId === comp.id)
             .sort((a, b) => a.timestamp - b.timestamp);
@@ -501,8 +593,8 @@ export function computeAiAnalysis(
         const years = Array.from(new Set(compRaces.map(r => r.year))).sort((a, b) => a - b);
         const distinctYears = years.length;
         const lastYear = years[years.length - 1];
-        const isEligible = compRaces.length >= 3 && distinctYears >= 2;
         const isRecentlyActive = lastYear >= maxYear - 1;
+        const isEligible = compRaces.length >= 3 && distinctYears >= 2 && isRecentlyActive;
 
         const wins = compRaces.filter(r => r.rank === 1).length;
         const podiums = compRaces.filter(r => r.rank <= 3).length;
@@ -578,12 +670,18 @@ export function computeAiAnalysis(
             : 100;
         const skiDelta = recentSkiIndex - earlySkiIndex;
 
-        // Clean shooting duration per visit
+        // Clean shooting duration per visit + site-independent relative shooting speed ratio
         const cleanShootAll = compRaces.filter(r => r.cleanShootPerVisitMs !== null).map(r => r.cleanShootPerVisitMs!);
         const cleanShootEarly = earlySlice.filter(r => r.cleanShootPerVisitMs !== null).map(r => r.cleanShootPerVisitMs!);
         const cleanShootRecent = recentSlice.filter(r => r.cleanShootPerVisitMs !== null).map(r => r.cleanShootPerVisitMs!);
-        const avgCleanShootMs = cleanShootAll.length > 0 ? mean(cleanShootAll) : 21000;
+        const avgCleanShootMs = cleanShootAll.length > 0 ? mean(cleanShootAll) : 20000;
         const recentCleanShootMs = cleanShootRecent.length > 0 ? mean(cleanShootRecent) : avgCleanShootMs;
+        const weightedShootRatioItems = weightedRaces
+            .filter(w => w.race.cleanShootPerVisitMs !== null && w.race.siteCleanShootRefMs > 0)
+            .map(w => ({ value: w.race.cleanShootPerVisitMs! / w.race.siteCleanShootRefMs, weight: w.weight }));
+        const cleanShootSpeedRatio = weightedShootRatioItems.length > 0
+            ? clamp(weightedMean(weightedShootRatioItems), 0.75, 1.32)
+            : 1.0;
         const shootSpeedDeltaMs = cleanShootEarly.length > 0 && cleanShootRecent.length > 0
             ? recentCleanShootMs - mean(cleanShootEarly)
             : 0;
@@ -687,25 +785,40 @@ export function computeAiAnalysis(
 
         const aiSummary = summaryParts.join(' • ') + '.';
 
-        // Location breakdown
+        // Location breakdown (discipline-normalized sprint-equiv laps + recency-weighted shooting)
         const byLocation: AthleteAiProfile['byLocation'] = {};
         const locs = Array.from(new Set(compRaces.map(r => r.location)));
         for (const loc of locs) {
             const locRaces = compRaces.filter(r => r.location === loc);
-            const locLaps = locRaces.filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!);
-            const locRecentLaps = locRaces.slice(-3).filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!);
-            const locCleanShoots = locRaces.filter(r => r.cleanShootPerVisitMs !== null).map(r => r.cleanShootPerVisitMs!);
-            const locAcc = locRaces.filter(r => r.totalAcc !== null).map(r => r.totalAcc!);
+            const locLaps = locRaces.filter(r => r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!);
+            const locRawLaps = locRaces.filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!);
+
+            // Strong recency weighting on this site (recent 2025/2026 races dominate over 2021)
+            const locWeighted = locRaces.map((r, idx) => {
+                const idxW = Math.pow(1.45, idx - (locRaces.length - 1));
+                const yrW = Math.pow(0.72, Math.max(0, maxYear - r.year));
+                return { race: r, weight: idxW * (0.25 + 0.75 * yrW) };
+            });
+
+            const locRecentLapsWeighted = locWeighted
+                .filter(w => w.race.sprintEquivLapMs !== null)
+                .map(w => ({ value: w.race.sprintEquivLapMs!, weight: w.weight }));
+            const locRecentCleanShoots = locWeighted
+                .filter(w => w.race.cleanShootPerVisitMs !== null)
+                .map(w => ({ value: w.race.cleanShootPerVisitMs!, weight: w.weight }));
+            const locAccWeighted = locWeighted
+                .filter(w => w.race.totalAcc !== null)
+                .map(w => ({ value: w.race.totalAcc!, weight: w.weight }));
 
             byLocation[loc] = {
                 races: locRaces.length,
                 avgLapMs: locLaps.length > 0 ? mean(locLaps) : null,
-                bestLapMs: locLaps.length > 0 ? Math.min(...locLaps) : null,
-                recentAvgLapMs: locRecentLaps.length > 0 ? mean(locRecentLaps) : null,
-                avgCleanShootMs: locCleanShoots.length > 0 ? mean(locCleanShoots) : null,
+                bestLapMs: locRawLaps.length > 0 ? Math.min(...locRawLaps) : null,
+                recentAvgLapMs: locRecentLapsWeighted.length > 0 ? weightedMean(locRecentLapsWeighted) : null,
+                avgCleanShootMs: locRecentCleanShoots.length > 0 ? weightedMean(locRecentCleanShoots) : null,
                 avgTotalMs: mean(locRaces.map(r => r.totalTime)),
                 bestTotalMs: Math.min(...locRaces.map(r => r.totalTime)),
-                shootingAcc: locAcc.length > 0 ? mean(locAcc) : careerShootingAcc,
+                shootingAcc: locAccWeighted.length > 0 ? weightedMean(locAccWeighted) : careerShootingAcc,
                 avgPercentile: mean(locRaces.map(r => r.percentileRank)),
                 wins: locRaces.filter(r => r.rank === 1).length,
             };
@@ -757,6 +870,7 @@ export function computeAiAnalysis(
             skiDelta,
             avgCleanShootMs,
             recentCleanShootMs,
+            cleanShootSpeedRatio,
             shootSpeedDeltaMs,
             winRate,
             podiumRate,
@@ -772,7 +886,9 @@ export function computeAiAnalysis(
         });
     }
 
-    const eligibleProfiles = allProfiles.filter(p => p.isEligible);
+    const multiYearProfiles = allProfiles.filter(p => p.totalRaces >= 3 && p.distinctYears >= 2);
+    const activeMultiYear = multiYearProfiles.filter(p => p.isRecentlyActive);
+    const eligibleProfiles = activeMultiYear.length >= 3 ? activeMultiYear : multiYearProfiles;
 
     const inFormRanking = [...eligibleProfiles].sort((a, b) => {
         if (b.formScore !== a.formScore) return b.formScore - a.formScore;
@@ -809,26 +925,26 @@ export function computeAiAnalysis(
 
         const siteMedianLap = (() => {
             const calibrated = locRaces
-                .filter(r => r.avgLapTime !== null && r.skiPaceIndex !== null && r.skiPaceIndex > 0)
-                .map(r => r.avgLapTime! * (r.skiPaceIndex! / 100));
-            return median(calibrated) || median(locRaces.filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!)) || 80000;
+                .filter(r => r.sprintEquivLapMs !== null && r.skiPaceIndex !== null && r.skiPaceIndex > 0)
+                .map(r => r.sprintEquivLapMs! * (r.skiPaceIndex! / 100));
+            return median(calibrated) || median(locRaces.filter(r => r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!)) || 80000;
         })();
 
         const fastestSkiers = eligibleProfiles.map(p => {
             const locData = p.byLocation[loc];
+            const extrapolated = siteMedianLap / (Math.max(70, p.recentSkiIndex) / 100);
             let predictedLapMs: number;
             let confidence: 'Élevée' | 'Moyenne' | 'Extrapolée' = 'Extrapolée';
 
             if (locData && locData.recentAvgLapMs && locData.races >= 3) {
-                const base = locData.recentAvgLapMs * 0.65 + (locData.avgLapMs || locData.recentAvgLapMs) * 0.35;
-                predictedLapMs = base * (1 - clamp(p.skiDelta, -8, 8) * 0.002);
+                predictedLapMs = locData.recentAvgLapMs * 0.82 + extrapolated * 0.18;
                 confidence = 'Élevée';
-            } else if (locData && locData.avgLapMs) {
-                const extrapolated = siteMedianLap / (Math.max(70, p.recentSkiIndex) / 100);
-                predictedLapMs = locData.avgLapMs * 0.6 + extrapolated * 0.4;
+            } else if (locData && locData.recentAvgLapMs) {
+                const w = locData.races >= 2 ? 0.68 : 0.52;
+                predictedLapMs = locData.recentAvgLapMs * w + extrapolated * (1 - w);
                 confidence = 'Moyenne';
             } else {
-                predictedLapMs = siteMedianLap / (Math.max(70, p.recentSkiIndex) / 100);
+                predictedLapMs = extrapolated;
                 confidence = 'Extrapolée';
             }
 
@@ -925,63 +1041,68 @@ export function predictRaceOutcome(
     type: string,
     participantIds: number[]
 ): RacePredictionItem[] {
-    const selected = profiles.filter(p => participantIds.includes(p.id));
+    const selected = profiles.filter(p => participantIds.includes(p.id) && !isExcludedFromAi(p.name));
     if (selected.length === 0) return [];
 
     const isIndividual = type === 'individual';
     const lapCount = isIndividual ? 5 : 3;
     const shootCount = isIndividual ? 4 : 2;
     const totalShots = shootCount * 5;
-    const penaltyPerMissMs = isIndividual ? INDIVIDUAL_MISS_PENALTY_MS : PENALTY_LOOP_MS;
 
     const siteRaces = enrichedRaces.filter(r => r.location === location);
     const refPool = siteRaces.length > 0 ? siteRaces : enrichedRaces;
 
     const calibratedRefLaps = refPool
-        .filter(r => r.avgLapTime !== null && r.skiPaceIndex !== null && r.skiPaceIndex > 0)
-        .map(r => r.avgLapTime! * (r.skiPaceIndex! / 100));
-    const refMedianLap = median(calibratedRefLaps) || median(refPool.filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!)) || 80000;
-    const refMedianCleanShoot = median(refPool.filter(r => r.cleanShootPerVisitMs !== null).map(r => r.cleanShootPerVisitMs!)) || 21000;
+        .filter(r => r.sprintEquivLapMs !== null && r.skiPaceIndex !== null && r.skiPaceIndex > 0)
+        .map(r => r.sprintEquivLapMs! * (r.skiPaceIndex! / 100));
+    const refMedianLap = median(calibratedRefLaps) || median(refPool.filter(r => r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!)) || 80000;
+
+    // Site-calibrated clean shooting visit time & penalty cost per miss
+    const siteCleanShootRef = siteRaces.length > 0 ? siteRaces[siteRaces.length - 1].siteCleanShootRefMs : 19500;
+    const sitePenaltyLoopMs = siteRaces.length > 0 ? siteRaces[siteRaces.length - 1].sitePenaltyLoopMs : DEFAULT_PENALTY_LOOP_MS;
+    const penaltyPerMissMs = isIndividual ? INDIVIDUAL_MISS_PENALTY_MS : sitePenaltyLoopMs;
+    const discLapFactor = getDisciplineLapFactor(type);
 
     const models = selected.map(p => {
         const locData = p.byLocation[location];
         const siteRacesCount = locData?.races || 0;
+        const extrapolatedSprintLap = refMedianLap / (Math.max(70, p.recentSkiIndex) / 100);
 
-        let expectedLapMs: number;
+        let expectedSprintLapMs: number;
         let confidence: 'Élevée' | 'Moyenne' | 'Extrapolée' = 'Extrapolée';
 
         if (locData && locData.recentAvgLapMs && siteRacesCount >= 3) {
-            const blended = locData.recentAvgLapMs * 0.65 + (locData.avgLapMs || locData.recentAvgLapMs) * 0.35;
-            expectedLapMs = blended * (1 - clamp(p.skiDelta, -8, 8) * 0.0015);
+            expectedSprintLapMs = locData.recentAvgLapMs * 0.85 + extrapolatedSprintLap * 0.15;
             confidence = 'Élevée';
-        } else if (locData && locData.avgLapMs) {
-            const extrapolated = refMedianLap / (Math.max(70, p.recentSkiIndex) / 100);
-            expectedLapMs = locData.avgLapMs * 0.55 + extrapolated * 0.45;
+        } else if (locData && locData.recentAvgLapMs) {
+            const siteWeight = siteRacesCount >= 2 ? 0.68 : 0.55;
+            expectedSprintLapMs = locData.recentAvgLapMs * siteWeight + extrapolatedSprintLap * (1 - siteWeight);
             confidence = 'Moyenne';
         } else {
-            expectedLapMs = refMedianLap / (Math.max(70, p.recentSkiIndex) / 100);
+            expectedSprintLapMs = extrapolatedSprintLap;
             confidence = 'Extrapolée';
         }
 
-        if (isIndividual) {
-            expectedLapMs *= 1.04;
-        }
+        const expectedLapMs = expectedSprintLapMs * discLapFactor;
 
-        // Site-specific clean shooting visit duration
+        // Site-calibrated clean shooting visit duration (never imports Feucherolles 17s into Meribel 28s!)
+        const extrapolatedSiteCleanShoot = siteCleanShootRef * p.cleanShootSpeedRatio;
         const expectedCleanShootPerVisit = locData && locData.avgCleanShootMs
-            ? locData.avgCleanShootMs * 0.65 + refMedianCleanShoot * 0.35
-            : p.recentCleanShootMs * 0.55 + refMedianCleanShoot * 0.45;
+            ? (siteRacesCount >= 3
+                ? locData.avgCleanShootMs * 0.80 + extrapolatedSiteCleanShoot * 0.20
+                : locData.avgCleanShootMs * 0.55 + extrapolatedSiteCleanShoot * 0.45)
+            : extrapolatedSiteCleanShoot;
 
         const siteAcc = locData?.shootingAcc;
-        const baseProne = clamp((p.recentProneAcc * 0.55 + p.careerProneAcc * 0.45) || p.recentShootingAcc, 20, 98);
-        const baseStand = clamp((p.recentStandAcc * 0.55 + p.careerStandAcc * 0.45) || p.recentShootingAcc, 20, 98);
-        const siteAdj = siteAcc !== undefined ? (siteAcc - p.careerShootingAcc) * 0.25 : 0;
+        const baseProne = clamp((p.recentProneAcc * 0.70 + p.careerProneAcc * 0.30) || p.recentShootingAcc, 20, 98);
+        const baseStand = clamp((p.recentStandAcc * 0.70 + p.careerStandAcc * 0.30) || p.recentShootingAcc, 20, 98);
+        const siteAdj = siteAcc !== undefined && siteRacesCount >= 2 ? (siteAcc - p.careerShootingAcc) * 0.20 : 0;
 
         const proneProb = clamp((baseProne + siteAdj) / 100, 0.2, 0.98);
         const standProb = clamp((baseStand + siteAdj) / 100, 0.2, 0.98);
 
-        const lapStdMs = expectedLapMs * (0.035 + (100 - p.consistencyScore) * 0.0007);
-        const shootStdMs = expectedCleanShootPerVisit * 0.12;
+        const lapStdMs = expectedLapMs * (0.032 + (100 - p.consistencyScore) * 0.0006);
+        const shootStdMs = expectedCleanShootPerVisit * 0.10;
 
         const expectedSkiMs = expectedLapMs * lapCount;
         const expectedCleanRangeMs = expectedCleanShootPerVisit * shootCount;
@@ -1136,7 +1257,7 @@ export function predictDuel(
     };
 }
 
-const AI_CACHE_KEY = 'biathlon_ai_cache_v2';
+const AI_CACHE_KEY = 'biathlon_ai_cache_v3';
 
 export interface CachedAiResult {
     signature: string;

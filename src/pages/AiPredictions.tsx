@@ -197,7 +197,7 @@ export const AiPredictions = () => {
                                     <Sparkles className="w-3 h-3" /> Moteur Prédictif & Monte Carlo
                                 </span>
                                 <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-white/10 text-slate-300 border border-white/10">
-                                    Filtre qualité : ≥ 3 courses sur ≥ 2 saisons ({eligibleProfiles.length} athlètes)
+                                    Filtre qualité : actifs ({analysis.maxYear - 1}–{analysis.maxYear}) · ≥ 3 courses sur ≥ 2 saisons ({eligibleProfiles.length} athlètes)
                                 </span>
                                 {cachedResult && (
                                     <span
