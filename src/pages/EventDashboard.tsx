@@ -775,14 +775,6 @@ export const EventDashboard = () => {
                         bibRole: getBibRole(row.race.competitorId),
                         primaryValue: formatMs(row.race.totalTime),
                         secondaryValue: row.rank === 1 ? `+${row.points} pts` : `+${(row.gapMs / 1000).toFixed(1)}s · +${row.points} pts`,
-                        extraNode: (
-                            <ShootingTargetsMini
-                                race={row.race}
-                                isIndividual={event.type === 'individual'}
-                                compact
-                                showTotal={false}
-                            />
-                        ),
                         onClick: () => navigate(`/competitors/${row.race.competitorId}`),
                     }))}
                 />

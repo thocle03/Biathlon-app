@@ -559,9 +559,24 @@ export const GlobalRankings = () => {
                                         </div>
                                     </div>
                                 </div>
-                                <div className="w-[94%] py-3.5 rounded-b-2xl bg-gradient-to-r from-yellow-300 via-amber-400 to-yellow-600 text-slate-950 font-mono font-black text-base text-center shadow-xl shadow-yellow-500/20">
-                                    #1 · DOSSARD JAUNE
-                                </div>
+                                {(() => {
+                                    const isYellowBibScope =
+                                        effectiveYear !== 'all' &&
+                                        effectiveLocation === 'all' &&
+                                        effectiveType === 'all';
+                                    return (
+                                        <div
+                                            className={clsx(
+                                                'w-[94%] py-3.5 rounded-b-2xl bg-gradient-to-r font-mono font-black text-base text-center shadow-xl',
+                                                isYellowBibScope
+                                                    ? 'from-yellow-300 via-amber-400 to-yellow-600 text-slate-950 shadow-yellow-500/20'
+                                                    : 'from-red-500 via-rose-500 to-red-700 text-white shadow-red-500/25'
+                                            )}
+                                        >
+                                            {isYellowBibScope ? '#1 · DOSSARD JAUNE' : '#1 · DOSSARD ROUGE'}
+                                        </div>
+                                    );
+                                })()}
                             </motion.div>
                         )}
 
