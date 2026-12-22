@@ -575,6 +575,67 @@ export function computeBibCarries(
 }
 
 /**
+ * Returns the exact sets of competitor IDs who actually wore the Yellow, Violet,
+ * and Red bibs at the start of `targetEvent` (based on chronological standings entering
+ * that specific race, intersected with actual participants).
+ * Works both for completed events and for newly created / in-progress events.
+ */
+export function getEventBibWearers(
+    targetEvent: BiathlonEvent,
+    allEvents: BiathlonEvent[],
+    allRaces: Race[],
+    targetEventRaces: Race[] = []
+): {
+    yellowIds: Set<number>;
+    violetIds: Set<number>;
+    redIds: Set<number>;
+} {
+    const empty = {
+        yellowIds: new Set<number>(),
+        violetIds: new Set<number>(),
+        redIds: new Set<number>(),
+    };
+    if (targetEvent.id === undefined) return empty;
+
+    const targetYear = new Date(targetEvent.date).getFullYear();
+    if (isNaN(targetYear)) return empty;
+
+    const evId = targetEvent.id;
+    const hasCompletedInTarget = allRaces.some(
+        r => r.eventId === evId && (r.totalTime !== undefined || r.rank !== undefined)
+    );
+
+    let effectiveEvents = allEvents;
+    let effectiveRaces = allRaces;
+
+    if (!hasCompletedInTarget) {
+        if (targetEventRaces.length === 0) return empty;
+        if (!allEvents.some(e => e.id === evId)) {
+            effectiveEvents = [...allEvents, targetEvent];
+        }
+        // Provide placeholder entries so computeBibCarries evaluates who enters this event wearing bibs
+        const syntheticRaces = targetEventRaces.map(r => ({
+            ...r,
+            rank: r.rank ?? 999,
+        }));
+        effectiveRaces = [
+            ...allRaces.filter(r => r.eventId !== evId),
+            ...syntheticRaces,
+        ];
+    }
+
+    const { bySeason } = computeBibCarries(effectiveEvents, effectiveRaces);
+    const season = bySeason.get(targetYear);
+    if (!season) return empty;
+
+    return {
+        yellowIds: new Set(season.yellowHoldersByEvent.get(evId) || []),
+        violetIds: new Set(season.violetHoldersByEvent.get(evId) || []),
+        redIds: new Set(season.redHoldersByEvent.get(evId) || []),
+    };
+}
+
+/**
  * Builds event-by-event cumulative points progression for a filtered list of events
  * (used for the interactive "Course au Gros Globe" chart).
  */
