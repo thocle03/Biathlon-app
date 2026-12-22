@@ -26,6 +26,7 @@ import { motion } from 'framer-motion';
 import { getFirstName } from '../utils/formatName';
 import { computeAllGlobes } from '../utils/globes';
 import { SeasonRecordsTab } from '../components/SeasonRecordsTab';
+import { WorldCupTimelineModal } from '../components/WorldCupTimelineModal';
 
 type HofTab = 'pantheon' | 'shooting' | 'speed' | 'seasonRecords' | 'streaks' | 'seasons';
 
@@ -57,6 +58,7 @@ export const HallOfFame = () => {
 
     const [activeTab, setActiveTab] = useState<HofTab>('pantheon');
     const [selectedLocation, setSelectedLocation] = useState<string>('all');
+    const [timelineOpen, setTimelineOpen] = useState(false);
 
     const availableLocations = useMemo(() => {
         if (!allEvents) return [];
@@ -603,6 +605,29 @@ export const HallOfFame = () => {
             {/* ==================== TAB 1: PANTHEON & PODIUMS ==================== */}
             {activeTab === 'pantheon' && (
                 <div className="space-y-8">
+                    {/* World Cup Season Timeline CTA Banner */}
+                    <div className="p-4 sm:p-5 rounded-2xl border border-cyan-500/30 bg-gradient-to-r from-cyan-500/10 via-slate-900/80 to-amber-500/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-center gap-3.5">
+                            <div className="w-10 h-10 rounded-xl bg-cyan-500/15 border border-cyan-400/35 flex items-center justify-center text-cyan-300 shrink-0">
+                                <Calendar className="w-5 h-5" />
+                            </div>
+                            <div>
+                                <div className="text-sm font-black text-white">Timeline Coupe du Monde — Frise Chronologique</div>
+                                <div className="text-xs text-slate-400">
+                                    Revivez toute une saison étape par étape : vainqueurs, passations de dossards 🟡🟣🔴 et records battus.
+                                </div>
+                            </div>
+                        </div>
+                        <button
+                            type="button"
+                            onClick={() => setTimelineOpen(true)}
+                            className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 to-blue-500 hover:from-cyan-300 hover:to-blue-400 text-slate-950 font-black text-xs shadow-lg shadow-cyan-500/20 transition-all inline-flex items-center gap-2 shrink-0 self-start sm:self-auto cursor-pointer"
+                        >
+                            <Calendar className="w-4 h-4" />
+                            <span>Ouvrir la Frise de Saison</span>
+                        </button>
+                    </div>
+
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                         <RecordSection title="Course aux Victoires" subtitle="Plus grand nombre de 1ères places" icon={<Crown className="w-5 h-5 text-yellow-400" />} accent="amber">
                             {data.topWins.map((c, idx) => (
@@ -1150,6 +1175,14 @@ export const HallOfFame = () => {
                     </div>
                 </div>
             )}
+
+            <WorldCupTimelineModal
+                isOpen={timelineOpen}
+                competitors={competitors || []}
+                allEvents={allEvents || []}
+                allRaces={allRaces || []}
+                onClose={() => setTimelineOpen(false)}
+            />
         </div>
     );
 };

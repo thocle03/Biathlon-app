@@ -30,8 +30,9 @@ import {
     type AthleteAiProfile,
     type TrendStatus,
 } from '../utils/aiEngine';
+import { AiVirtualTournamentTab } from '../components/AiVirtualTournamentTab';
 
-type AiTab = 'overview' | 'predictor' | 'sites' | 'trends' | 'duel';
+type AiTab = 'overview' | 'predictor' | 'sites' | 'trends' | 'duel' | 'tournament';
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
@@ -178,6 +179,7 @@ export const AiPredictions = () => {
         { id: 'sites', label: 'Plus Rapides par Site', icon: MapPin },
         { id: 'trends', label: 'Progressions & Régressions', icon: TrendingUp },
         { id: 'duel', label: 'Duel IA 1 vs 1', icon: Swords },
+        { id: 'tournament', label: 'Tournoi Virtuel IA', icon: Trophy },
     ];
 
     return (
@@ -1158,6 +1160,15 @@ export const AiPredictions = () => {
                         </div>
                     )}
                 </>
+            )}
+
+            {/* ==================== TAB 6: VIRTUAL AI TOURNAMENT ==================== */}
+            {activeTab === 'tournament' && (
+                <AiVirtualTournamentTab
+                    profiles={analysis.allProfiles}
+                    enrichedRaces={enrichedRaces}
+                    availableLocations={analysis.availableLocations}
+                />
             )}
         </div>
     );

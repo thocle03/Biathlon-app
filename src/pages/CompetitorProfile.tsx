@@ -39,6 +39,7 @@ import { getFirstName } from '../utils/formatName';
 import { getCachedAiAnalysis, type AthleteAiProfile } from '../utils/aiEngine';
 import { computeBibCarries, type BibHistoryBySeason, type CompetitorBibSummary } from '../utils/bibs';
 import { CompetitorShootingAnalysis } from '../components/CompetitorShootingAnalysis';
+import { CompetitorClutchCard } from '../components/CompetitorClutchCard';
 
 interface ComputedRaceMetrics {
     race: Race;
@@ -759,16 +760,23 @@ export const CompetitorProfile = () => {
 
             {/* TAB CONTENT */}
             {activeTab === 'profile' ? (
-                <CompetitorOverviewTab
-                    compId={compId}
-                    metrics={filteredMetrics}
-                    aiProfile={aiProfile}
-                    headToHeadRivals={headToHeadRivals}
-                    showLocationBadge={selectedLocation === 'all'}
-                    scopeLabel={scopeLabel}
-                    navigate={navigate}
-                    onOpenSkiTab={() => setActiveTab('ski')}
-                />
+                <div className="space-y-8">
+                    <CompetitorOverviewTab
+                        compId={compId}
+                        metrics={filteredMetrics}
+                        aiProfile={aiProfile}
+                        headToHeadRivals={headToHeadRivals}
+                        showLocationBadge={selectedLocation === 'all'}
+                        scopeLabel={scopeLabel}
+                        navigate={navigate}
+                        onOpenSkiTab={() => setActiveTab('ski')}
+                    />
+                    <CompetitorClutchCard
+                        compId={compId}
+                        allEvents={allEventsGlobal || []}
+                        allRaces={allRacesInDb || []}
+                    />
+                </div>
             ) : activeTab === 'ski' ? (
                 <SkiAnalysisView
                     compId={compId}
