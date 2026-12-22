@@ -19,13 +19,15 @@ import {
     Crosshair,
     BarChart3,
     CheckCircle2,
+    Calendar,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import { getFirstName } from '../utils/formatName';
 import { computeAllGlobes } from '../utils/globes';
+import { SeasonRecordsTab } from '../components/SeasonRecordsTab';
 
-type HofTab = 'pantheon' | 'shooting' | 'speed' | 'streaks' | 'seasons';
+type HofTab = 'pantheon' | 'shooting' | 'speed' | 'seasonRecords' | 'streaks' | 'seasons';
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
@@ -483,6 +485,7 @@ export const HallOfFame = () => {
         { id: 'pantheon', label: 'Panthéon & Podiums', icon: Crown },
         { id: 'shooting', label: 'Pas de Tir & Sans-Faute', icon: Target },
         { id: 'speed', label: 'Vitesse & Chronos', icon: Snowflake },
+        { id: 'seasonRecords', label: 'Records par Saison', icon: Calendar },
         { id: 'streaks', label: 'Séries & Exploits', icon: Flame },
         { id: 'seasons', label: 'Champions par Saison', icon: Globe },
     ];
@@ -914,6 +917,16 @@ export const HallOfFame = () => {
                         </div>
                     ))}
                 </div>
+            )}
+
+            {/* ==================== TAB 3B: SEASON RECORDS ==================== */}
+            {activeTab === 'seasonRecords' && competitors && allEvents && allRaces && (
+                <SeasonRecordsTab
+                    competitors={competitors}
+                    allEvents={allEvents}
+                    allRaces={allRaces}
+                    selectedLocation={selectedLocation}
+                />
             )}
 
             {/* ==================== TAB 4: STREAKS & EXPLOITS ==================== */}
