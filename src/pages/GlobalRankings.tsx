@@ -141,11 +141,14 @@ export const GlobalRankings = () => {
         if (c.id !== undefined) compNameMap.set(c.id, c.name);
     });
 
-    const bibData = computeBibCarries(
-        allEvents,
-        allRaces,
-        effectiveLocation === 'all' ? undefined : effectiveLocation
-    );
+    const bibData = computeBibCarries(allEvents, allRaces);
+
+    const bibScope: 'yellow' | 'violet' | 'red' =
+        effectiveType !== 'all'
+            ? 'red'
+            : effectiveLocation !== 'all'
+                ? 'violet'
+                : 'yellow';
 
     const getBibCount = (compId?: number): number => {
         if (compId === undefined) return 0;
@@ -153,9 +156,12 @@ export const GlobalRankings = () => {
             ? bibData.totalsByCompetitor.get(compId)
             : bibData.bySeason.get(effectiveYear)?.byCompetitor.get(compId);
         if (!summary) return 0;
-        return effectiveType === 'all'
-            ? summary.yellowBibRaces
-            : (summary.redBibByDiscipline[effectiveType] || 0);
+        if (bibScope === 'yellow') return summary.yellowBibRaces;
+        if (bibScope === 'violet') return summary.violetBibByLocation[effectiveLocation] || 0;
+        if (effectiveLocation !== 'all') {
+            return summary.redBibByLocationDiscipline[`${effectiveLocation}___${effectiveType}`] || 0;
+        }
+        return summary.redBibByDiscipline[effectiveType] || 0;
     };
 
     const progressionData = effectiveYear !== 'all'
@@ -564,16 +570,31 @@ export const GlobalRankings = () => {
                                         effectiveYear !== 'all' &&
                                         effectiveLocation === 'all' &&
                                         effectiveType === 'all';
+                                    const isVioletBibScope =
+                                        effectiveLocation !== 'all' && effectiveType === 'all';
+                                    const isRedBibScope = effectiveType !== 'all';
+                                    const pedestalCls = isYellowBibScope
+                                        ? 'from-yellow-300 via-amber-400 to-yellow-600 text-slate-950 shadow-yellow-500/20'
+                                        : isVioletBibScope
+                                            ? 'from-violet-400 via-purple-500 to-fuchsia-600 text-white shadow-violet-500/25'
+                                            : isRedBibScope
+                                                ? 'from-red-500 via-rose-500 to-red-700 text-white shadow-red-500/25'
+                                                : 'from-amber-400 via-yellow-500 to-amber-700 text-slate-950 shadow-amber-500/20';
+                                    const pedestalLabel = isYellowBibScope
+                                        ? '#1 · DOSSARD JAUNE'
+                                        : isVioletBibScope
+                                            ? '#1 · DOSSARD VIOLET'
+                                            : isRedBibScope
+                                                ? '#1 · DOSSARD ROUGE'
+                                                : '#1 · LEADER HISTORIQUE';
                                     return (
                                         <div
                                             className={clsx(
                                                 'w-[94%] py-3.5 rounded-b-2xl bg-gradient-to-r font-mono font-black text-base text-center shadow-xl',
-                                                isYellowBibScope
-                                                    ? 'from-yellow-300 via-amber-400 to-yellow-600 text-slate-950 shadow-yellow-500/20'
-                                                    : 'from-red-500 via-rose-500 to-red-700 text-white shadow-red-500/25'
+                                                pedestalCls
                                             )}
                                         >
-                                            {isYellowBibScope ? '#1 · DOSSARD JAUNE' : '#1 · DOSSARD ROUGE'}
+                                            {pedestalLabel}
                                         </div>
                                     );
                                 })()}
@@ -640,7 +661,7 @@ export const GlobalRankings = () => {
                                     : `Course au Petit Globe ${DISCIPLINE_LABELS[effectiveType] || effectiveType} ${effectiveYear}`
                             }
                             subtitle={`Évolution cumulée des points sur ${progressionData.events.length} événements (${effectiveLocation === 'all' ? 'Tous lieux' : effectiveLocation})`}
-                            accent={effectiveType === 'all' ? 'yellow' : 'red'}
+                            accent={bibScope}
                         />
                     )}
 
@@ -665,7 +686,7 @@ export const GlobalRankings = () => {
                                         <th className="hidden md:table-cell px-4 py-4 font-bold w-48">Progression</th>
                                         <th className="px-3 md:px-5 py-4 font-bold text-center">Courses</th>
                                         <th className="hidden md:table-cell px-4 py-4 font-bold text-center">
-                                            {effectiveType === 'all' ? '🟡 Jaune' : '🔴 Rouge'}
+                                            {bibScope === 'yellow' ? '🟡 Jaune' : bibScope === 'violet' ? '🟣 Violet' : '🔴 Rouge'}
                                         </th>
                                         <th className="hidden sm:table-cell px-4 md:px-5 py-4 font-bold text-center">Victoires</th>
                                         <th className="hidden sm:table-cell px-4 md:px-5 py-4 font-bold text-center">Podiums</th>
@@ -731,12 +752,20 @@ export const GlobalRankings = () => {
                                                         if (bibs === 0) return <span className="text-slate-600 font-mono text-xs">—</span>;
                                                         return (
                                                             <span
-                                                                title={effectiveType === 'all' ? `${bibs} course${bibs > 1 ? 's' : ''} disputée${bibs > 1 ? 's' : ''} avec le Dossard Jaune` : `${bibs} course${bibs > 1 ? 's' : ''} disputée${bibs > 1 ? 's' : ''} avec le Dossard Rouge`}
+                                                                title={
+                                                                    bibScope === 'yellow'
+                                                                        ? `${bibs} course${bibs > 1 ? 's' : ''} disputée${bibs > 1 ? 's' : ''} avec le Dossard Jaune`
+                                                                        : bibScope === 'violet'
+                                                                            ? `${bibs} course${bibs > 1 ? 's' : ''} disputée${bibs > 1 ? 's' : ''} avec le Dossard Violet (${effectiveLocation})`
+                                                                            : `${bibs} course${bibs > 1 ? 's' : ''} disputée${bibs > 1 ? 's' : ''} avec le Dossard Rouge`
+                                                                }
                                                                 className={clsx(
                                                                     'inline-flex items-center justify-center gap-1 px-2.5 py-1 rounded-lg font-mono font-black text-xs border',
-                                                                    effectiveType === 'all'
+                                                                    bibScope === 'yellow'
                                                                         ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40'
-                                                                        : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
+                                                                        : bibScope === 'violet'
+                                                                            ? 'bg-violet-500/20 text-violet-300 border-violet-500/40'
+                                                                            : 'bg-rose-500/20 text-rose-300 border-rose-500/40'
                                                                 )}
                                                             >
                                                                 {bibs}

@@ -128,12 +128,12 @@ export const GeneralStats = () => {
         if (c.id !== undefined) compNameMap.set(c.id, c.name);
     });
     const siteBibs = computeBibCarries(events, allRaces, location);
-    const getYellowBibCount = (compId?: number): number => {
+    const getVioletBibCount = (compId?: number): number => {
         if (compId === undefined) return 0;
         const summary = selectedYear === 'all'
             ? siteBibs.totalsByCompetitor.get(compId)
             : siteBibs.bySeason.get(selectedYear)?.byCompetitor.get(compId);
-        return summary?.yellowBibRaces || 0;
+        return summary?.violetBibByLocation[location] ?? summary?.violetBibRaces ?? 0;
     };
     const progressionData = selectedYear !== 'all'
         ? computeSeasonProgression(filteredEvents, allRaces, 7)
@@ -317,7 +317,7 @@ export const GeneralStats = () => {
                             competitorNameMap={compNameMap}
                             title={`Course au Globe ${location} ${selectedYear}`}
                             subtitle={`Évolution des points sur ${progressionData.events.length} événements à ${location}`}
-                            accent="yellow"
+                            accent="violet"
                         />
                     )}
 
@@ -341,7 +341,7 @@ export const GeneralStats = () => {
                                         <th className="px-4 sm:px-6 py-4">Athlète</th>
                                         <th className="hidden md:table-cell px-4 py-4 w-44">Écart visuel</th>
                                         <th className="hidden sm:table-cell px-4 py-4 text-center">Courses</th>
-                                        <th className="hidden md:table-cell px-4 py-4 text-center">🟡 Jaune</th>
+                                        <th className="hidden md:table-cell px-4 py-4 text-center">🟣 Violet</th>
                                         <th className="hidden sm:table-cell px-4 py-4 text-center">Victoires</th>
                                         <th className="hidden sm:table-cell px-4 py-4 text-center">Podiums</th>
                                         <th className="px-4 sm:px-6 py-4 text-right">Points</th>
@@ -350,7 +350,7 @@ export const GeneralStats = () => {
                                 <tbody className="divide-y divide-white/5">
                                     {competitorStats.map((c, idx) => {
                                         const pct = leaderPoints > 0 ? Math.max(5, Math.round((c.totalPoints / leaderPoints) * 100)) : 0;
-                                        const y = getYellowBibCount(c.id);
+                                        const v = getVioletBibCount(c.id);
                                         return (
                                             <tr
                                                 key={c.id}
@@ -386,9 +386,12 @@ export const GeneralStats = () => {
                                                 </td>
                                                 <td className="hidden sm:table-cell px-4 py-4 text-center text-slate-300 font-semibold font-mono">{c.racesCount}</td>
                                                 <td className="hidden md:table-cell px-4 py-4 text-center">
-                                                    {y > 0 ? (
-                                                        <span className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-yellow-500/20 text-yellow-300 border border-yellow-500/40 font-mono font-bold text-xs">
-                                                            {y}
+                                                    {v > 0 ? (
+                                                        <span
+                                                            title={`${v} course${v > 1 ? 's' : ''} disputée${v > 1 ? 's' : ''} avec le Dossard Violet (${location})`}
+                                                            className="inline-flex items-center justify-center px-2.5 py-1 rounded-lg bg-violet-500/20 text-violet-300 border border-violet-500/40 font-mono font-bold text-xs"
+                                                        >
+                                                            {v}
                                                         </span>
                                                     ) : (
                                                         <span className="text-slate-600 text-xs">—</span>

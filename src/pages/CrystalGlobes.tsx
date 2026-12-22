@@ -1,20 +1,36 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { Trophy, Globe, Award, Crown, ArrowLeft, Sparkles, MapPin, Zap } from 'lucide-react';
+import { Trophy, Globe, Award, Crown, ArrowLeft, Sparkles, MapPin, Zap, Shirt } from 'lucide-react';
+import { motion } from 'framer-motion';
 import clsx from 'clsx';
 import { computeAllGlobes } from '../utils/globes';
 import { getFirstName } from '../utils/formatName';
+import { DistinctiveBibsTab } from '../components/DistinctiveBibsTab';
 
 export const CrystalGlobes = () => {
     const navigate = useNavigate();
+    const [searchParams, setSearchParams] = useSearchParams();
 
     const competitors = useLiveQuery(() => db.competitors.toArray());
     const allEvents = useLiveQuery(() => db.events.toArray());
     const allRaces = useLiveQuery(() => db.races.toArray());
 
+    const initialTab = searchParams.get('tab') === 'bibs' ? 'bibs' : 'globes';
+    const [activeTab, setActiveTab] = useState<'globes' | 'bibs'>(initialTab);
     const [selectedYear, setSelectedYear] = useState<number | 'all'>('all');
+
+    useEffect(() => {
+        const param = searchParams.get('tab');
+        if (param === 'bibs') setActiveTab('bibs');
+        else if (param === 'globes') setActiveTab('globes');
+    }, [searchParams]);
+
+    const handleTabChange = (tab: 'globes' | 'bibs') => {
+        setActiveTab(tab);
+        setSearchParams(tab === 'bibs' ? { tab: 'bibs' } : {}, { replace: true });
+    };
 
     if (!competitors || !allEvents || !allRaces) {
         return (
@@ -49,47 +65,104 @@ export const CrystalGlobes = () => {
                             <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
                                 Archives Officielles
                             </span>
-                            <span className="text-xs text-slate-400 font-medium">Saisons closes</span>
+                            <span className="text-xs text-slate-400 font-medium">
+                                {activeTab === 'globes' ? 'Saisons closes' : 'Toutes saisons (en cours incluse)'}
+                            </span>
                         </div>
                         <h1 className="text-3xl md:text-4xl font-black bg-clip-text text-transparent bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-600 flex items-center gap-3 mt-1.5">
                             <Trophy className="w-8 h-8 text-yellow-500 inline-block drop-shadow-[0_0_15px_rgba(234,179,8,0.4)]" />
-                            Tableau des Globes
+                            {activeTab === 'globes' ? 'Tableau des Globes' : 'Dossards Distinctifs'}
                         </h1>
                         <p className="text-slate-400 mt-1 text-sm md:text-base">
-                            Le palmarès officiel des <strong className="text-amber-400">Gros Globes</strong> (N°1 mondial) et des <strong className="text-cyan-400">Petits Globes</strong> (lieux et disciplines).
+                            {activeTab === 'globes' ? (
+                                <>
+                                    Le palmarès officiel des <strong className="text-amber-400">Gros Globes</strong> (N°1 mondial) et des <strong className="text-cyan-400">Petits Globes</strong> (lieux et disciplines).
+                                </>
+                            ) : (
+                                <>
+                                    Historique des <strong className="text-yellow-300">Dossards Jaunes</strong> (Général), <strong className="text-violet-300">Violets</strong> (Lieux) et <strong className="text-rose-300">Rouges</strong> (Disciplines) portés en course.
+                                </>
+                            )}
                         </p>
                     </div>
                 </div>
 
-                {/* Year filter buttons */}
-                <div className="flex items-center gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-white/10 self-start md:self-auto overflow-x-auto max-w-full">
-                    <button
-                        onClick={() => setSelectedYear('all')}
-                        className={clsx(
-                            "px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap",
-                            selectedYear === 'all'
-                                ? "bg-gradient-to-r from-amber-500 to-yellow-600 text-white shadow-lg shadow-amber-500/20"
-                                : "text-slate-400 hover:text-white hover:bg-white/5"
-                        )}
-                    >
-                        Toutes ({pastYears.length})
-                    </button>
-                    {pastYears.map(year => (
+                {/* Page Switcher Tabs (Globes vs Dossards Distinctifs) */}
+                <div className="flex items-center gap-1.5 bg-slate-900/85 p-1.5 rounded-2xl border border-white/10 self-start lg:self-auto shrink-0">
+                    {[
+                        { id: 'globes' as const, label: 'Globes de Cristal', icon: Trophy },
+                        { id: 'bibs' as const, label: 'Dossards Distinctifs', icon: Shirt },
+                    ].map(tab => {
+                        const Icon = tab.icon;
+                        const isActive = activeTab === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                onClick={() => handleTabChange(tab.id)}
+                                className={clsx(
+                                    'relative px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-colors flex items-center gap-2 whitespace-nowrap',
+                                    isActive ? 'text-white' : 'text-slate-400 hover:text-white'
+                                )}
+                            >
+                                {isActive && (
+                                    <motion.div
+                                        layoutId="crystalGlobesTabPill"
+                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                        className={clsx(
+                                            'absolute inset-0 rounded-xl shadow-lg',
+                                            tab.id === 'globes'
+                                                ? 'bg-gradient-to-r from-amber-500 to-yellow-600 shadow-amber-500/20'
+                                                : 'bg-gradient-to-r from-yellow-500 via-violet-500 to-rose-500 shadow-violet-500/20'
+                                        )}
+                                    />
+                                )}
+                                <Icon className="w-4 h-4 relative z-10" />
+                                <span className="relative z-10">{tab.label}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+            </div>
+
+            {activeTab === 'bibs' ? (
+                <DistinctiveBibsTab
+                    competitors={competitors}
+                    allEvents={allEvents}
+                    allRaces={allRaces}
+                />
+            ) : (
+                <>
+                {/* Year filter buttons for Globes */}
+                <div className="flex items-center justify-end">
+                    <div className="flex items-center gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-white/10 overflow-x-auto max-w-full">
                         <button
-                            key={year}
-                            onClick={() => setSelectedYear(year)}
+                            onClick={() => setSelectedYear('all')}
                             className={clsx(
                                 "px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap",
-                                selectedYear === year
+                                selectedYear === 'all'
                                     ? "bg-gradient-to-r from-amber-500 to-yellow-600 text-white shadow-lg shadow-amber-500/20"
                                     : "text-slate-400 hover:text-white hover:bg-white/5"
                             )}
                         >
-                            {year}
+                            Toutes ({pastYears.length})
                         </button>
-                    ))}
+                        {pastYears.map(year => (
+                            <button
+                                key={year}
+                                onClick={() => setSelectedYear(year)}
+                                className={clsx(
+                                    "px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap",
+                                    selectedYear === year
+                                        ? "bg-gradient-to-r from-amber-500 to-yellow-600 text-white shadow-lg shadow-amber-500/20"
+                                        : "text-slate-400 hover:text-white hover:bg-white/5"
+                                )}
+                            >
+                                {year}
+                            </button>
+                        ))}
+                    </div>
                 </div>
-            </div>
 
             {/* Top 3 All-Time Podium */}
             {rankedCompetitors.length > 0 && selectedYear === 'all' && (
@@ -440,6 +513,8 @@ export const CrystalGlobes = () => {
                     );
                 })}
             </div>
+                </>
+            )}
         </div>
     );
 };

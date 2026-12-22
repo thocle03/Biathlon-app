@@ -1,19 +1,77 @@
 import type { BiathlonEvent, Race } from '../db/db';
 import { getEventPoints } from './globes';
 
+export type BibColor = 'yellow' | 'violet' | 'red';
+
+export interface EventBibWearerDetail {
+    competitorId: number;
+    primaryBib: BibColor; // Priority: yellow > violet > red
+    bibs: BibColor[]; // All bibs worn simultaneously in priority order
+}
+
+export interface EventBibRecord {
+    eventId: number;
+    eventName: string;
+    date: Date;
+    year: number;
+    location: string;
+    discipline: string;
+    participantsCount: number;
+    // Actual wearers (participated in this event)
+    yellowWearers: number[];
+    violetWearers: number[];
+    redWearers: number[];
+    // Defending/current leaders who did NOT start this event -> bib remained vacant
+    yellowAbsentLeaders: number[];
+    violetAbsentLeaders: number[];
+    redAbsentLeaders: number[];
+    // True if a leader existed entering the race (false on very first race with no defending champion)
+    yellowHadLeader: boolean;
+    violetHadLeader: boolean;
+    redHadLeader: boolean;
+    // Combined per-athlete view with priority
+    wearerDetails: EventBibWearerDetail[];
+}
+
 export interface CompetitorBibSummary {
     competitorId: number;
     yellowBibRaces: number; // Global #1 carried into a race
-    siteYellowBibRaces: number; // Site #1 carried into a race (when scoped by location)
-    redBibByDiscipline: Record<string, number>; // discipline -> races carried
+    violetBibRaces: number; // Location #1 carried into a race
+    siteYellowBibRaces: number; // Backward-compat alias for violetBibRaces
+    violetBibByLocation: Record<string, number>; // location -> races carried
+    redBibByDiscipline: Record<string, number>; // discipline -> races carried (across all locations)
+    redBibByLocationDiscipline: Record<string, number>; // `${location}___${discipline}` -> races carried
     totalRedBibRaces: number;
+    // Combined / multi-bib metrics
+    anyBibRaces: number; // Distinct races where athlete wore >= 1 bib
+    doubleBibRaces: number; // Races where athlete held >= 2 bibs simultaneously
+    tripleBibRaces: number; // Races where athlete held all 3 bibs (Yellow + Violet + Red)
+    totalBibCarries: number; // yellow + violet + red total carries
+    // Streaks & participation
+    maxYellowStreak: number;
+    maxVioletStreak: number;
+    maxRedStreak: number;
+    totalRacesParticipated: number;
+    // Times athlete held a bib lead but missed the race (vacant)
+    absentAsLeader: {
+        yellow: number;
+        violet: number;
+        red: number;
+    };
 }
 
 export interface BibHistoryBySeason {
     year: number;
     byCompetitor: Map<number, CompetitorBibSummary>;
-    yellowHoldersByEvent: Map<number, Set<number>>; // eventId -> competitorId(s) who wore yellow into this event
-    redHoldersByEvent: Map<number, Set<number>>; // eventId -> competitorId(s) who wore red (discipline) into this event
+    events: EventBibRecord[];
+    yellowHoldersByEvent: Map<number, Set<number>>;
+    violetHoldersByEvent: Map<number, Set<number>>;
+    redHoldersByEvent: Map<number, Set<number>>;
+    vacantCounts: {
+        yellow: number;
+        violet: number;
+        red: number;
+    };
 }
 
 export interface SeasonProgressionPoint {
@@ -77,12 +135,12 @@ function getStandingLeaders(scoresMap: Map<number, RunningEntry>): Set<number> {
     });
 
     const top = entries[0];
-    // Return top leader(s) if completely tied on points + wins + podiums
     const leaders = entries.filter(
         e =>
             e.totalPoints === top.totalPoints &&
             e.wins === top.wins &&
-            e.podiums === top.podiums
+            e.podiums === top.podiums &&
+            e.winsByPriority.every((v, idx) => v === top.winsByPriority[idx])
     );
     return new Set(leaders.map(l => l.competitorId));
 }
@@ -131,14 +189,45 @@ function recordEventResults(
     return gained;
 }
 
+function createEmptySummary(cid: number): CompetitorBibSummary {
+    return {
+        competitorId: cid,
+        yellowBibRaces: 0,
+        violetBibRaces: 0,
+        siteYellowBibRaces: 0,
+        violetBibByLocation: {},
+        redBibByDiscipline: {},
+        redBibByLocationDiscipline: {},
+        totalRedBibRaces: 0,
+        anyBibRaces: 0,
+        doubleBibRaces: 0,
+        tripleBibRaces: 0,
+        totalBibCarries: 0,
+        maxYellowStreak: 0,
+        maxVioletStreak: 0,
+        maxRedStreak: 0,
+        totalRacesParticipated: 0,
+        absentAsLeader: {
+            yellow: 0,
+            violet: 0,
+            red: 0,
+        },
+    };
+}
+
 /**
- * Computes Yellow Bib (overall season leader) and Red Bib (discipline leader) counts
- * carried into races for every season.
+ * Computes all 3 distinctive bibs carried into every completed race across every season:
+ * - Yellow Bib: Global Overall Season Leader (all locations & disciplines)
+ * - Violet Bib: Location Overall Season Leader (all disciplines on ev.location)
+ * - Red Bib: Location + Discipline Season Leader (ev.location + ev.type)
  *
- * Scope options:
- * - If `locationFilter` is omitted/'all', Yellow Bib = Global #1 across all sites, Red Bib = Global discipline #1.
- * - If `locationFilter` is a specific site (e.g. 'Feucherolles'), siteYellowBibRaces & redBibByDiscipline
- *   track leaders strictly within that site's standings.
+ * Rules:
+ * - An athlete wears a bib ONLY if they actually participate in the event.
+ * - If the current leader is absent, the bib stays vacant for that event (nobody inherits it).
+ * - Multi-bib rule: holding Yellow also counts as wearing Violet/Red if the athlete leads those too.
+ *   Visual display priority is strictly: Yellow > Violet > Red.
+ * - Optional `locationFilter`: when specified, restricts the processed events to that location
+ *   (used by legacy site-scoped pages). For complete global + site + discipline tracking, omit `locationFilter`.
  */
 export function computeBibCarries(
     allEvents: BiathlonEvent[],
@@ -147,6 +236,8 @@ export function computeBibCarries(
 ): {
     bySeason: Map<number, BibHistoryBySeason>;
     totalsByCompetitor: Map<number, CompetitorBibSummary>;
+    allEventRecords: EventBibRecord[];
+    totalVacantCounts: { yellow: number; violet: number; red: number };
 } {
     const racesByEvent = new Map<number, Race[]>();
     allRaces.forEach(r => {
@@ -172,105 +263,315 @@ export function computeBibCarries(
 
     const bySeason = new Map<number, BibHistoryBySeason>();
     const totalsByCompetitor = new Map<number, CompetitorBibSummary>();
+    const allEventRecords: EventBibRecord[] = [];
+    const totalVacantCounts = { yellow: 0, violet: 0, red: 0 };
 
     const ensureSummary = (map: Map<number, CompetitorBibSummary>, cid: number): CompetitorBibSummary => {
         let s = map.get(cid);
         if (!s) {
-            s = {
-                competitorId: cid,
-                yellowBibRaces: 0,
-                siteYellowBibRaces: 0,
-                redBibByDiscipline: {},
-                totalRedBibRaces: 0,
-            };
+            s = createEmptySummary(cid);
             map.set(cid, s);
         }
         return s;
     };
 
-    // Track previous season's final champions to wear bibs on Event 1 of next season (World Cup rule)
+    // Career-level running streaks
+    const careerYellowStreak = new Map<number, number>();
+    const careerVioletStreakByLoc = new Map<string, Map<number, number>>();
+    const careerRedStreakByLocDisc = new Map<string, Map<number, number>>();
+
+    // Defending champions from previous season (World Cup rule for Event 1 of each category)
     let defendingYellow = new Set<number>();
-    const defendingRedByDisc = new Map<string, Set<number>>();
+    const defendingVioletByLoc = new Map<string, Set<number>>();
+    const defendingRedByLocDisc = new Map<string, Set<number>>();
 
     years.forEach(year => {
         const yearEvents = completedEvents.filter(e => new Date(e.date).getFullYear() === year);
         const seasonMap = new Map<number, CompetitorBibSummary>();
+        const seasonEvents: EventBibRecord[] = [];
         const yellowHoldersByEvent = new Map<number, Set<number>>();
+        const violetHoldersByEvent = new Map<number, Set<number>>();
         const redHoldersByEvent = new Map<number, Set<number>>();
+        const seasonVacant = { yellow: 0, violet: 0, red: 0 };
+
+        // Season-level running streaks
+        const seasonYellowStreak = new Map<number, number>();
+        const seasonVioletStreakByLoc = new Map<string, Map<number, number>>();
+        const seasonRedStreakByLocDisc = new Map<string, Map<number, number>>();
 
         const overallScores = new Map<number, RunningEntry>();
-        const discScores = new Map<string, Map<number, RunningEntry>>();
+        const locScores = new Map<string, Map<number, RunningEntry>>();
+        const locDiscScores = new Map<string, Map<number, RunningEntry>>();
+
         let overallRaceIndex = 0;
-        const discRaceIndex = new Map<string, number>();
+        const locRaceIndex = new Map<string, number>();
+        const locDiscRaceIndex = new Map<string, number>();
 
         yearEvents.forEach(ev => {
             const evId = ev.id!;
+            const loc = ev.location || 'Feucherolles';
             const disc = ev.type || 'sprint';
+            const locDiscKey = `${loc}___${disc}`;
             const evRaces = racesByEvent.get(evId) || [];
             const participants = new Set(evRaces.map(r => r.competitorId));
 
-            // 1. Determine Yellow Bib wearer(s) entering this race
+            // Track participation counts
+            participants.forEach(cid => {
+                ensureSummary(seasonMap, cid).totalRacesParticipated += 1;
+                ensureSummary(totalsByCompetitor, cid).totalRacesParticipated += 1;
+            });
+
+            // 1. YELLOW BIB (Global Overall)
             const currentYellowLeaders =
                 overallRaceIndex === 0 ? defendingYellow : getStandingLeaders(overallScores);
             const actualYellowWearers = new Set<number>();
+            const yellowAbsent: number[] = [];
+
             currentYellowLeaders.forEach(cid => {
                 if (participants.has(cid)) {
                     actualYellowWearers.add(cid);
                     const s = ensureSummary(seasonMap, cid);
                     const t = ensureSummary(totalsByCompetitor, cid);
                     s.yellowBibRaces += 1;
-                    s.siteYellowBibRaces += 1;
                     t.yellowBibRaces += 1;
-                    t.siteYellowBibRaces += 1;
+                } else {
+                    yellowAbsent.push(cid);
+                    ensureSummary(seasonMap, cid).absentAsLeader.yellow += 1;
+                    ensureSummary(totalsByCompetitor, cid).absentAsLeader.yellow += 1;
                 }
             });
+            if (currentYellowLeaders.size > 0 && actualYellowWearers.size === 0) {
+                seasonVacant.yellow += 1;
+                totalVacantCounts.yellow += 1;
+            }
             yellowHoldersByEvent.set(evId, actualYellowWearers);
 
-            // 2. Determine Red Bib (discipline) wearer(s) entering this race
-            const dIdx = discRaceIndex.get(disc) || 0;
-            if (!discScores.has(disc)) discScores.set(disc, new Map());
-            const currentRedLeaders =
-                dIdx === 0
-                    ? (defendingRedByDisc.get(disc) || new Set<number>())
-                    : getStandingLeaders(discScores.get(disc)!);
+            // Update yellow streaks across all tracked competitors
+            const allYellowTracked = new Set<number>([
+                ...careerYellowStreak.keys(),
+                ...seasonYellowStreak.keys(),
+                ...actualYellowWearers,
+            ]);
+            allYellowTracked.forEach(cid => {
+                if (actualYellowWearers.has(cid)) {
+                    const nextC = (careerYellowStreak.get(cid) || 0) + 1;
+                    const nextS = (seasonYellowStreak.get(cid) || 0) + 1;
+                    careerYellowStreak.set(cid, nextC);
+                    seasonYellowStreak.set(cid, nextS);
+                    const t = ensureSummary(totalsByCompetitor, cid);
+                    const s = ensureSummary(seasonMap, cid);
+                    if (nextC > t.maxYellowStreak) t.maxYellowStreak = nextC;
+                    if (nextS > s.maxYellowStreak) s.maxYellowStreak = nextS;
+                } else {
+                    careerYellowStreak.set(cid, 0);
+                    seasonYellowStreak.set(cid, 0);
+                }
+            });
 
+            // 2. VIOLET BIB (Location Overall)
+            const lIdx = locRaceIndex.get(loc) || 0;
+            if (!locScores.has(loc)) locScores.set(loc, new Map());
+            const currentVioletLeaders =
+                lIdx === 0
+                    ? (defendingVioletByLoc.get(loc) || new Set<number>())
+                    : getStandingLeaders(locScores.get(loc)!);
+            const actualVioletWearers = new Set<number>();
+            const violetAbsent: number[] = [];
+
+            currentVioletLeaders.forEach(cid => {
+                if (participants.has(cid)) {
+                    actualVioletWearers.add(cid);
+                    const s = ensureSummary(seasonMap, cid);
+                    const t = ensureSummary(totalsByCompetitor, cid);
+                    s.violetBibRaces += 1;
+                    s.siteYellowBibRaces += 1;
+                    s.violetBibByLocation[loc] = (s.violetBibByLocation[loc] || 0) + 1;
+                    t.violetBibRaces += 1;
+                    t.siteYellowBibRaces += 1;
+                    t.violetBibByLocation[loc] = (t.violetBibByLocation[loc] || 0) + 1;
+                } else {
+                    violetAbsent.push(cid);
+                    ensureSummary(seasonMap, cid).absentAsLeader.violet += 1;
+                    ensureSummary(totalsByCompetitor, cid).absentAsLeader.violet += 1;
+                }
+            });
+            if (currentVioletLeaders.size > 0 && actualVioletWearers.size === 0) {
+                seasonVacant.violet += 1;
+                totalVacantCounts.violet += 1;
+            }
+            violetHoldersByEvent.set(evId, actualVioletWearers);
+
+            // Update violet streaks for this location
+            if (!careerVioletStreakByLoc.has(loc)) careerVioletStreakByLoc.set(loc, new Map());
+            if (!seasonVioletStreakByLoc.has(loc)) seasonVioletStreakByLoc.set(loc, new Map());
+            const cVMap = careerVioletStreakByLoc.get(loc)!;
+            const sVMap = seasonVioletStreakByLoc.get(loc)!;
+            const allVioletTracked = new Set<number>([...cVMap.keys(), ...sVMap.keys(), ...actualVioletWearers]);
+            allVioletTracked.forEach(cid => {
+                if (actualVioletWearers.has(cid)) {
+                    const nextC = (cVMap.get(cid) || 0) + 1;
+                    const nextS = (sVMap.get(cid) || 0) + 1;
+                    cVMap.set(cid, nextC);
+                    sVMap.set(cid, nextS);
+                    const t = ensureSummary(totalsByCompetitor, cid);
+                    const s = ensureSummary(seasonMap, cid);
+                    if (nextC > t.maxVioletStreak) t.maxVioletStreak = nextC;
+                    if (nextS > s.maxVioletStreak) s.maxVioletStreak = nextS;
+                } else {
+                    cVMap.set(cid, 0);
+                    sVMap.set(cid, 0);
+                }
+            });
+
+            // 3. RED BIB (Location + Discipline)
+            const ldIdx = locDiscRaceIndex.get(locDiscKey) || 0;
+            if (!locDiscScores.has(locDiscKey)) locDiscScores.set(locDiscKey, new Map());
+            const currentRedLeaders =
+                ldIdx === 0
+                    ? (defendingRedByLocDisc.get(locDiscKey) || new Set<number>())
+                    : getStandingLeaders(locDiscScores.get(locDiscKey)!);
             const actualRedWearers = new Set<number>();
+            const redAbsent: number[] = [];
+
             currentRedLeaders.forEach(cid => {
                 if (participants.has(cid)) {
                     actualRedWearers.add(cid);
                     const s = ensureSummary(seasonMap, cid);
                     const t = ensureSummary(totalsByCompetitor, cid);
                     s.redBibByDiscipline[disc] = (s.redBibByDiscipline[disc] || 0) + 1;
+                    s.redBibByLocationDiscipline[locDiscKey] = (s.redBibByLocationDiscipline[locDiscKey] || 0) + 1;
                     s.totalRedBibRaces += 1;
                     t.redBibByDiscipline[disc] = (t.redBibByDiscipline[disc] || 0) + 1;
+                    t.redBibByLocationDiscipline[locDiscKey] = (t.redBibByLocationDiscipline[locDiscKey] || 0) + 1;
                     t.totalRedBibRaces += 1;
+                } else {
+                    redAbsent.push(cid);
+                    ensureSummary(seasonMap, cid).absentAsLeader.red += 1;
+                    ensureSummary(totalsByCompetitor, cid).absentAsLeader.red += 1;
                 }
             });
+            if (currentRedLeaders.size > 0 && actualRedWearers.size === 0) {
+                seasonVacant.red += 1;
+                totalVacantCounts.red += 1;
+            }
             redHoldersByEvent.set(evId, actualRedWearers);
 
-            // 3. Record this event's results into cumulative standings
+            // Update red streaks for this location + discipline
+            if (!careerRedStreakByLocDisc.has(locDiscKey)) careerRedStreakByLocDisc.set(locDiscKey, new Map());
+            if (!seasonRedStreakByLocDisc.has(locDiscKey)) seasonRedStreakByLocDisc.set(locDiscKey, new Map());
+            const cRMap = careerRedStreakByLocDisc.get(locDiscKey)!;
+            const sRMap = seasonRedStreakByLocDisc.get(locDiscKey)!;
+            const allRedTracked = new Set<number>([...cRMap.keys(), ...sRMap.keys(), ...actualRedWearers]);
+            allRedTracked.forEach(cid => {
+                if (actualRedWearers.has(cid)) {
+                    const nextC = (cRMap.get(cid) || 0) + 1;
+                    const nextS = (sRMap.get(cid) || 0) + 1;
+                    cRMap.set(cid, nextC);
+                    sRMap.set(cid, nextS);
+                    const t = ensureSummary(totalsByCompetitor, cid);
+                    const s = ensureSummary(seasonMap, cid);
+                    if (nextC > t.maxRedStreak) t.maxRedStreak = nextC;
+                    if (nextS > s.maxRedStreak) s.maxRedStreak = nextS;
+                } else {
+                    cRMap.set(cid, 0);
+                    sRMap.set(cid, 0);
+                }
+            });
+
+            // 4. Multi-bib summary & priority per athlete for this event
+            const eventWearerIds = new Set<number>([
+                ...actualYellowWearers,
+                ...actualVioletWearers,
+                ...actualRedWearers,
+            ]);
+            const wearerDetails: EventBibWearerDetail[] = [];
+
+            eventWearerIds.forEach(cid => {
+                const bibs: BibColor[] = [];
+                if (actualYellowWearers.has(cid)) bibs.push('yellow');
+                if (actualVioletWearers.has(cid)) bibs.push('violet');
+                if (actualRedWearers.has(cid)) bibs.push('red');
+                if (bibs.length === 0) return;
+
+                wearerDetails.push({
+                    competitorId: cid,
+                    primaryBib: bibs[0], // Priority: yellow > violet > red
+                    bibs,
+                });
+
+                const s = ensureSummary(seasonMap, cid);
+                const t = ensureSummary(totalsByCompetitor, cid);
+                s.anyBibRaces += 1;
+                t.anyBibRaces += 1;
+                s.totalBibCarries += bibs.length;
+                t.totalBibCarries += bibs.length;
+                if (bibs.length >= 2) {
+                    s.doubleBibRaces += 1;
+                    t.doubleBibRaces += 1;
+                }
+                if (bibs.length === 3) {
+                    s.tripleBibRaces += 1;
+                    t.tripleBibRaces += 1;
+                }
+            });
+
+            // Sort wearerDetails by priority (yellow -> violet -> red)
+            const prioOrder: Record<BibColor, number> = { yellow: 0, violet: 1, red: 2 };
+            wearerDetails.sort((a, b) => prioOrder[a.primaryBib] - prioOrder[b.primaryBib]);
+
+            const record: EventBibRecord = {
+                eventId: evId,
+                eventName: ev.name,
+                date: new Date(ev.date),
+                year,
+                location: loc,
+                discipline: disc,
+                participantsCount: participants.size,
+                yellowWearers: Array.from(actualYellowWearers),
+                violetWearers: Array.from(actualVioletWearers),
+                redWearers: Array.from(actualRedWearers),
+                yellowAbsentLeaders: yellowAbsent,
+                violetAbsentLeaders: violetAbsent,
+                redAbsentLeaders: redAbsent,
+                yellowHadLeader: currentYellowLeaders.size > 0,
+                violetHadLeader: currentVioletLeaders.size > 0,
+                redHadLeader: currentRedLeaders.size > 0,
+                wearerDetails,
+            };
+            seasonEvents.push(record);
+            allEventRecords.push(record);
+
+            // 5. Record this event's results into cumulative standings
             recordEventResults(ev, evRaces, overallScores);
-            recordEventResults(ev, evRaces, discScores.get(disc)!);
+            recordEventResults(ev, evRaces, locScores.get(loc)!);
+            recordEventResults(ev, evRaces, locDiscScores.get(locDiscKey)!);
 
             overallRaceIndex += 1;
-            discRaceIndex.set(disc, dIdx + 1);
+            locRaceIndex.set(loc, lIdx + 1);
+            locDiscRaceIndex.set(locDiscKey, ldIdx + 1);
         });
 
         // Update defending champions for the next season
         defendingYellow = getStandingLeaders(overallScores);
-        discScores.forEach((map, disc) => {
-            defendingRedByDisc.set(disc, getStandingLeaders(map));
+        locScores.forEach((map, loc) => {
+            defendingVioletByLoc.set(loc, getStandingLeaders(map));
+        });
+        locDiscScores.forEach((map, locDiscKey) => {
+            defendingRedByLocDisc.set(locDiscKey, getStandingLeaders(map));
         });
 
         bySeason.set(year, {
             year,
             byCompetitor: seasonMap,
+            events: seasonEvents,
             yellowHoldersByEvent,
+            violetHoldersByEvent,
             redHoldersByEvent,
+            vacantCounts: seasonVacant,
         });
     });
 
-    return { bySeason, totalsByCompetitor };
+    return { bySeason, totalsByCompetitor, allEventRecords, totalVacantCounts };
 }
 
 /**
@@ -326,7 +627,6 @@ export function computeSeasonProgression(
         });
     });
 
-    // Final top athletes
     const finalScores = getStandingPoints(running);
     const topCompetitorIds = Object.entries(finalScores)
         .map(([id, pts]) => ({ id: Number(id), pts }))
@@ -345,4 +645,3 @@ export function computeSeasonProgression(
         maxPoints,
     };
 }
-

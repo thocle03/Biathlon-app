@@ -142,6 +142,7 @@ export const Competitors = () => {
                     petitsGlobes: gStats?.petitsGlobesCount || 0,
                     totalGlobes: gStats?.totalGlobes || 0,
                     yellowBibs: bStats?.yellowBibRaces || 0,
+                    violetBibs: bStats?.violetBibRaces || 0,
                     redBibs: bStats?.totalRedBibRaces || 0,
                     formScore: ai?.formScore ?? null,
                     archetype: ai?.archetype,
@@ -354,7 +355,7 @@ export const Competitors = () => {
                                 </div>
 
                                 {/* Globes & Bibs Badges */}
-                                {(c.grosGlobes > 0 || c.petitsGlobes > 0 || c.yellowBibs > 0 || c.redBibs > 0) && (
+                                {(c.grosGlobes > 0 || c.petitsGlobes > 0 || c.yellowBibs > 0 || c.violetBibs > 0 || c.redBibs > 0) && (
                                     <div className="flex flex-wrap gap-1.5">
                                         {c.grosGlobes > 0 && (
                                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-500/40 text-amber-300 text-[11px] font-black">
@@ -369,6 +370,11 @@ export const Competitors = () => {
                                         {c.yellowBibs > 0 && (
                                             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-yellow-500/15 border border-yellow-500/30 text-yellow-300 text-[11px] font-mono font-bold">
                                                 🟡 {c.yellowBibs}
+                                            </span>
+                                        )}
+                                        {c.violetBibs > 0 && (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-violet-500/15 border border-violet-500/30 text-violet-300 text-[11px] font-mono font-bold">
+                                                🟣 {c.violetBibs}
                                             </span>
                                         )}
                                         {c.redBibs > 0 && (
@@ -450,9 +456,10 @@ export const Competitors = () => {
                                             )}
                                         </td>
                                         <td className="p-4 text-center font-mono text-xs">
-                                            {c.yellowBibs > 0 || c.redBibs > 0 ? (
+                                            {c.yellowBibs > 0 || c.violetBibs > 0 || c.redBibs > 0 ? (
                                                 <span className="inline-flex items-center gap-1.5">
                                                     {c.yellowBibs > 0 && <span className="text-yellow-300 font-bold">🟡 {c.yellowBibs}</span>}
+                                                    {c.violetBibs > 0 && <span className="text-violet-300 font-bold">🟣 {c.violetBibs}</span>}
                                                     {c.redBibs > 0 && <span className="text-rose-300 font-bold">🔴 {c.redBibs}</span>}
                                                 </span>
                                             ) : (

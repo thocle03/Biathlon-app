@@ -20,7 +20,7 @@ interface SeasonProgressionChartProps {
     competitorNameMap: Map<number, string>;
     title?: string;
     subtitle?: string;
-    accent?: 'yellow' | 'red';
+    accent?: 'yellow' | 'violet' | 'red';
 }
 
 export const SeasonProgressionChart = ({
@@ -89,7 +89,9 @@ export const SeasonProgressionChart = ({
                         'w-10 h-10 rounded-2xl flex items-center justify-center border',
                         accent === 'red'
                             ? 'bg-rose-500/15 border-rose-500/30 text-rose-400'
-                            : 'bg-yellow-500/15 border-yellow-500/30 text-yellow-400'
+                            : accent === 'violet'
+                                ? 'bg-violet-500/15 border-violet-500/30 text-violet-400'
+                                : 'bg-yellow-500/15 border-yellow-500/30 text-yellow-400'
                     )}>
                         <TrendingUp className="w-5 h-5" />
                     </div>
@@ -103,7 +105,11 @@ export const SeasonProgressionChart = ({
                 <div className="flex items-center gap-2 px-3.5 py-2 rounded-2xl bg-slate-900/70 border border-white/10 text-xs">
                     <span className={clsx(
                         'font-black font-mono px-2 py-0.5 rounded-lg',
-                        accent === 'red' ? 'bg-rose-500/20 text-rose-300' : 'bg-yellow-500/20 text-yellow-300'
+                        accent === 'red'
+                            ? 'bg-rose-500/20 text-rose-300'
+                            : accent === 'violet'
+                                ? 'bg-violet-500/20 text-violet-300'
+                                : 'bg-yellow-500/20 text-yellow-300'
                     )}>
                         {activeEvent.shortLabel}/{events.length}
                     </span>
@@ -158,7 +164,13 @@ export const SeasonProgressionChart = ({
                             y1={padTop}
                             x2={getX(activeIdx)}
                             y2={padTop + plotH}
-                            stroke={accent === 'red' ? 'rgba(244,63,94,0.45)' : 'rgba(250,204,21,0.45)'}
+                            stroke={
+                                accent === 'red'
+                                    ? 'rgba(244,63,94,0.45)'
+                                    : accent === 'violet'
+                                        ? 'rgba(167,139,250,0.45)'
+                                        : 'rgba(250,204,21,0.45)'
+                            }
                             strokeWidth="1.5"
                             strokeDasharray="4 4"
                         />
@@ -270,7 +282,7 @@ export const SeasonProgressionChart = ({
                                     <span className="text-xs font-bold text-white truncate">{row.name}</span>
                                 </span>
                                 {row.isLeader && (
-                                    <Crown className={clsx('w-3.5 h-3.5 shrink-0', accent === 'red' ? 'text-rose-400' : 'text-yellow-400')} />
+                                    <Crown className={clsx('w-3.5 h-3.5 shrink-0', accent === 'red' ? 'text-rose-400' : accent === 'violet' ? 'text-violet-400' : 'text-yellow-400')} />
                                 )}
                             </div>
                             <div className="flex items-baseline justify-between mt-1.5 font-mono">

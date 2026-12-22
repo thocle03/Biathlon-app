@@ -7,7 +7,8 @@ export interface PodiumEntry {
     rank: 1 | 2 | 3;
     firstName: string;
     avatarUrl?: string;
-    bibRole?: 'yellow' | 'red' | null;
+    bibRole?: 'yellow' | 'violet' | 'red' | null;
+    bibRoles?: ('yellow' | 'violet' | 'red')[];
     primaryValue: string;
     secondaryValue?: string;
     onClick: () => void;
@@ -121,7 +122,7 @@ export const VisualPodium = ({
                                     </div>
                                 )}
 
-                                {/* Athlete Name + Bib Dot */}
+                                {/* Athlete Name + Bib Dot(s) */}
                                 <div className="flex items-center justify-center gap-1.5 max-w-full">
                                     <span
                                         className={clsx(
@@ -129,25 +130,47 @@ export const VisualPodium = ({
                                             entry.rank === 1 ? 'text-xl sm:text-2xl' : 'text-lg sm:text-xl',
                                             entry.bibRole === 'yellow'
                                                 ? 'text-yellow-400 drop-shadow-[0_0_10px_rgba(250,204,21,0.35)]'
-                                                : entry.bibRole === 'red'
-                                                    ? 'text-rose-400 drop-shadow-[0_0_10px_rgba(248,113,113,0.35)]'
-                                                    : 'text-white'
+                                                : entry.bibRole === 'violet'
+                                                    ? 'text-violet-400 drop-shadow-[0_0_10px_rgba(167,139,250,0.35)]'
+                                                    : entry.bibRole === 'red'
+                                                        ? 'text-rose-400 drop-shadow-[0_0_10px_rgba(248,113,113,0.35)]'
+                                                        : 'text-white'
                                         )}
                                     >
                                         {entry.firstName}
                                     </span>
-                                    {entry.bibRole === 'yellow' && (
-                                        <span
-                                            className="w-2.5 h-2.5 rounded-full bg-yellow-400 ring-2 ring-yellow-400/30 shrink-0"
-                                            title="Dossard Jaune"
-                                        />
-                                    )}
-                                    {entry.bibRole === 'red' && (
-                                        <span
-                                            className="w-2.5 h-2.5 rounded-full bg-red-500 ring-2 ring-red-500/30 shrink-0"
-                                            title="Dossard Rouge"
-                                        />
-                                    )}
+                                    {(() => {
+                                        const dots = entry.bibRoles && entry.bibRoles.length > 0
+                                            ? entry.bibRoles
+                                            : entry.bibRole
+                                                ? [entry.bibRole]
+                                                : [];
+                                        if (dots.length === 0) return null;
+                                        return (
+                                            <span className="inline-flex items-center gap-1 shrink-0">
+                                                {dots.map(b => (
+                                                    <span
+                                                        key={b}
+                                                        className={clsx(
+                                                            'w-2.5 h-2.5 rounded-full ring-2 shrink-0',
+                                                            b === 'yellow'
+                                                                ? 'bg-yellow-400 ring-yellow-400/30'
+                                                                : b === 'violet'
+                                                                    ? 'bg-violet-400 ring-violet-400/30'
+                                                                    : 'bg-red-500 ring-red-500/30'
+                                                        )}
+                                                        title={
+                                                            b === 'yellow'
+                                                                ? 'Dossard Jaune'
+                                                                : b === 'violet'
+                                                                    ? 'Dossard Violet (Leader du Lieu)'
+                                                                    : 'Dossard Rouge (Leader Discipline)'
+                                                        }
+                                                    />
+                                                ))}
+                                            </span>
+                                        );
+                                    })()}
                                 </div>
 
                                 {/* Chrono & Gap */}
