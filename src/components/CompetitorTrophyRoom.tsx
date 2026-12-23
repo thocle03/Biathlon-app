@@ -4,27 +4,21 @@ import clsx from 'clsx';
 import {
     Trophy,
     Sparkles,
-    Medal,
-    Target,
-    Zap,
     MapPin,
     Calendar,
     ChevronRight,
     X,
-    Timer,
 } from 'lucide-react';
 import type { BiathlonEvent, Race } from '../db/db';
 import type { CompetitorGlobeStats, GlobeAward } from '../utils/globes';
 import type { CompetitorBibSummary } from '../utils/bibs';
 import { getFirstName } from '../utils/formatName';
-import {
-    LocationVictoryTrophySvg,
-    PodiumMedalSvg,
-    SpecialTrophySvg,
-} from './TrophyArtworks';
+import { LocationVictoryTrophySvg } from './TrophyArtworks';
 import {
     CrystalGlobeShowcaseCabinet,
     VictoryTrophiesShowcaseCabinet,
+    MedalsShowcaseCabinet,
+    DistinctionsShowcaseCabinet,
 } from './CrystalGlobeShowcaseCabinet';
 import { GlobeConquestModal } from '../pages/CrystalGlobes';
 
@@ -502,198 +496,30 @@ export const CompetitorTrophyRoom = ({
             )}
 
             {/* =================================================================
-             * ÉTAGÈRE 3 : MÉDAILLES DE PODIUMS (OR · ARGENT · BRONZE)
+             * ÉTAGÈRE 3 : VITRINE 3D DES MÉDAILLES (Rails en laiton brossé)
              * ===============================================================*/}
             {medals.length > 0 && (
-                <section className="rounded-3xl border border-white/10 bg-gradient-to-b from-slate-900/90 to-slate-950 p-6 shadow-xl space-y-5">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-2.5">
-                            <Medal className="w-5 h-5 text-yellow-300" />
-                            <div>
-                                <h3 className="text-lg sm:text-xl font-black text-white">
-                                    Tableau des Médailles ({filteredMedals.length})
-                                </h3>
-                                <p className="text-xs text-slate-400">
-                                    Rubans aux couleurs du site (Émeraude Feucherolles · Glacier Méribel · Turquoise Le Home). Clique pour ouvrir la course.
-                                </p>
-                            </div>
-                        </div>
-
-                        <div className="flex items-center gap-1.5 bg-slate-950/80 p-1 rounded-xl border border-white/10 text-xs">
-                            {([
-                                { id: 'all', label: `Toutes (${medals.length})` },
-                                { id: 1, label: `🥇 ${goldCount}` },
-                                { id: 2, label: `🥈 ${silverCount}` },
-                                { id: 3, label: `🥉 ${bronzeCount}` },
-                            ] as const).map(f => (
-                                <button
-                                    key={String(f.id)}
-                                    type="button"
-                                    onClick={() => setMedalFilter(f.id)}
-                                    className={clsx(
-                                        'px-2.5 py-1 rounded-lg font-bold transition-all cursor-pointer',
-                                        medalFilter === f.id
-                                            ? 'bg-white/15 text-white'
-                                            : 'text-slate-400 hover:text-white'
-                                    )}
-                                >
-                                    {f.label}
-                                </button>
-                            ))}
-                        </div>
-                    </div>
-
-                    <div className="flex flex-wrap gap-3 pb-3">
-                        {filteredMedals.map(m => (
-                            <button
-                                key={m.raceId}
-                                type="button"
-                                onClick={() => navigate(`/events/${m.eventId}`)}
-                                title={`${m.eventName} (${m.location} · ${m.date.toLocaleDateString('fr-FR')}) — #${m.rank} en ${formatClock(m.totalTime)}`}
-                                className="group p-2.5 rounded-2xl bg-white/[0.025] hover:bg-white/[0.08] border border-white/5 hover:border-white/25 flex flex-col items-center w-[98px] transition-all hover:-translate-y-1 cursor-pointer"
-                            >
-                                <div className="transition-transform duration-300 group-hover:scale-110">
-                                    <PodiumMedalSvg rank={m.rank} location={m.location} size={50} />
-                                </div>
-                                <div className="text-[10px] font-black text-white mt-1 truncate w-full text-center">
-                                    {m.location}
-                                </div>
-                                <div className="text-[9px] font-mono text-slate-400">
-                                    {m.year} · {formatClock(m.totalTime)}
-                                </div>
-                            </button>
-                        ))}
-                    </div>
-                    <div className="h-1.5 rounded-full bg-gradient-to-r from-yellow-400/20 via-slate-300/30 to-amber-700/20" />
-                </section>
+                <MedalsShowcaseCabinet
+                    medals={filteredMedals}
+                    allMedalsCount={medals.length}
+                    goldCount={goldCount}
+                    silverCount={silverCount}
+                    bronzeCount={bronzeCount}
+                    medalFilter={medalFilter}
+                    onChangeFilter={setMedalFilter}
+                    onOpenEvent={(eventId) => navigate(`/events/${eventId}`)}
+                />
             )}
 
             {/* =================================================================
-             * ÉTAGÈRE 4 : DISTINCTIONS SPÉCIALES (CIBLES D'OR, RECORDS & DOSSARDS)
+             * ÉTAGÈRE 4 : VITRINE 3D DES DISTINCTIONS (Dossards encadrés + Records & Sans-Faute)
              * ===============================================================*/}
-            {(cleanShoots.length > 0 || activeRecords.length > 0 || (bibTotals && (bibTotals.yellowBibRaces > 0 || bibTotals.violetBibRaces > 0 || bibTotals.totalRedBibRaces > 0))) && (
-                <section className="rounded-3xl border border-cyan-500/25 bg-gradient-to-b from-slate-900/90 via-slate-950 to-slate-950 p-6 shadow-xl space-y-6">
-                    <div className="flex items-center gap-2.5">
-                        <Zap className="w-5 h-5 text-cyan-400" />
-                        <div>
-                            <h3 className="text-lg sm:text-xl font-black text-white">
-                                Distinctions Spéciales, Sans-Faute &amp; Records Actifs
-                            </h3>
-                            <p className="text-xs text-slate-400">
-                                Plaques Cible d&apos;Or (10/10 &amp; 20/20), Chronos Records absolus détenus actuellement et Dossards Distinctifs encadrés.
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* Framed Distinctive Bibs */}
-                    {bibTotals && (bibTotals.yellowBibRaces > 0 || bibTotals.violetBibRaces > 0 || bibTotals.totalRedBibRaces > 0) && (
-                        <div className="space-y-2.5">
-                            <div className="text-xs font-black uppercase tracking-wider text-slate-400">
-                                Dossards Distinctifs Encadrés
-                            </div>
-                            <div className="flex flex-wrap gap-4">
-                                {bibTotals.yellowBibRaces > 0 && (
-                                    <div className="p-3.5 rounded-2xl bg-yellow-500/10 border border-yellow-400/35 flex items-center gap-3.5">
-                                        <SpecialTrophySvg kind="bib_yellow" label={`${bibTotals.yellowBibRaces}×`} size={62} />
-                                        <div>
-                                            <div className="text-xs font-black uppercase text-yellow-300">Dossard Jaune</div>
-                                            <div className="text-lg font-black text-white font-mono">{bibTotals.yellowBibRaces} course{bibTotals.yellowBibRaces > 1 ? 's' : ''}</div>
-                                            <div className="text-[11px] text-slate-400">Leader du Général Mondial</div>
-                                        </div>
-                                    </div>
-                                )}
-                                {bibTotals.violetBibRaces > 0 && (
-                                    <div className="p-3.5 rounded-2xl bg-violet-500/10 border border-violet-400/35 flex items-center gap-3.5">
-                                        <SpecialTrophySvg kind="bib_violet" label={`${bibTotals.violetBibRaces}×`} size={62} />
-                                        <div>
-                                            <div className="text-xs font-black uppercase text-violet-300">Dossard Violet</div>
-                                            <div className="text-lg font-black text-white font-mono">{bibTotals.violetBibRaces} course{bibTotals.violetBibRaces > 1 ? 's' : ''}</div>
-                                            <div className="text-[11px] text-slate-400">Leader Général d&apos;un Site</div>
-                                        </div>
-                                    </div>
-                                )}
-                                {bibTotals.totalRedBibRaces > 0 && (
-                                    <div className="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-400/35 flex items-center gap-3.5">
-                                        <SpecialTrophySvg kind="bib_red" label={`${bibTotals.totalRedBibRaces}×`} size={62} />
-                                        <div>
-                                            <div className="text-xs font-black uppercase text-rose-300">Dossard Rouge</div>
-                                            <div className="text-lg font-black text-white font-mono">{bibTotals.totalRedBibRaces} course{bibTotals.totalRedBibRaces > 1 ? 's' : ''}</div>
-                                            <div className="text-[11px] text-slate-400">Leader de Spécialité</div>
-                                        </div>
-                                    </div>
-                                )}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Active All-Time Site Records */}
-                    {activeRecords.length > 0 && (
-                        <div className="space-y-2.5">
-                            <div className="text-xs font-black uppercase tracking-wider text-cyan-300 flex items-center gap-1.5">
-                                <Timer className="w-3.5 h-3.5" />
-                                <span>Chronos Records Absolus Actuellement Détenus ({activeRecords.length})</span>
-                            </div>
-                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                                {activeRecords.map(rec => (
-                                    <button
-                                        key={rec.id}
-                                        type="button"
-                                        onClick={() => navigate(`/events/${rec.eventId}`)}
-                                        className="p-3.5 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/15 border border-cyan-400/30 flex items-center gap-3.5 text-left transition-all hover:-translate-y-0.5 cursor-pointer group"
-                                    >
-                                        <SpecialTrophySvg kind="site_record" label={rec.kind === 'lap' ? 'TOUR' : rec.kind === 'ski' ? 'SKI' : 'SITE'} size={60} />
-                                        <div className="min-w-0 flex-1">
-                                            <div className="text-[10px] font-black uppercase tracking-wider text-cyan-300 truncate">
-                                                {rec.label} · {rec.location}
-                                            </div>
-                                            <div className="text-xl font-black font-mono text-white group-hover:text-cyan-200">
-                                                {formatClock(rec.timeMs)}
-                                            </div>
-                                            <div className="text-[10px] text-slate-400 truncate">
-                                                {rec.eventName} ({rec.year})
-                                            </div>
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-
-                    {/* Golden Clean-Shoot Plaques */}
-                    {cleanShoots.length > 0 && (
-                        <div className="space-y-2.5">
-                            <div className="text-xs font-black uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
-                                <Target className="w-3.5 h-3.5" />
-                                <span>Plaques Cible d&apos;Or — Sans-Faute ({cleanShoots.length})</span>
-                            </div>
-                            <div className="flex flex-wrap gap-3">
-                                {cleanShoots.map(cs => (
-                                    <button
-                                        key={cs.raceId}
-                                        type="button"
-                                        onClick={() => navigate(`/events/${cs.eventId}`)}
-                                        className="group p-3 rounded-2xl bg-amber-500/10 hover:bg-amber-500/15 border border-amber-400/30 flex flex-col items-center w-[132px] transition-all hover:-translate-y-1 cursor-pointer"
-                                    >
-                                        <div className="transition-transform group-hover:scale-105">
-                                            <SpecialTrophySvg
-                                                kind="clean_shoot"
-                                                label={`${cs.totalShots}/${cs.totalShots}`}
-                                                size={86}
-                                            />
-                                        </div>
-                                        <div className="text-[11px] font-black text-white mt-1 truncate w-full text-center">
-                                            {cs.location} {cs.year}
-                                        </div>
-                                        <div className="text-[10px] font-mono text-amber-200/80">
-                                            #{cs.rank} · {formatClock(cs.totalTime)}
-                                        </div>
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-                    )}
-                </section>
-            )}
+            <DistinctionsShowcaseCabinet
+                bibTotals={bibTotals}
+                activeRecords={activeRecords}
+                cleanShoots={cleanShoots}
+                onOpenEvent={(eventId) => navigate(`/events/${eventId}`)}
+            />
 
             {/* Globe Conquest Inspector Modal */}
             <AnimatePresence>
