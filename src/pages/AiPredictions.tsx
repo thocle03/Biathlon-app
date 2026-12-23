@@ -230,7 +230,7 @@ export const AiPredictions = () => {
                     <div className="grid grid-cols-3 gap-3 shrink-0">
                         <div className="px-4 py-3 rounded-2xl bg-slate-950/60 border border-white/10 text-center">
                             <div className="text-[11px] uppercase font-bold text-violet-300">Simulations</div>
-                            <div className="text-xl md:text-2xl font-black text-white font-mono">2 000</div>
+                            <div className="text-xl md:text-2xl font-black text-white font-mono">5 000</div>
                         </div>
                         <div className="px-4 py-3 rounded-2xl bg-slate-950/60 border border-white/10 text-center">
                             <div className="text-[11px] uppercase font-bold text-cyan-300">Athlètes</div>
@@ -674,7 +674,9 @@ export const AiPredictions = () => {
                                         <Sparkles className="w-5 h-5 text-violet-400" />
                                         Simulation Complète — {DISCIPLINE_LABELS[predType]} à {effectivePredLoc}
                                     </h2>
-                                    <span className="text-xs text-slate-400">Basé sur 2 000 simulations Monte Carlo (vitesse ski + tir couché/debout + variance)</span>
+                                    <span className="text-xs text-slate-400">
+                                        5 000 simulations Monte Carlo (multi-saisons plafonné, normalisation piste, affinité site, endurance, H2H &amp; tir Beta-Binomial)
+                                    </span>
                                 </div>
                                 <div className="overflow-x-auto">
                                     <table className="w-full text-left border-collapse text-sm">
@@ -703,7 +705,7 @@ export const AiPredictions = () => {
                                                             {rp.firstName}
                                                         </div>
                                                         <div className="text-[11px] text-slate-500">
-                                                            {rp.verdict} • {rp.siteRacesCount} course{rp.siteRacesCount > 1 ? 's' : ''} sur ce site
+                                                            {rp.verdict} • {rp.siteRacesCount} course{rp.siteRacesCount > 1 ? 's' : ''} ici • Tir C{rp.predictedProneAcc.toFixed(0)}%/D{rp.predictedStandAcc.toFixed(0)}% • SF {rp.cleanShootProb.toFixed(0)}%
                                                         </div>
                                                     </td>
                                                     <td className="p-4">
@@ -1135,16 +1137,28 @@ export const AiPredictions = () => {
                                         isA={duelResult.skiAdvantage.winnerId === duelResult.a.id}
                                     />
                                     <DuelMetricBox
-                                        label="Avantage Tir Récent"
+                                        label="Avantage Tir sur ce Site"
                                         winnerName={duelResult.shootAdvantage.winnerId === duelResult.a.id ? duelResult.a.firstName : duelResult.b.firstName}
                                         value={`+${duelResult.shootAdvantage.diffPct}% précision`}
                                         isA={duelResult.shootAdvantage.winnerId === duelResult.a.id}
                                     />
                                     <DuelMetricBox
-                                        label="Avantage Forme IA"
-                                        winnerName={duelResult.formAdvantage.winnerId === duelResult.a.id ? duelResult.a.firstName : duelResult.b.firstName}
-                                        value={`+${duelResult.formAdvantage.diffPts} pts forme`}
-                                        isA={duelResult.formAdvantage.winnerId === duelResult.a.id}
+                                        label={duelResult.h2hRecord.total > 0 ? 'Face-à-Face Direct (H2H)' : 'Avantage Forme IA'}
+                                        winnerName={
+                                            duelResult.h2hRecord.total > 0
+                                                ? (duelResult.h2hRecord.aWins >= duelResult.h2hRecord.bWins ? duelResult.a.firstName : duelResult.b.firstName)
+                                                : (duelResult.formAdvantage.winnerId === duelResult.a.id ? duelResult.a.firstName : duelResult.b.firstName)
+                                        }
+                                        value={
+                                            duelResult.h2hRecord.total > 0
+                                                ? `${duelResult.h2hRecord.aWins} – ${duelResult.h2hRecord.bWins} (${duelResult.h2hRecord.total} duels)`
+                                                : `+${duelResult.formAdvantage.diffPts} pts forme`
+                                        }
+                                        isA={
+                                            duelResult.h2hRecord.total > 0
+                                                ? duelResult.h2hRecord.aWins >= duelResult.h2hRecord.bWins
+                                                : duelResult.formAdvantage.winnerId === duelResult.a.id
+                                        }
                                     />
                                 </div>
 

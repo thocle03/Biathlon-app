@@ -19,6 +19,8 @@ import confetti from 'canvas-confetti';
 import toast from 'react-hot-toast';
 import {
     predictRaceOutcome,
+    drawStageHitProb,
+    RACE_WIND_SIGMA,
     type AthleteAiProfile,
     type EnrichedRace,
 } from '../utils/aiEngine';
@@ -60,7 +62,7 @@ interface SimPlayerPerf {
 
 interface SimMatch {
     id: string;
-    roundIdx: number; // 0 = first round, last = final
+    roundIdx: number;
     matchIdx: number;
     label: string;
     isThirdPlace?: boolean;
@@ -100,7 +102,6 @@ export const AiVirtualTournamentTab = ({
     enrichedRaces,
     availableLocations,
 }: AiVirtualTournamentTabProps) => {
-    // Active profiles first, then remaining non-excluded profiles so even 16-player brackets can be filled
     const sortedPool = useMemo(
         () =>
             [...profiles].sort((a, b) => {
@@ -127,7 +128,6 @@ export const AiVirtualTournamentTab = ({
 
     const profileMap = useMemo(() => new Map(profiles.map(p => [p.id, p])), [profiles]);
 
-    // Precompute baseline AI predictions for selected site & discipline
     const basePredMap = useMemo(() => {
         const preds = predictRaceOutcome(
             profiles,
@@ -139,7 +139,6 @@ export const AiVirtualTournamentTab = ({
         return new Map(preds.map(pr => [pr.competitorId, pr]));
     }, [profiles, enrichedRaces, location, discipline]);
 
-    // Empirical penalty loop duration for this location
     const penaltyPerMissMs = useMemo(() => {
         if (discipline === 'individual') return 15000;
         const locRaces = enrichedRaces.filter(r => r.location === location && r.sitePenaltyLoopMs > 0);
@@ -175,43 +174,55 @@ export const AiVirtualTournamentTab = ({
         });
     };
 
-    const simulateAthleteRun = (player: { id: number; firstName: string; seed: number }): SimPlayerPerf => {
-        const prof = profileMap.get(player.id);
+    const simulateAthleteRun = (
+        player: { id: number; firstName: string; seed: number },
+        windShock: number
+    ): SimPlayerPerf => {
         const pred = basePredMap.get(player.id);
         const isIndiv = discipline === 'individual';
 
-        const baseTotalMs = pred?.predictedTotalMs || (isIndiv ? 420000 : 250000);
-        const expectedMisses = pred?.predictedErrors ?? 2.2;
-        const baseCleanRunMs = Math.max(60000, baseTotalMs - expectedMisses * penaltyPerMissMs);
+        const effPenaltyMs = pred?.penaltyPerMissMs ?? penaltyPerMissMs;
+        const baseSkiMs = pred?.predictedSkiMs || (isIndiv ? 380000 : 225000);
+        const baseRangeMs = pred?.predictedCleanRangeMs || (isIndiv ? 78000 : 39000);
+        const baseTotalMs = pred?.predictedTotalMs || (baseSkiMs + baseRangeMs + (isIndiv ? 4 : 2) * effPenaltyMs);
 
-        // Day-to-day ski variance scaled by consistency (allows thrilling upsets!)
-        const consistency = prof?.consistencyScore ?? 65;
-        const sigmaPct = 0.024 + ((100 - consistency) / 100) * 0.022;
-        const skiFactor = 1 + Math.max(-0.08, Math.min(0.09, gaussianRandom() * sigmaPct));
-        const skiAndRangeMs = Math.round(baseCleanRunMs * skiFactor);
+        // Unified calibrated ski & range variance matching predictRaceOutcome
+        const skiStdPct = pred?.skiStdPct ?? 0.044;
+        const skiDraw = Math.max(
+            baseSkiMs * 0.78,
+            baseSkiMs + gaussianRandom() * baseSkiMs * skiStdPct
+        );
+        const shootCount = isIndiv ? 4 : 2;
+        const perVisitMs = baseRangeMs / shootCount;
+        const rangeDraw = Math.max(
+            baseRangeMs * 0.68,
+            baseRangeMs + gaussianRandom() * perVisitMs * 0.10 * Math.sqrt(shootCount)
+        );
+        const skiAndRangeMs = Math.round(skiDraw + rangeDraw);
 
-        const proneP = Math.max(0.25, Math.min(0.97, ((prof?.recentProneAcc ?? 72) + gaussianRandom() * 4) / 100));
-        const standP = Math.max(0.20, Math.min(0.96, ((prof?.recentStandAcc ?? 64) + gaussianRandom() * 5) / 100));
+        const proneBase = Math.max(0.20, Math.min(0.96, (pred?.predictedProneAcc ?? 75) / 100));
+        const standBase = Math.max(0.18, Math.min(0.95, (pred?.predictedStandAcc ?? 67) / 100));
 
         const stageConfigs: { label: string; posture: 'prone' | 'stand'; prob: number }[] = isIndiv
             ? [
-                  { label: 'C1', posture: 'prone', prob: proneP },
-                  { label: 'C2', posture: 'prone', prob: proneP },
-                  { label: 'D1', posture: 'stand', prob: standP },
-                  { label: 'D2', posture: 'stand', prob: standP },
+                  { label: 'C1', posture: 'prone', prob: proneBase },
+                  { label: 'C2', posture: 'prone', prob: proneBase },
+                  { label: 'D1', posture: 'stand', prob: standBase },
+                  { label: 'D2', posture: 'stand', prob: standBase },
               ]
             : [
-                  { label: 'Couché', posture: 'prone', prob: proneP },
-                  { label: 'Debout', posture: 'stand', prob: standP },
+                  { label: 'Couché', posture: 'prone', prob: proneBase },
+                  { label: 'Debout', posture: 'stand', prob: standBase },
               ];
 
         let totalHits = 0;
         let totalMisses = 0;
         const stages = stageConfigs.map(cfg => {
+            const pStage = drawStageHitProb(cfg.prob, Math.random, windShock);
             const targets: boolean[] = [];
             let hits = 0;
             for (let i = 0; i < 5; i++) {
-                const hit = Math.random() < cfg.prob;
+                const hit = Math.random() < pStage;
                 targets.push(hit);
                 if (hit) hits++;
                 else totalMisses++;
@@ -220,7 +231,7 @@ export const AiVirtualTournamentTab = ({
             return { label: cfg.label, posture: cfg.posture, targets, hits };
         });
 
-        const penaltyMs = Math.round(totalMisses * penaltyPerMissMs);
+        const penaltyMs = Math.round(totalMisses * effPenaltyMs);
         const totalMs = skiAndRangeMs + penaltyMs;
 
         return {
@@ -243,7 +254,6 @@ export const AiVirtualTournamentTab = ({
             return;
         }
 
-        // Seed by AI predicted total time on this site+discipline
         const seeded = [...selectedIds]
             .sort((a, b) => (basePredMap.get(a)?.predictedTotalMs || 9e9) - (basePredMap.get(b)?.predictedTotalMs || 9e9))
             .map((id, idx) => ({
@@ -289,15 +299,16 @@ export const AiVirtualTournamentTab = ({
 
     const resolveSingleMatch = (m: SimMatch): SimMatch => {
         if (!m.playerA || !m.playerB || m.winnerId !== undefined) return m;
-        const perfA = simulateAthleteRun(m.playerA);
-        let perfB = simulateAthleteRun(m.playerB);
+        const sharedWindShock = gaussianRandom() * RACE_WIND_SIGMA;
+        const perfA = simulateAthleteRun(m.playerA, sharedWindShock);
+        let perfB = simulateAthleteRun(m.playerB, sharedWindShock);
         if (perfA.totalMs === perfB.totalMs) {
             perfB = { ...perfB, totalMs: perfB.totalMs + 100 };
         }
         const aWon = perfA.totalMs < perfB.totalMs;
         const winner = aWon ? m.playerA : m.playerB;
         const loser = aWon ? m.playerB : m.playerA;
-        const isUpset = winner.seed > loser.seed && (winner.seed - loser.seed >= 2 || perfA.predictedBaseMs !== perfB.predictedBaseMs && (aWon ? perfA.predictedBaseMs > perfB.predictedBaseMs + 3000 : perfB.predictedBaseMs > perfA.predictedBaseMs + 3000));
+        const isUpset = winner.seed > loser.seed && (winner.seed - loser.seed >= 2 || (perfA.predictedBaseMs !== perfB.predictedBaseMs && (aWon ? perfA.predictedBaseMs > perfB.predictedBaseMs + 3000 : perfB.predictedBaseMs > perfA.predictedBaseMs + 3000)));
 
         return {
             ...m,
@@ -328,7 +339,6 @@ export const AiVirtualTournamentTab = ({
             }
         }
 
-        // Populate 3rd place match from semi-final losers
         if (nextThird && totalRounds >= 2) {
             const sfRound = totalRounds - 2;
             const sf0 = byKey.get(`${sfRound}-0`);
@@ -476,7 +486,6 @@ export const AiVirtualTournamentTab = ({
 
     return (
         <div className="space-y-6">
-            {/* Setup Panel */}
             <div className="glass-panel p-5 sm:p-6 rounded-3xl border border-violet-500/25 bg-slate-900/65 space-y-5">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
@@ -514,7 +523,6 @@ export const AiVirtualTournamentTab = ({
                     </div>
                 </div>
 
-                {/* Site, Discipline, Draw Type */}
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-3 border-t border-white/10">
                     <div>
                         <label className="text-[11px] font-bold uppercase tracking-wider text-cyan-300 flex items-center gap-1 mb-2">
@@ -595,7 +603,6 @@ export const AiVirtualTournamentTab = ({
                     </div>
                 </div>
 
-                {/* Participant Selector */}
                 <div className="space-y-2.5 pt-3 border-t border-white/10">
                     <div className="flex items-center justify-between text-xs">
                         <span className="font-bold text-slate-300 flex items-center gap-1.5">
@@ -686,7 +693,6 @@ export const AiVirtualTournamentTab = ({
                 </div>
             </div>
 
-            {/* Champion Banner */}
             {champion && finalMatch && (
                 <div className="p-6 rounded-3xl border border-yellow-400/50 bg-gradient-to-r from-yellow-500/20 via-amber-950/40 to-fuchsia-500/15 shadow-2xl flex flex-col md:flex-row md:items-center justify-between gap-5">
                     <div className="flex items-center gap-4">
@@ -718,7 +724,6 @@ export const AiVirtualTournamentTab = ({
                 </div>
             )}
 
-            {/* Bracket Grid */}
             {matches.length > 0 && (
                 <div className="glass-panel p-5 sm:p-6 rounded-3xl border border-white/10 bg-slate-950/60 overflow-x-auto">
                     <div className="flex gap-6 min-w-max items-stretch">
@@ -765,7 +770,6 @@ export const AiVirtualTournamentTab = ({
                 </div>
             )}
 
-            {/* Shot-by-Shot Duel Inspector */}
             {inspectedMatch && inspectedMatch.perfA && inspectedMatch.perfB && (
                 <div className="glass-panel p-6 rounded-3xl border border-cyan-500/30 bg-slate-900/80 space-y-5">
                     <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-white/10">
@@ -813,7 +817,6 @@ export const AiVirtualTournamentTab = ({
                                         </span>
                                     </div>
 
-                                    {/* Shot-by-shot target racks */}
                                     <div className="space-y-2">
                                         {perf.stages.map((st, sIdx) => (
                                             <div key={sIdx} className="flex items-center justify-between px-3 py-2 rounded-xl bg-black/35 border border-white/5">
