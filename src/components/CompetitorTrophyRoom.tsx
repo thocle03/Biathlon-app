@@ -12,9 +12,6 @@ import {
     ChevronRight,
     X,
     Timer,
-    Mountain,
-    Waves,
-    Trees,
 } from 'lucide-react';
 import type { BiathlonEvent, Race } from '../db/db';
 import type { CompetitorGlobeStats, GlobeAward } from '../utils/globes';
@@ -25,7 +22,10 @@ import {
     PodiumMedalSvg,
     SpecialTrophySvg,
 } from './TrophyArtworks';
-import { CrystalGlobeShowcaseCabinet } from './CrystalGlobeShowcaseCabinet';
+import {
+    CrystalGlobeShowcaseCabinet,
+    VictoryTrophiesShowcaseCabinet,
+} from './CrystalGlobeShowcaseCabinet';
 import { GlobeConquestModal } from '../pages/CrystalGlobes';
 
 interface CompetitorTrophyRoomProps {
@@ -106,38 +106,6 @@ function formatClock(ms?: number | null): string {
     const secs = totalSec % 60;
     const tenths = Math.floor((ms % 1000) / 100);
     return mins > 0 ? `${mins}:${String(secs).padStart(2, '0')}.${tenths}` : `${secs}.${tenths}s`;
-}
-
-function getLocationMeta(loc: string) {
-    const low = (loc || '').toLowerCase();
-    if (low.includes('meribel') || low.includes('méribel')) {
-        return {
-            subtitle: 'Sommet Alpin · Montagne & Altitude',
-            accent: 'text-sky-300',
-            border: 'border-sky-400/30',
-            shelfGlow: 'from-sky-400/35 via-cyan-300/20 to-transparent',
-            badgeBg: 'bg-sky-500/15 border-sky-400/35 text-sky-200',
-            Icon: Mountain,
-        };
-    }
-    if (low.includes('home')) {
-        return {
-            subtitle: 'Côte & Dunes · Mer & Vent',
-            accent: 'text-teal-300',
-            border: 'border-teal-400/30',
-            shelfGlow: 'from-teal-400/35 via-amber-300/20 to-transparent',
-            badgeBg: 'bg-teal-500/15 border-teal-400/35 text-teal-200',
-            Icon: Waves,
-        };
-    }
-    return {
-        subtitle: 'Plaine & Forêt · Terre Historique',
-        accent: 'text-amber-300',
-        border: 'border-amber-400/30',
-        shelfGlow: 'from-amber-400/35 via-emerald-300/20 to-transparent',
-        badgeBg: 'bg-amber-500/15 border-amber-400/35 text-amber-200',
-        Icon: Trees,
-    };
 }
 
 function extractRaceLaps(race: Race, isIndiv: boolean): number[] {
@@ -397,16 +365,6 @@ export const CompetitorTrophyRoom = ({
         [victories, siteFilter]
     );
 
-    const victoriesByLocation = useMemo(() => {
-        const map = new Map<string, VictoryTrophyItem[]>();
-        for (const v of filteredVictories) {
-            const arr = map.get(v.location) || [];
-            arr.push(v);
-            map.set(v.location, arr);
-        }
-        return Array.from(map.entries()).sort((a, b) => b[1].length - a[1].length);
-    }, [filteredVictories]);
-
     const filteredMedals = useMemo(() => {
         return medals
             .filter(m => siteFilter === 'all' || m.location === siteFilter)
@@ -534,84 +492,13 @@ export const CompetitorTrophyRoom = ({
             )}
 
             {/* =================================================================
-             * ÉTAGÈRE 2 : COUPES DE VICTOIRES SCULPTÉES PAR LIEU
+             * ÉTAGÈRE 2 : VITRINE 3D DES VICTOIRES (Toutes coupes réunies sur étagères)
              * ===============================================================*/}
-            {victoriesByLocation.length > 0 && (
-                <section className="space-y-5">
-                    <div className="flex items-center gap-2.5">
-                        <Trophy className="w-5 h-5 text-yellow-400" />
-                        <div>
-                            <h3 className="text-lg sm:text-xl font-black text-white">
-                                Coupes de Victoires par Site ({filteredVictories.length})
-                            </h3>
-                            <p className="text-xs text-slate-400">
-                                Chaque trophée reflète l&apos;identité du lieu (Montagne à Méribel, Vague &amp; Soleil au Home, Lauriers Royaux à Feucherolles).
-                            </p>
-                        </div>
-                    </div>
-
-                    <div className="space-y-5">
-                        {victoriesByLocation.map(([loc, items]) => {
-                            const meta = getLocationMeta(loc);
-                            const LocIcon = meta.Icon;
-
-                            return (
-                                <div
-                                    key={loc}
-                                    className={clsx(
-                                        'rounded-3xl border bg-gradient-to-b from-slate-900/90 via-slate-950/95 to-slate-950 p-5 sm:p-6 shadow-xl',
-                                        meta.border
-                                    )}
-                                >
-                                    <div className="flex flex-wrap items-center justify-between gap-2 mb-5">
-                                        <div className="flex items-center gap-2.5">
-                                            <span className={clsx('p-2 rounded-xl border', meta.badgeBg)}>
-                                                <LocIcon className="w-4 h-4" />
-                                            </span>
-                                            <div>
-                                                <div className={clsx('font-black text-base sm:text-lg', meta.accent)}>
-                                                    {loc} — {items.length} coupe{items.length > 1 ? 's' : ''}
-                                                </div>
-                                                <div className="text-[11px] text-slate-400">{meta.subtitle}</div>
-                                            </div>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 text-[10px] font-bold text-slate-400">
-                                            <span className="w-2 h-2 rounded-full bg-sky-400" /> Sprint
-                                            <span className="w-2 h-2 rounded-full bg-yellow-400 ml-1.5" /> Individuel
-                                            <span className="w-2 h-2 rounded-full bg-purple-400 ml-1.5" /> Poursuite
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3.5 pb-4">
-                                        {items.map(v => (
-                                            <button
-                                                key={v.raceId}
-                                                type="button"
-                                                onClick={() => setInspectedVictory(v)}
-                                                className="group p-3 rounded-2xl bg-white/[0.03] hover:bg-white/[0.08] border border-white/10 hover:border-amber-300/50 flex flex-col items-center text-center transition-all hover:-translate-y-1.5 cursor-pointer"
-                                            >
-                                                <div className="transition-transform duration-300 group-hover:scale-110">
-                                                    <LocationVictoryTrophySvg
-                                                        location={v.location}
-                                                        discipline={v.discipline}
-                                                        size={68}
-                                                    />
-                                                </div>
-                                                <div className="mt-1.5 text-[11px] font-black text-white truncate w-full group-hover:text-amber-300">
-                                                    {v.year} · {DISC_LABELS[v.discipline] || v.discipline}
-                                                </div>
-                                                <div className="text-[10px] font-mono text-slate-400">
-                                                    {formatClock(v.totalTime)}
-                                                </div>
-                                            </button>
-                                        ))}
-                                    </div>
-                                    <div className={clsx('h-2 rounded-full bg-gradient-to-r border border-white/10', meta.shelfGlow)} />
-                                </div>
-                            );
-                        })}
-                    </div>
-                </section>
+            {filteredVictories.length > 0 && (
+                <VictoryTrophiesShowcaseCabinet
+                    victories={filteredVictories}
+                    onInspectVictory={setInspectedVictory}
+                />
             )}
 
             {/* =================================================================
