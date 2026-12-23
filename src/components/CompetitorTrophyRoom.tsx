@@ -4,7 +4,6 @@ import clsx from 'clsx';
 import {
     Trophy,
     Sparkles,
-    Crown,
     Medal,
     Target,
     Zap,
@@ -22,12 +21,11 @@ import type { CompetitorGlobeStats, GlobeAward } from '../utils/globes';
 import type { CompetitorBibSummary } from '../utils/bibs';
 import { getFirstName } from '../utils/formatName';
 import {
-    CrystalGlobeSvg,
     LocationVictoryTrophySvg,
     PodiumMedalSvg,
     SpecialTrophySvg,
-    type CrystalGlobeVariant,
 } from './TrophyArtworks';
+import { CrystalGlobeShowcaseCabinet } from './CrystalGlobeShowcaseCabinet';
 import { GlobeConquestModal } from '../pages/CrystalGlobes';
 
 interface CompetitorTrophyRoomProps {
@@ -526,70 +524,13 @@ export const CompetitorTrophyRoom = ({
             )}
 
             {/* =================================================================
-             * ÉTAGÈRE 1 : GLOBES DE CRISTAL
+             * ÉTAGÈRE 1 : VITRINE 3D PRESTIGE — GLOBES DE CRISTAL
              * ===============================================================*/}
             {wonGlobes.length > 0 && (
-                <section className="relative overflow-hidden rounded-3xl border border-amber-400/30 bg-gradient-to-b from-slate-900/95 via-slate-950 to-slate-950 p-6 sm:p-7 shadow-2xl">
-                    <div className="pointer-events-none absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-amber-400/60 to-transparent" />
-                    <div className="flex flex-wrap items-center justify-between gap-2 mb-6">
-                        <div className="flex items-center gap-2.5">
-                            <Crown className="w-5 h-5 text-amber-400" />
-                            <h3 className="text-lg sm:text-xl font-black text-white">
-                                Étagère Prestige — Globes de Cristal ({wonGlobes.length})
-                            </h3>
-                        </div>
-                        <span className="text-[11px] text-amber-300/80 font-semibold">
-                            Clique sur un globe pour voir le détail de la conquête
-                        </span>
-                    </div>
-
-                    <div className="flex flex-wrap items-end justify-center sm:justify-start gap-5 pb-4">
-                        {wonGlobes.map(g => {
-                            const variant: CrystalGlobeVariant =
-                                g.type === 'gros'
-                                    ? 'gros'
-                                    : g.category === 'location'
-                                        ? 'location'
-                                        : 'discipline';
-                            const isBig = g.type === 'gros';
-
-                            return (
-                                <button
-                                    key={g.id}
-                                    type="button"
-                                    onClick={() => setInspectedGlobe(g)}
-                                    className={clsx(
-                                        'group flex flex-col items-center p-3.5 rounded-2xl border transition-all duration-300 hover:-translate-y-2 cursor-pointer',
-                                        isBig
-                                            ? 'bg-amber-500/10 border-amber-400/40 hover:border-amber-300 hover:shadow-xl hover:shadow-amber-500/20 w-[148px]'
-                                            : variant === 'location'
-                                                ? 'bg-violet-500/10 border-violet-400/30 hover:border-violet-300 w-[132px]'
-                                                : 'bg-rose-500/10 border-rose-400/30 hover:border-rose-300 w-[132px]'
-                                    )}
-                                >
-                                    <div className="transition-transform duration-300 group-hover:scale-110">
-                                        <CrystalGlobeSvg variant={variant} year={g.year} size={isBig ? 94 : 74} />
-                                    </div>
-                                    <div className="mt-2 text-center">
-                                        <div
-                                            className={clsx(
-                                                'text-[10px] font-black uppercase tracking-wider',
-                                                isBig ? 'text-amber-300' : variant === 'location' ? 'text-violet-300' : 'text-rose-300'
-                                            )}
-                                        >
-                                            {isBig ? 'Gros Globe' : g.category === 'location' ? g.location : DISC_LABELS[g.discipline || ''] || g.discipline}
-                                        </div>
-                                        <div className="text-[11px] font-bold text-slate-300 truncate max-w-[116px]">
-                                            {isBig ? `Mondial ${g.year}` : g.category === 'discipline' ? `${g.location} ${g.year}` : `Général ${g.year}`}
-                                        </div>
-                                    </div>
-                                </button>
-                            );
-                        })}
-                    </div>
-                    {/* Illuminated Glass Shelf Bar */}
-                    <div className="h-2.5 rounded-full bg-gradient-to-r from-amber-500/10 via-amber-300/40 to-amber-500/10 border border-amber-300/30 shadow-[0_6px_24px_rgba(250,204,21,0.22)]" />
-                </section>
+                <CrystalGlobeShowcaseCabinet
+                    globes={wonGlobes}
+                    onInspectGlobe={setInspectedGlobe}
+                />
             )}
 
             {/* =================================================================

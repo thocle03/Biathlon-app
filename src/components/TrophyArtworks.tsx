@@ -1,7 +1,10 @@
 import { useId } from 'react';
 
 /* ============================================================================
- * 1. CRYSTAL GLOBE SVG (Gros Globe Doré & Petits Globes Cristal/Violet/Rouge)
+ * 1. CRYSTAL GLOBE SVG (Bohemian 3D Crystal — Clear Cut Glass + Refined Accents)
+ *    - gros: Champagne-Gold Clear Crystal & Gold Crown
+ *    - location: Pure Icy-White Crystal with refined Violet collar & caustic glint
+ *    - discipline: Pure Icy-White Crystal with refined Ruby-Red collar & caustic glint
  * ==========================================================================*/
 export type CrystalGlobeVariant = 'gros' | 'location' | 'discipline' | 'cyan';
 
@@ -17,159 +20,307 @@ export const CrystalGlobeSvg = ({
     className?: string;
 }) => {
     const uid = useId().replace(/:/g, '');
+    const isBig = variant === 'gros';
+
+    // Pure crystal glass body + refined colored accents (never garish full-colored balls!)
     const palette =
         variant === 'gros'
             ? {
-                glow: '#facc15',
-                sphereStart: '#fef08a',
-                sphereMid: '#f59e0b',
-                sphereEnd: '#78350f',
-                facetLight: 'rgba(255,255,255,0.52)',
-                facetDark: 'rgba(120,53,15,0.34)',
-                collar: '#fbbf24',
-                baseTop: '#451a03',
-                baseBot: '#1c1917',
-                plaque: '#facc15',
+                ambientGlow: '#facc15',
+                glassHighlight: '#fffef5',
+                glassMid: '#fde68a',
+                glassEdge: '#b45309',
+                causticColor: '#f59e0b',
+                rimStroke: '#fef08a',
+                metalTop: '#fef3c7',
+                metalMid: '#f59e0b',
+                metalDark: '#78350f',
+                accentBand: '#facc15',
+                accentGlow: '#fde047',
+                plinthTop: '#292524',
+                plinthFront: '#141211',
+                plinthSide: '#0c0a09',
+                plaqueBg: '#f59e0b',
+                plaqueBorder: '#fef08a',
                 plaqueText: '#1c1917',
             }
             : variant === 'location'
                 ? {
-                    glow: '#a855f7',
-                    sphereStart: '#f3e8ff',
-                    sphereMid: '#9333ea',
-                    sphereEnd: '#3b0764',
-                    facetLight: 'rgba(243,232,255,0.55)',
-                    facetDark: 'rgba(59,7,100,0.35)',
-                    collar: '#c084fc',
-                    baseTop: '#2e1065',
-                    baseBot: '#0f172a',
-                    plaque: '#c084fc',
-                    plaqueText: '#0f172a',
+                    ambientGlow: '#a855f7',
+                    glassHighlight: '#ffffff',
+                    glassMid: '#e2e8f0',
+                    glassEdge: '#475569',
+                    causticColor: '#a855f7',
+                    rimStroke: '#e9d5ff',
+                    metalTop: '#f8fafc',
+                    metalMid: '#94a3b8',
+                    metalDark: '#334155',
+                    accentBand: '#9333ea',
+                    accentGlow: '#c084fc',
+                    plinthTop: '#1e1b2e',
+                    plinthFront: '#0f111c',
+                    plinthSide: '#07080f',
+                    plaqueBg: '#1e1b4b',
+                    plaqueBorder: '#c084fc',
+                    plaqueText: '#f3e8ff',
                 }
                 : variant === 'discipline'
                     ? {
-                        glow: '#fb7185',
-                        sphereStart: '#ffe4e6',
-                        sphereMid: '#e11d48',
-                        sphereEnd: '#4c0519',
-                        facetLight: 'rgba(255,228,230,0.52)',
-                        facetDark: 'rgba(76,5,25,0.36)',
-                        collar: '#fda4af',
-                        baseTop: '#4c0519',
-                        baseBot: '#0f172a',
-                        plaque: '#fb7185',
-                        plaqueText: '#0f172a',
+                        ambientGlow: '#f43f5e',
+                        glassHighlight: '#ffffff',
+                        glassMid: '#e2e8f0',
+                        glassEdge: '#475569',
+                        causticColor: '#e11d48',
+                        rimStroke: '#fecdd3',
+                        metalTop: '#f8fafc',
+                        metalMid: '#94a3b8',
+                        metalDark: '#334155',
+                        accentBand: '#e11d48',
+                        accentGlow: '#fb7185',
+                        plinthTop: '#26141c',
+                        plinthFront: '#120b10',
+                        plinthSide: '#090508',
+                        plaqueBg: '#4c0519',
+                        plaqueBorder: '#fb7185',
+                        plaqueText: '#ffe4e6',
                     }
                     : {
-                        glow: '#38bdf8',
-                        sphereStart: '#e0f2fe',
-                        sphereMid: '#0284c7',
-                        sphereEnd: '#082f49',
-                        facetLight: 'rgba(224,242,254,0.55)',
-                        facetDark: 'rgba(8,47,73,0.35)',
-                        collar: '#7dd3fc',
-                        baseTop: '#0c4a6e',
-                        baseBot: '#0f172a',
-                        plaque: '#38bdf8',
-                        plaqueText: '#0f172a',
+                        ambientGlow: '#38bdf8',
+                        glassHighlight: '#ffffff',
+                        glassMid: '#e0f2fe',
+                        glassEdge: '#334155',
+                        causticColor: '#0ea5e9',
+                        rimStroke: '#bae6fd',
+                        metalTop: '#f8fafc',
+                        metalMid: '#94a3b8',
+                        metalDark: '#334155',
+                        accentBand: '#0284c7',
+                        accentGlow: '#38bdf8',
+                        plinthTop: '#0f1e2e',
+                        plinthFront: '#09111a',
+                        plinthSide: '#050a10',
+                        plaqueBg: '#0c4a6e',
+                        plaqueBorder: '#7dd3fc',
+                        plaqueText: '#e0f2fe',
                     };
 
-    const isBig = variant === 'gros';
+    const r = isBig ? 41 : 36;
 
     return (
         <svg
             width={size}
-            height={Math.round(size * 1.18)}
-            viewBox="0 0 120 142"
+            height={Math.round(size * 1.24)}
+            viewBox="0 0 128 158"
             fill="none"
             className={className}
             aria-hidden="true"
         >
             <defs>
-                <radialGradient id={`g-glow-${uid}`} cx="50%" cy="42%" r="50%">
-                    <stop offset="0%" stopColor={palette.glow} stopOpacity={isBig ? '0.42' : '0.32'} />
-                    <stop offset="100%" stopColor={palette.glow} stopOpacity="0" />
+                {/* Soft halo behind crystal */}
+                <radialGradient id={`cg-halo-${uid}`} cx="50%" cy="40%" r="50%">
+                    <stop offset="0%" stopColor={palette.ambientGlow} stopOpacity={isBig ? '0.32' : '0.20'} />
+                    <stop offset="65%" stopColor={palette.ambientGlow} stopOpacity="0.06" />
+                    <stop offset="100%" stopColor={palette.ambientGlow} stopOpacity="0" />
                 </radialGradient>
-                <radialGradient id={`g-sphere-${uid}`} cx="34%" cy="28%" r="68%">
-                    <stop offset="0%" stopColor="#ffffff" />
-                    <stop offset="22%" stopColor={palette.sphereStart} />
-                    <stop offset="62%" stopColor={palette.sphereMid} />
-                    <stop offset="100%" stopColor={palette.sphereEnd} />
+
+                {/* True 3D clear glass sphere gradient */}
+                <radialGradient id={`cg-glass-${uid}`} cx="32%" cy="26%" r="72%">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.98" />
+                    <stop offset="18%" stopColor={palette.glassHighlight} stopOpacity="0.92" />
+                    <stop offset="56%" stopColor={palette.glassMid} stopOpacity={isBig ? '0.88' : '0.78'} />
+                    <stop offset="86%" stopColor={palette.glassEdge} stopOpacity="0.88" />
+                    <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
                 </radialGradient>
-                <linearGradient id={`g-base-${uid}`} x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor={palette.baseTop} />
-                    <stop offset="100%" stopColor={palette.baseBot} />
-                </linearGradient>
-                <linearGradient id={`g-sheen-${uid}`} x1="0" y1="0" x2="1" y2="1">
-                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.85" />
-                    <stop offset="50%" stopColor="#ffffff" stopOpacity="0.1" />
+
+                {/* Subtle internal colored caustic refraction at bottom-right of crystal */}
+                <radialGradient id={`cg-caustic-${uid}`} cx="68%" cy="76%" r="52%">
+                    <stop offset="0%" stopColor={palette.accentGlow} stopOpacity={isBig ? '0.55' : '0.62'} />
+                    <stop offset="48%" stopColor={palette.causticColor} stopOpacity={isBig ? '0.26' : '0.22'} />
+                    <stop offset="100%" stopColor={palette.causticColor} stopOpacity="0" />
+                </radialGradient>
+
+                {/* Top-left bright specular lens highlight */}
+                <linearGradient id={`cg-spec-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+                    <stop offset="55%" stopColor="#ffffff" stopOpacity="0.22" />
                     <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
                 </linearGradient>
-                <clipPath id={`g-clip-${uid}`}>
-                    <circle cx="60" cy="54" r={isBig ? 41 : 36} />
+
+                {/* Brushed metallic neck gradient */}
+                <linearGradient id={`cg-metal-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor={palette.metalDark} />
+                    <stop offset="28%" stopColor={palette.metalTop} />
+                    <stop offset="52%" stopColor={palette.metalMid} />
+                    <stop offset="78%" stopColor={palette.metalTop} />
+                    <stop offset="100%" stopColor={palette.metalDark} />
+                </linearGradient>
+
+                {/* Enameled accent collar ring gradient */}
+                <linearGradient id={`cg-band-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor={palette.plinthSide} />
+                    <stop offset="22%" stopColor={palette.accentBand} />
+                    <stop offset="50%" stopColor={palette.accentGlow} />
+                    <stop offset="78%" stopColor={palette.accentBand} />
+                    <stop offset="100%" stopColor={palette.plinthSide} />
+                </linearGradient>
+
+                {/* 3D Obsidian plinth front gradient */}
+                <linearGradient id={`cg-plinth-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={palette.plinthTop} />
+                    <stop offset="100%" stopColor={palette.plinthFront} />
+                </linearGradient>
+
+                <clipPath id={`cg-clip-${uid}`}>
+                    <circle cx="64" cy="58" r={r} />
                 </clipPath>
             </defs>
 
-            {/* Ambient Halo */}
-            <circle cx="60" cy="54" r="56" fill={`url(#g-glow-${uid})`} />
+            {/* Ambient aura */}
+            <circle cx="64" cy="58" r="58" fill={`url(#cg-halo-${uid})`} />
 
-            {/* Crown gleam for Gros Globe */}
+            {/* Subtle sculpted golden crown crest for Gros Globe */}
             {isBig && (
-                <g opacity="0.9">
-                    <path d="M48 11 L52 4 L56 9 L60 2 L64 9 L68 4 L72 11 Z" fill="#fde047" stroke="#f59e0b" strokeWidth="1" />
+                <g>
+                    <path
+                        d="M50 14 L54 6 L59 11 L64 3 L69 11 L74 6 L78 14 Z"
+                        fill={`url(#cg-metal-${uid})`}
+                        stroke="#fef08a"
+                        strokeWidth="0.9"
+                        strokeLinejoin="round"
+                    />
+                    <circle cx="64" cy="3" r="1.8" fill="#ffffff" />
                 </g>
             )}
 
-            {/* Main Crystal Sphere */}
+            {/* Main 3D Crystal Sphere Base */}
             <circle
-                cx="60"
-                cy="54"
-                r={isBig ? 41 : 36}
-                fill={`url(#g-sphere-${uid})`}
-                stroke={palette.collar}
-                strokeWidth="1.6"
+                cx="64"
+                cy="58"
+                r={r}
+                fill={`url(#cg-glass-${uid})`}
+                stroke={palette.rimStroke}
+                strokeOpacity="0.7"
+                strokeWidth="1.4"
             />
 
-            {/* Crystal Diamond Facets & Meridians clipped inside sphere */}
-            <g clipPath={`url(#g-clip-${uid})`}>
-                {/* Facet polygons */}
-                <polygon points="60,12 85,34 60,54 35,34" fill={palette.facetLight} opacity="0.55" />
-                <polygon points="60,54 96,54 85,84 60,96" fill={palette.facetDark} opacity="0.5" />
-                <polygon points="60,54 24,54 35,84 60,96" fill={palette.facetDark} opacity="0.32" />
-                <polygon points="35,34 60,54 24,54 20,30" fill={palette.facetLight} opacity="0.28" />
-                <polygon points="85,34 100,30 96,54 60,54" fill={palette.facetLight} opacity="0.22" />
+            {/* Internal Crystal Cut Facets, Etchings & Caustic Refraction */}
+            <g clipPath={`url(#cg-clip-${uid})`}>
+                {/* Colored internal caustic refraction (refined accent — NOT painted solid!) */}
+                <circle cx="64" cy="58" r={r} fill={`url(#cg-caustic-${uid})`} />
 
-                {/* Meridian & latitude crystal etchings */}
-                <ellipse cx="60" cy="54" rx="20" ry={isBig ? 41 : 36} stroke="rgba(255,255,255,0.45)" strokeWidth="1.1" fill="none" />
-                <ellipse cx="60" cy="54" rx={isBig ? 41 : 36} ry="14" stroke="rgba(255,255,255,0.4)" strokeWidth="1.1" fill="none" />
-                <line x1="60" y1="12" x2="60" y2="96" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
-                <line x1="18" y1="54" x2="102" y2="54" stroke="rgba(255,255,255,0.35)" strokeWidth="1" />
+                {/* Upper-left crystal diamond cut facets */}
+                <polygon points="64,16 88,36 64,56 40,36" fill="#ffffff" fillOpacity="0.24" />
+                <polygon points="40,36 64,56 32,64 22,44" fill="#ffffff" fillOpacity="0.14" />
+                <polygon points="88,36 106,44 96,64 64,56" fill="#0f172a" fillOpacity="0.18" />
+                <polygon points="64,56 96,64 84,92 64,100" fill="#0f172a" fillOpacity="0.28" />
+                <polygon points="64,56 32,64 44,92 64,100" fill="#0f172a" fillOpacity="0.16" />
 
-                {/* Biathlon 5 targets etched softly on equator */}
+                {/* Frosted-glass globe meridians & parallels */}
+                <ellipse cx="64" cy="58" rx="18" ry={r} stroke="rgba(255,255,255,0.48)" strokeWidth="0.95" fill="none" />
+                <ellipse cx="64" cy="58" rx="31" ry={r} stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" fill="none" />
+                <ellipse cx="64" cy="58" rx={r} ry="13" stroke="rgba(255,255,255,0.42)" strokeWidth="0.95" fill="none" />
+                <ellipse cx="64" cy="40" rx={r * 0.88} ry="7" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" fill="none" />
+                <ellipse cx="64" cy="76" rx={r * 0.88} ry="7" stroke="rgba(255,255,255,0.25)" strokeWidth="0.8" fill="none" />
+
+                {/* 5 Etched Biathlon Targets across the crystal equator */}
                 {[-16, -8, 0, 8, 16].map((dx, i) => (
-                    <circle key={i} cx={60 + dx} cy="54" r="2.2" fill="#ffffff" opacity="0.88" />
+                    <g key={i}>
+                        <circle cx={64 + dx} cy="58" r="2.6" fill="#ffffff" fillOpacity="0.92" />
+                        <circle cx={64 + dx} cy="58" r="3.6" stroke={palette.accentGlow} strokeOpacity="0.6" strokeWidth="0.6" fill="none" />
+                    </g>
                 ))}
 
-                {/* Diagonal Specular Glass Reflection */}
-                <ellipse cx="44" cy="36" rx="16" ry="9" transform="rotate(-32 44 36)" fill={`url(#g-sheen-${uid})`} />
+                {/* Curved specular window reflection (gives real 3D glass ball realism) */}
+                <ellipse
+                    cx="46"
+                    cy="37"
+                    rx="17"
+                    ry="9.5"
+                    transform="rotate(-34 46 37)"
+                    fill={`url(#cg-spec-${uid})`}
+                />
+                {/* Secondary bottom rim bounce light */}
+                <path
+                    d="M42 89 Q64 98 88 86"
+                    stroke={palette.accentGlow}
+                    strokeOpacity="0.72"
+                    strokeWidth="2.4"
+                    strokeLinecap="round"
+                    fill="none"
+                />
             </g>
 
-            {/* Sparkle Star */}
-            <path d="M84 22 L86 27 L91 29 L86 31 L84 36 L82 31 L77 29 L82 27 Z" fill="#ffffff" opacity="0.92" />
+            {/* Crisp outer glass specular glint */}
+            <path d="M88 26 L90 31 L95 33 L90 35 L88 40 L86 35 L81 33 L86 31 Z" fill="#ffffff" opacity="0.92" />
 
-            {/* Sculpted Metallic Collar & Neck */}
-            <path d="M44 93 Q60 99 76 93 L72 103 Q60 107 48 103 Z" fill={palette.collar} stroke="#ffffff" strokeOpacity="0.35" strokeWidth="0.8" />
-            <rect x="46" y="102" width="28" height="4" rx="2" fill={palette.sphereEnd} />
+            {/* Sculpted 3D Brushed Metal Cradle & Neck */}
+            <path
+                d="M45 96 Q64 103 83 96 L77 107 Q64 111 51 107 Z"
+                fill={`url(#cg-metal-${uid})`}
+                stroke="#ffffff"
+                strokeOpacity="0.35"
+                strokeWidth="0.7"
+            />
+            {/* Refined Colored Enamel Ring Collar (the key violet/red/gold signature!) */}
+            <rect
+                x="47"
+                y="107"
+                width="34"
+                height="5.5"
+                rx="2.75"
+                fill={`url(#cg-band-${uid})`}
+                stroke={palette.accentGlow}
+                strokeOpacity="0.65"
+                strokeWidth="0.7"
+            />
 
-            {/* Marble / Obsidian Pedestal */}
-            <path d="M36 106 L84 106 L94 134 L26 134 Z" fill={`url(#g-base-${uid})`} stroke={palette.collar} strokeOpacity="0.55" strokeWidth="1.2" />
-            <rect x="22" y="132" width="76" height="7" rx="3.5" fill={palette.baseBot} stroke={palette.collar} strokeOpacity="0.65" strokeWidth="1" />
+            {/* 3D Beveled Obsidian Marble Plinth */}
+            {/* Top 3D bevel face */}
+            <polygon
+                points="38,113 90,113 98,120 30,120"
+                fill={palette.plinthTop}
+                stroke="#ffffff"
+                strokeOpacity="0.16"
+                strokeWidth="0.8"
+            />
+            {/* Main plinth front face */}
+            <polygon
+                points="30,120 98,120 103,146 25,146"
+                fill={`url(#cg-plinth-${uid})`}
+                stroke="#ffffff"
+                strokeOpacity="0.12"
+                strokeWidth="0.9"
+            />
+            {/* Thin colored luminous accent line along plinth edge */}
+            <line x1="30" y1="120" x2="98" y2="120" stroke={palette.accentGlow} strokeOpacity="0.85" strokeWidth="1.5" />
 
-            {/* Engraved Nameplate */}
-            <rect x="40" y="113" width="40" height="14" rx="3" fill={palette.plaque} />
+            {/* Plinth Foot Step */}
+            <rect
+                x="20"
+                y="145"
+                width="88"
+                height="7.5"
+                rx="3"
+                fill={palette.plinthSide}
+                stroke={palette.metalMid}
+                strokeOpacity="0.45"
+                strokeWidth="1"
+            />
+
+            {/* Engraved Metallic Nameplate */}
+            <rect
+                x="42"
+                y="126"
+                width="44"
+                height="14"
+                rx="2.5"
+                fill={palette.plaqueBg}
+                stroke={palette.plaqueBorder}
+                strokeWidth="1"
+            />
             <text
-                x="60"
-                y="123.5"
+                x="64"
+                y="136.2"
                 textAnchor="middle"
                 fill={palette.plaqueText}
                 fontSize="9.5"
@@ -546,3 +697,4 @@ export const SpecialTrophySvg = ({
         </svg>
     );
 };
+
