@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
 import { TargetRackInput, buildShootingScore, targetsFromShootingScore } from '../components/TargetRackInput';
+import { LiveTvTelemetry, LiveTvToggleButton, useLiveTvHudOption } from '../components/LiveTvTelemetry';
 
 const formatTime = (ms: number) => {
     if (ms < 0) return "00:00.0";
@@ -34,6 +35,7 @@ export const PursuitRace = () => {
     const [now, setNow] = useState(Date.now());
     const [soundOn, setSoundOn] = useState<boolean>(isSoundEnabled);
     const [masterCountdown, setMasterCountdown] = useState<number | null>(null);
+    const { tvHudEnabled, toggleTvHud } = useLiveTvHudOption();
 
     // Track staggered countdown beeps & manual start undo so they don't repeat or immediately auto-restart
     const firedCuesRef = useRef<Set<string>>(new Set());
@@ -235,6 +237,7 @@ export const PursuitRace = () => {
                 </div>
 
                 <div className="flex items-center gap-2">
+                    <LiveTvToggleButton enabled={tvHudEnabled} onToggle={toggleTvHud} />
                     <button
                         onClick={toggleSound}
                         className={clsx(
@@ -341,7 +344,10 @@ export const PursuitRace = () => {
 
                             return (
                                 <tr key={race.id} className={clsx("hover:bg-white/5 transition-colors", rowClass)}>
-                                    <td className="p-4 font-bold text-lg">{getFirstName(c.name)}</td>
+                                    <td className="p-4">
+                                        <div className="font-bold text-lg">{getFirstName(c.name)}</div>
+                                        <LiveTvTelemetry enabled={tvHudEnabled} race={race} mode="pursuit" compact />
+                                    </td>
                                     <td className="p-4">
                                         {!event.startTime ? (
                                             <input
@@ -395,7 +401,8 @@ export const PursuitRace = () => {
                                                 <button
                                                     onClick={() => handleSplit(race, phase)}
                                                     className={clsx(
-                                                        "px-4 py-2 rounded-lg font-bold text-sm shadow flex items-center gap-2",
+                                                        "rounded-lg font-bold shadow flex items-center gap-2",
+                                                        tvHudEnabled ? "px-5 py-3.5 text-base ring-2 ring-white/25" : "px-4 py-2 text-sm",
                                                         phase === 'ready' ? "bg-emerald-500 hover:bg-emerald-400 text-white" :
                                                             phase === 'finish' ? "bg-amber-500 hover:bg-amber-400 text-white" :
                                                                 "bg-blue-600 hover:bg-blue-500 text-white"

@@ -1,13 +1,36 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db/db';
-import { Trophy, Globe, Award, Crown, ArrowLeft, Sparkles, MapPin, Zap, Shirt } from 'lucide-react';
-import { motion } from 'framer-motion';
+import {
+    Trophy,
+    Globe,
+    Award,
+    Crown,
+    ArrowLeft,
+    Sparkles,
+    MapPin,
+    Zap,
+    Shirt,
+    X,
+    Calendar,
+    ChevronRight,
+    Flame,
+    BarChart3,
+} from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
-import { computeAllGlobes } from '../utils/globes';
+import { computeAllGlobes, type GlobeAward } from '../utils/globes';
 import { getFirstName } from '../utils/formatName';
 import { DistinctiveBibsTab } from '../components/DistinctiveBibsTab';
+import { CrystalGlobeSvg, type CrystalGlobeVariant } from '../components/TrophyArtworks';
+
+function getGlobeVariant(g: GlobeAward): CrystalGlobeVariant {
+    if (g.type === 'gros') return 'gros';
+    if (g.category === 'location') return 'location';
+    if (g.category === 'discipline') return 'discipline';
+    return 'cyan';
+}
 
 export const CrystalGlobes = () => {
     const navigate = useNavigate();
@@ -20,6 +43,7 @@ export const CrystalGlobes = () => {
     const initialTab = searchParams.get('tab') === 'bibs' ? 'bibs' : 'globes';
     const [activeTab, setActiveTab] = useState<'globes' | 'bibs'>(initialTab);
     const [selectedYear, setSelectedYear] = useState<number | 'all'>('all');
+    const [inspectedGlobe, setInspectedGlobe] = useState<GlobeAward | null>(null);
 
     useEffect(() => {
         const param = searchParams.get('tab');
@@ -32,97 +56,138 @@ export const CrystalGlobes = () => {
         setSearchParams(tab === 'bibs' ? { tab: 'bibs' } : {}, { replace: true });
     };
 
-    if (!competitors || !allEvents || !allRaces) {
+    const globesResult = useMemo(() => {
+        if (!competitors || !allEvents || !allRaces) return null;
+        return computeAllGlobes(competitors, allEvents, allRaces);
+    }, [competitors, allEvents, allRaces]);
+
+    if (!competitors || !allEvents || !allRaces || !globesResult) {
         return (
             <div className="flex items-center justify-center min-h-[50vh]">
-                <div className="text-slate-400 animate-pulse text-lg">Chargement du palmarès des globes...</div>
+                <div className="text-slate-400 animate-pulse text-lg">Ouverture de la Salle des Globes...</div>
             </div>
         );
     }
 
-    const { pastYears, globesByYear, competitorStats } = computeAllGlobes(competitors, allEvents, allRaces);
-
-    // Filtered years
+    const { pastYears, allGlobes, globesByYear, competitorStats } = globesResult;
     const displayYears = selectedYear === 'all' ? pastYears : pastYears.filter(y => y === selectedYear);
-
-    // Competitors who have won at least 1 globe or 1 victory
     const rankedCompetitors = competitorStats.filter(c => c.totalGlobes > 0 || c.totalWins > 0);
+    const globeWinners = competitorStats.filter(c => c.totalGlobes > 0);
+    const totalGlobesAwarded = allGlobes.length;
+    const totalGrosGlobes = allGlobes.filter(g => g.type === 'gros').length;
+    const totalPetitsGlobes = allGlobes.filter(g => g.type === 'petit').length;
+    const maxTotalGlobes = Math.max(1, ...globeWinners.map(c => c.totalGlobes));
 
     return (
         <div className="space-y-10 pb-20 max-w-6xl mx-auto">
-            {/* Header */}
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6 pb-6 border-b border-white/10">
-                <div className="flex items-center gap-4">
-                    <button
-                        onClick={() => navigate(-1)}
-                        className="p-2.5 hover:bg-white/10 rounded-xl transition-all border border-white/5 shadow-md group shrink-0"
-                        title="Retour"
-                    >
-                        <ArrowLeft className="w-5 h-5 text-slate-400 group-hover:text-white" />
-                    </button>
-                    <div>
-                        <div className="flex items-center gap-2.5">
-                            <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-500/30">
-                                Archives Officielles
-                            </span>
-                            <span className="text-xs text-slate-400 font-medium">
-                                {activeTab === 'globes' ? 'Saisons closes' : 'Toutes saisons (en cours incluse)'}
-                            </span>
+            {/* Museum Hero Header */}
+            <div className="relative overflow-hidden rounded-3xl border border-amber-500/25 bg-gradient-to-br from-slate-950 via-amber-950/25 to-slate-900 p-6 sm:p-8 shadow-2xl">
+                <div className="pointer-events-none absolute -top-24 -right-24 w-80 h-80 rounded-full bg-amber-500/15 blur-3xl" />
+                <div className="pointer-events-none absolute -bottom-24 -left-24 w-72 h-72 rounded-full bg-violet-500/10 blur-3xl" />
+
+                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                    <div className="flex items-start sm:items-center gap-4">
+                        <button
+                            type="button"
+                            onClick={() => navigate(-1)}
+                            className="p-2.5 hover:bg-white/10 rounded-xl transition-all border border-white/10 shadow-md group shrink-0 cursor-pointer"
+                            title="Retour"
+                        >
+                            <ArrowLeft className="w-5 h-5 text-slate-400 group-hover:text-white" />
+                        </button>
+                        <div>
+                            <div className="flex flex-wrap items-center gap-2">
+                                <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/40 inline-flex items-center gap-1">
+                                    <Sparkles className="w-3 h-3" />
+                                    Salle des Trophées Officielle
+                                </span>
+                                <span className="text-xs text-slate-400 font-medium">
+                                    {activeTab === 'globes'
+                                        ? `${pastYears.length} saisons closes · ${totalGlobesAwarded} globes décernés`
+                                        : 'Toutes saisons (en cours incluse)'}
+                                </span>
+                            </div>
+                            <h1 className="text-3xl md:text-4xl font-black bg-clip-text text-transparent bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-500 mt-1.5">
+                                {activeTab === 'globes' ? 'Vitrine des Globes de Cristal' : 'Dossards Distinctifs'}
+                            </h1>
+                            <p className="text-slate-400 mt-1 text-sm md:text-base max-w-2xl">
+                                {activeTab === 'globes' ? (
+                                    <>
+                                        Clique sur n&apos;importe quel <strong className="text-amber-300">Gros Globe</strong> ou{' '}
+                                        <strong className="text-violet-300">Petit Globe</strong> pour revivre la conquête complète de la saison.
+                                    </>
+                                ) : (
+                                    <>
+                                        Historique des <strong className="text-yellow-300">Dossards Jaunes</strong> (Général),{' '}
+                                        <strong className="text-violet-300">Violets</strong> (Lieux) et{' '}
+                                        <strong className="text-rose-300">Rouges</strong> (Disciplines) portés en course.
+                                    </>
+                                )}
+                            </p>
                         </div>
-                        <h1 className="text-3xl md:text-4xl font-black bg-clip-text text-transparent bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-600 flex items-center gap-3 mt-1.5">
-                            <Trophy className="w-8 h-8 text-yellow-500 inline-block drop-shadow-[0_0_15px_rgba(234,179,8,0.4)]" />
-                            {activeTab === 'globes' ? 'Tableau des Globes' : 'Dossards Distinctifs'}
-                        </h1>
-                        <p className="text-slate-400 mt-1 text-sm md:text-base">
-                            {activeTab === 'globes' ? (
-                                <>
-                                    Le palmarès officiel des <strong className="text-amber-400">Gros Globes</strong> (N°1 mondial) et des <strong className="text-cyan-400">Petits Globes</strong> (lieux et disciplines).
-                                </>
-                            ) : (
-                                <>
-                                    Historique des <strong className="text-yellow-300">Dossards Jaunes</strong> (Général), <strong className="text-violet-300">Violets</strong> (Lieux) et <strong className="text-rose-300">Rouges</strong> (Disciplines) portés en course.
-                                </>
-                            )}
-                        </p>
+                    </div>
+
+                    {/* Page Switcher Tabs (Globes vs Dossards Distinctifs) */}
+                    <div className="flex items-center gap-1.5 bg-slate-950/85 p-1.5 rounded-2xl border border-white/10 self-start lg:self-auto shrink-0">
+                        {[
+                            { id: 'globes' as const, label: 'Globes de Cristal', icon: Trophy },
+                            { id: 'bibs' as const, label: 'Dossards Distinctifs', icon: Shirt },
+                        ].map(tab => {
+                            const Icon = tab.icon;
+                            const isActive = activeTab === tab.id;
+                            return (
+                                <button
+                                    key={tab.id}
+                                    type="button"
+                                    onClick={() => handleTabChange(tab.id)}
+                                    className={clsx(
+                                        'relative px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-colors flex items-center gap-2 whitespace-nowrap cursor-pointer',
+                                        isActive ? 'text-white' : 'text-slate-400 hover:text-white'
+                                    )}
+                                >
+                                    {isActive && (
+                                        <motion.div
+                                            layoutId="crystalGlobesTabPill"
+                                            transition={{ type: 'spring', stiffness: 420, damping: 32 }}
+                                            className={clsx(
+                                                'absolute inset-0 rounded-xl shadow-lg',
+                                                tab.id === 'globes'
+                                                    ? 'bg-gradient-to-r from-amber-500 to-yellow-600 shadow-amber-500/20'
+                                                    : 'bg-gradient-to-r from-yellow-500 via-violet-500 to-rose-500 shadow-violet-500/20'
+                                            )}
+                                        />
+                                    )}
+                                    <Icon className="w-4 h-4 relative z-10" />
+                                    <span className="relative z-10">{tab.label}</span>
+                                </button>
+                            );
+                        })}
                     </div>
                 </div>
 
-                {/* Page Switcher Tabs (Globes vs Dossards Distinctifs) */}
-                <div className="flex items-center gap-1.5 bg-slate-900/85 p-1.5 rounded-2xl border border-white/10 self-start lg:self-auto shrink-0">
-                    {[
-                        { id: 'globes' as const, label: 'Globes de Cristal', icon: Trophy },
-                        { id: 'bibs' as const, label: 'Dossards Distinctifs', icon: Shirt },
-                    ].map(tab => {
-                        const Icon = tab.icon;
-                        const isActive = activeTab === tab.id;
-                        return (
-                            <button
-                                key={tab.id}
-                                type="button"
-                                onClick={() => handleTabChange(tab.id)}
-                                className={clsx(
-                                    'relative px-4 py-2.5 rounded-xl text-xs sm:text-sm font-black transition-colors flex items-center gap-2 whitespace-nowrap',
-                                    isActive ? 'text-white' : 'text-slate-400 hover:text-white'
-                                )}
-                            >
-                                {isActive && (
-                                    <motion.div
-                                        layoutId="crystalGlobesTabPill"
-                                        transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                                        className={clsx(
-                                            'absolute inset-0 rounded-xl shadow-lg',
-                                            tab.id === 'globes'
-                                                ? 'bg-gradient-to-r from-amber-500 to-yellow-600 shadow-amber-500/20'
-                                                : 'bg-gradient-to-r from-yellow-500 via-violet-500 to-rose-500 shadow-violet-500/20'
-                                        )}
-                                    />
-                                )}
-                                <Icon className="w-4 h-4 relative z-10" />
-                                <span className="relative z-10">{tab.label}</span>
-                            </button>
-                        );
-                    })}
-                </div>
+                {/* Quick Museum KPI Strip */}
+                {activeTab === 'globes' && (
+                    <div className="relative z-10 grid grid-cols-2 sm:grid-cols-4 gap-3 mt-6 pt-5 border-t border-white/10">
+                        <div className="px-4 py-3 rounded-2xl bg-amber-500/10 border border-amber-400/25">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-amber-300/80">Gros Globes</div>
+                            <div className="text-2xl font-black text-amber-300 font-mono mt-0.5">{totalGrosGlobes}</div>
+                        </div>
+                        <div className="px-4 py-3 rounded-2xl bg-violet-500/10 border border-violet-400/25">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-violet-300/80">Petits Globes</div>
+                            <div className="text-2xl font-black text-violet-300 font-mono mt-0.5">{totalPetitsGlobes}</div>
+                        </div>
+                        <div className="px-4 py-3 rounded-2xl bg-cyan-500/10 border border-cyan-400/25">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-cyan-300/80">Champions Titrés</div>
+                            <div className="text-2xl font-black text-cyan-300 font-mono mt-0.5">{globeWinners.length}</div>
+                        </div>
+                        <div className="px-4 py-3 rounded-2xl bg-white/5 border border-white/10">
+                            <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">Recordman</div>
+                            <div className="text-xl font-black text-white mt-0.5 truncate">
+                                {globeWinners[0] ? `${getFirstName(globeWinners[0].competitorName)} (${globeWinners[0].totalGlobes})` : '—'}
+                            </div>
+                        </div>
+                    </div>
+                )}
             </div>
 
             {activeTab === 'bibs' ? (
@@ -133,388 +198,718 @@ export const CrystalGlobes = () => {
                 />
             ) : (
                 <>
-                {/* Year filter buttons for Globes */}
-                <div className="flex items-center justify-end">
-                    <div className="flex items-center gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-white/10 overflow-x-auto max-w-full">
-                        <button
-                            onClick={() => setSelectedYear('all')}
-                            className={clsx(
-                                "px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap",
-                                selectedYear === 'all'
-                                    ? "bg-gradient-to-r from-amber-500 to-yellow-600 text-white shadow-lg shadow-amber-500/20"
-                                    : "text-slate-400 hover:text-white hover:bg-white/5"
-                            )}
-                        >
-                            Toutes ({pastYears.length})
-                        </button>
-                        {pastYears.map(year => (
+                    {/* Year Filter Pill Strip */}
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                            <Calendar className="w-4 h-4 text-amber-400" />
+                            <span>Filtrer la vitrine par saison</span>
+                        </div>
+                        <div className="flex items-center gap-2 bg-slate-900/80 p-1.5 rounded-2xl border border-white/10 overflow-x-auto max-w-full">
                             <button
-                                key={year}
-                                onClick={() => setSelectedYear(year)}
+                                type="button"
+                                onClick={() => setSelectedYear('all')}
                                 className={clsx(
-                                    "px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap",
-                                    selectedYear === year
-                                        ? "bg-gradient-to-r from-amber-500 to-yellow-600 text-white shadow-lg shadow-amber-500/20"
-                                        : "text-slate-400 hover:text-white hover:bg-white/5"
+                                    'px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer',
+                                    selectedYear === 'all'
+                                        ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
+                                        : 'text-slate-400 hover:text-white hover:bg-white/5'
                                 )}
                             >
-                                {year}
+                                Toutes ({pastYears.length})
                             </button>
-                        ))}
-                    </div>
-                </div>
-
-            {/* Top 3 All-Time Podium */}
-            {rankedCompetitors.length > 0 && selectedYear === 'all' && (
-                <div className="space-y-6">
-                    <div className="flex items-center gap-3">
-                        <Crown className="w-6 h-6 text-yellow-500" />
-                        <h2 className="text-2xl font-black text-white">Panthéon des Champions</h2>
-                        <span className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Tous temps confondus</span>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        {rankedCompetitors.slice(0, 3).map((comp, idx) => {
-                            const isFirst = idx === 0;
-                            const isSecond = idx === 1;
-
-                            return (
-                                <div
-                                    key={comp.competitorId}
-                                    onClick={() => navigate(`/competitors/${comp.competitorId}?tab=palmares`)}
+                            {pastYears.map(year => (
+                                <button
+                                    key={year}
+                                    type="button"
+                                    onClick={() => setSelectedYear(year)}
                                     className={clsx(
-                                        "p-6 rounded-3xl border relative overflow-hidden transition-all duration-300 hover:scale-[1.02] cursor-pointer group flex flex-col justify-between",
-                                        isFirst
-                                            ? "bg-gradient-to-b from-yellow-500/20 via-slate-900/90 to-slate-950 border-yellow-500/50 shadow-2xl shadow-yellow-500/10 md:-translate-y-2"
-                                            : isSecond
-                                                ? "bg-gradient-to-b from-slate-300/15 via-slate-900/90 to-slate-950 border-slate-300/30"
-                                                : "bg-gradient-to-b from-amber-700/15 via-slate-900/90 to-slate-950 border-amber-700/30"
+                                        'px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap cursor-pointer',
+                                        selectedYear === year
+                                            ? 'bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-black shadow-lg shadow-amber-500/20'
+                                            : 'text-slate-400 hover:text-white hover:bg-white/5'
                                     )}
                                 >
-                                    <div className="flex items-start justify-between">
-                                        <div className={clsx(
-                                            "w-12 h-12 rounded-2xl flex items-center justify-center font-black text-xl shadow-lg",
-                                            isFirst ? "bg-yellow-500 text-slate-950" : isSecond ? "bg-slate-300 text-slate-950" : "bg-amber-700 text-white"
-                                        )}>
-                                            #{idx + 1}
-                                        </div>
-                                        <div className="text-right">
-                                            <span className="text-xs uppercase font-bold text-slate-400 tracking-wider">Total</span>
-                                            <div className="text-2xl font-black text-white flex items-center gap-1 justify-end">
-                                                <span>{comp.totalGlobes}</span>
-                                                <Sparkles className="w-5 h-5 text-amber-400 inline" />
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    <div className="my-6">
-                                        <h3 className="text-2xl font-black text-white group-hover:text-yellow-400 transition-colors">
-                                            {getFirstName(comp.competitorName)}
-                                        </h3>
-                                        <div className="text-xs text-slate-400 mt-1 flex items-center gap-2">
-                                            <span>{comp.totalWins} victoires</span>
-                                            <span>•</span>
-                                            <span>{comp.totalPodiums} podiums</span>
-                                        </div>
-                                    </div>
-
-                                    <div className="grid grid-cols-2 gap-3 pt-4 border-t border-white/10 text-center">
-                                        <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
-                                            <div className="text-xl font-black text-amber-400">{comp.grosGlobesCount}</div>
-                                            <div className="text-[11px] font-bold text-amber-200/80 uppercase">Gros Globes</div>
-                                        </div>
-                                        <div className="p-2.5 rounded-xl bg-cyan-500/10 border border-cyan-500/20">
-                                            <div className="text-xl font-black text-cyan-400">{comp.petitsGlobesCount}</div>
-                                            <div className="text-[11px] font-bold text-cyan-200/80 uppercase">Petits Globes</div>
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        })}
+                                    {year}
+                                </button>
+                            ))}
+                        </div>
                     </div>
-                </div>
-            )}
 
-            {/* Complete Champions Table */}
-            <div className="glass-panel rounded-3xl overflow-hidden border border-white/10 bg-slate-900/50">
-                <div className="p-6 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                    <div>
-                        <h2 className="text-xl font-black text-white flex items-center gap-3">
-                            <Award className="w-6 h-6 text-amber-400" />
-                            Classement Général des Athlètes par Globes
-                        </h2>
-                        <p className="text-xs text-slate-400 mt-1">
-                            Trié en priorité par nombre de Gros Globes, puis Petits Globes et Victoires. Cliquez sur un athlète pour ouvrir son palmarès.
-                        </p>
-                    </div>
-                </div>
-
-                <div className="overflow-x-auto">
-                    <table className="w-full text-left">
-                        <thead className="bg-white/5 text-slate-400 text-xs uppercase font-bold tracking-wider">
-                            <tr>
-                                <th className="p-4 w-12 text-center">#</th>
-                                <th className="p-4">Athlète</th>
-                                <th className="p-4 text-center">
-                                    <span className="flex items-center justify-center gap-1.5 text-amber-400">
-                                        <Trophy className="w-4 h-4" /> Gros Globes
-                                    </span>
-                                </th>
-                                <th className="p-4 text-center">
-                                    <span className="flex items-center justify-center gap-1.5 text-cyan-400">
-                                        <Globe className="w-4 h-4" /> Petits Globes
-                                    </span>
-                                </th>
-                                <th className="p-4 text-center text-white">Total Globes</th>
-                                <th className="p-4 text-center text-slate-300">Victoires</th>
-                                <th className="p-4 text-center text-slate-300">Podiums</th>
-                                <th className="p-4 text-left">Années des Sacres</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5 text-sm">
-                            {rankedCompetitors.map((c, idx) => {
-                                const wonYears = Array.from(new Set(c.wonGlobes.map(g => g.year))).sort((a, b) => b - a);
-
-                                return (
-                                    <tr
-                                        key={c.competitorId}
-                                        onClick={() => navigate(`/competitors/${c.competitorId}?tab=palmares`)}
-                                        className="hover:bg-white/10 transition-colors cursor-pointer group"
-                                    >
-                                        <td className="p-4 font-black text-center text-slate-500 group-hover:text-white">
-                                            {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
-                                        </td>
-                                        <td className="p-4">
-                                            <div className="font-bold text-white group-hover:text-yellow-400 transition-colors uppercase tracking-wide">
-                                                {getFirstName(c.competitorName)}
-                                            </div>
-                                            <div className="text-xs text-slate-500 font-medium">
-                                                {c.totalRaces} courses au compteur
-                                            </div>
-                                        </td>
-                                        <td className="p-4 text-center">
-                                            <span className={clsx(
-                                                "inline-flex items-center justify-center min-w-[2.2rem] px-2 py-1 rounded-lg font-black text-sm",
-                                                c.grosGlobesCount > 0
-                                                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono shadow-sm"
-                                                    : "text-slate-600"
-                                            )}>
-                                                {c.grosGlobesCount}
-                                            </span>
-                                        </td>
-                                        <td className="p-4 text-center">
-                                            <span className={clsx(
-                                                "inline-flex items-center justify-center min-w-[2.2rem] px-2 py-1 rounded-lg font-black text-sm",
-                                                c.petitsGlobesCount > 0
-                                                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-mono shadow-sm"
-                                                    : "text-slate-600"
-                                            )}>
-                                                {c.petitsGlobesCount}
-                                            </span>
-                                        </td>
-                                        <td className="p-4 text-center font-black text-base text-white">
-                                            {c.totalGlobes}
-                                        </td>
-                                        <td className="p-4 text-center font-bold text-slate-300">
-                                            {c.totalWins}
-                                        </td>
-                                        <td className="p-4 text-center font-bold text-slate-400">
-                                            {c.totalPodiums}
-                                        </td>
-                                        <td className="p-4">
-                                            <div className="flex flex-wrap gap-1.5">
-                                                {wonYears.map(yr => (
-                                                    <span
-                                                        key={yr}
-                                                        className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white/10 text-slate-300 border border-white/10"
-                                                    >
-                                                        {yr}
-                                                    </span>
-                                                ))}
-                                                {wonYears.length === 0 && (
-                                                    <span className="text-xs text-slate-600 italic">-</span>
-                                                )}
-                                            </div>
-                                        </td>
-                                    </tr>
-                                );
-                            })}
-                            {rankedCompetitors.length === 0 && (
-                                <tr>
-                                    <td colSpan={8} className="p-8 text-center text-slate-500 italic">
-                                        Aucun globe attribué pour le moment dans les saisons passées.
-                                    </td>
-                                </tr>
-                            )}
-                        </tbody>
-                    </table>
-                </div>
-            </div>
-
-            {/* Season-by-Season Detailed History */}
-            <div className="space-y-10">
-                <div className="flex items-center gap-3">
-                    <Sparkles className="w-6 h-6 text-yellow-500" />
-                    <div>
-                        <h2 className="text-2xl font-black text-white">Historique Année par Année</h2>
-                        <p className="text-xs text-slate-400">Tous les globes décernés à la fin de chaque saison terminée.</p>
-                    </div>
-                </div>
-
-                {displayYears.map(year => {
-                    const yearGlobes = globesByYear[year] || [];
-                    const grosGlobes = yearGlobes.filter(g => g.type === 'gros');
-                    const petitsGlobesLieu = yearGlobes.filter(g => g.category === 'location');
-                    const petitsGlobesDiscipline = yearGlobes.filter(g => g.category === 'discipline');
-
-                    return (
-                        <div
-                            key={year}
-                            className="glass-panel p-6 md:p-8 rounded-3xl border border-white/10 bg-slate-900/40 space-y-6"
-                        >
-                            {/* Year Title */}
-                            <div className="flex items-center justify-between pb-4 border-b border-white/10">
-                                <div className="flex items-center gap-4">
-                                    <span className="text-4xl md:text-5xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-400 to-yellow-200">
-                                        Saison {year}
-                                    </span>
-                                    <span className="px-3 py-1 rounded-full text-xs font-bold bg-white/10 text-slate-300 border border-white/10">
-                                        {yearGlobes.length} globe{yearGlobes.length > 1 ? 's' : ''} décerné{yearGlobes.length > 1 ? 's' : ''}
+                    {/* Top 3 Museum Showcase Pedestals + Animated Career Domination Gauges */}
+                    {rankedCompetitors.length > 0 && selectedYear === 'all' && (
+                        <div className="space-y-6">
+                            <div className="flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-3">
+                                    <Crown className="w-6 h-6 text-yellow-400" />
+                                    <h2 className="text-2xl font-black text-white">Panthéon des Champions</h2>
+                                    <span className="hidden sm:inline text-xs text-slate-500 font-semibold uppercase tracking-wider">
+                                        Galerie All-Time
                                     </span>
                                 </div>
                             </div>
 
-                            {/* 1. Gros Globe(s) */}
-                            {grosGlobes.length > 0 && (
-                                <div className="space-y-3">
-                                    <div className="text-xs font-bold uppercase tracking-widest text-amber-400 flex items-center gap-2">
-                                        <Trophy className="w-4 h-4" />
-                                        Le Trophée Suprême — Gros Globe de Cristal
-                                    </div>
+                            {/* Illuminated 3-Pedestal Hall */}
+                            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-end">
+                                {[1, 0, 2].map(orderIdx => {
+                                    const comp = rankedCompetitors[orderIdx];
+                                    if (!comp) return null;
+                                    const isFirst = orderIdx === 0;
+                                    const isSecond = orderIdx === 1;
 
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                        {grosGlobes.flatMap(g =>
-                                            g.winners.map(winner => (
+                                    return (
+                                        <motion.div
+                                            key={comp.competitorId}
+                                            initial={{ opacity: 0, y: 18 }}
+                                            animate={{ opacity: 1, y: 0 }}
+                                            transition={{ delay: orderIdx * 0.08 }}
+                                            onClick={() => navigate(`/competitors/${comp.competitorId}?tab=trophies`)}
+                                            className={clsx(
+                                                'p-6 rounded-3xl border relative overflow-hidden transition-all duration-300 hover:-translate-y-1.5 cursor-pointer group flex flex-col justify-between',
+                                                isFirst
+                                                    ? 'order-1 md:order-2 bg-gradient-to-b from-amber-500/20 via-slate-900/95 to-slate-950 border-amber-400/55 shadow-2xl shadow-amber-500/15 md:-translate-y-2'
+                                                    : isSecond
+                                                        ? 'order-2 md:order-1 bg-gradient-to-b from-slate-300/15 via-slate-900/90 to-slate-950 border-slate-300/35'
+                                                        : 'order-3 bg-gradient-to-b from-amber-700/20 via-slate-900/90 to-slate-950 border-amber-600/35'
+                                            )}
+                                        >
+                                            {/* Museum Spotlight Cone */}
+                                            <div
+                                                className={clsx(
+                                                    'pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 w-56 h-40 rounded-full blur-2xl',
+                                                    isFirst ? 'bg-amber-400/20' : isSecond ? 'bg-cyan-400/12' : 'bg-amber-600/15'
+                                                )}
+                                            />
+
+                                            <div className="relative flex items-start justify-between">
                                                 <div
-                                                    key={`${g.id}-${winner.id}`}
-                                                    onClick={() => navigate(`/competitors/${winner.id}?tab=palmares`)}
-                                                    className="p-6 rounded-2xl border border-amber-500/40 bg-gradient-to-br from-amber-500/20 via-yellow-500/10 to-transparent relative overflow-hidden group shadow-xl shadow-amber-500/5 cursor-pointer hover:scale-[1.01] transition-all"
-                                                >
-                                                    <div className="flex items-start justify-between gap-4">
-                                                        <div>
-                                                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-black bg-amber-500 text-slate-950 uppercase tracking-wider mb-2">
-                                                                🏆 Gros Globe {g.year}
-                                                            </div>
-                                                            <h3 className="text-2xl font-black text-white group-hover:text-amber-300 transition-colors">
-                                                                {getFirstName(winner.name)}
-                                                            </h3>
-                                                            <p className="text-xs text-amber-200/80 mt-1">
-                                                                {g.subtitle}
-                                                            </p>
-                                                        </div>
-                                                        <div className="text-right">
-                                                            <div className="text-3xl font-black text-amber-400 font-mono">
-                                                                {g.points} <span className="text-sm font-bold text-amber-300/80">pts</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    {g.isTie && (
-                                                        <div className="mt-4 pt-3 border-t border-amber-500/30 flex items-center gap-2 text-xs font-bold text-amber-300">
-                                                            <span>🤝</span>
-                                                            <span>Égalité parfaite de points au sommet : Globe partagé !</span>
-                                                        </div>
+                                                    className={clsx(
+                                                        'w-11 h-11 rounded-2xl flex items-center justify-center font-black text-lg shadow-lg',
+                                                        isFirst
+                                                            ? 'bg-gradient-to-br from-yellow-300 to-amber-500 text-slate-950'
+                                                            : isSecond
+                                                                ? 'bg-gradient-to-br from-slate-100 to-slate-400 text-slate-950'
+                                                                : 'bg-gradient-to-br from-amber-600 to-orange-800 text-white'
                                                     )}
-                                                </div>
-                                            ))
-                                        )}
-                                    </div>
-                                </div>
-                            )}
-
-                            {/* 2. Petits Globes par Lieu */}
-                            {petitsGlobesLieu.length > 0 && (
-                                <div className="space-y-3">
-                                    <div className="text-xs font-bold uppercase tracking-widest text-cyan-400 flex items-center gap-2">
-                                        <MapPin className="w-4 h-4" />
-                                        Petits Globes des Lieux (Toutes disciplines du lieu)
-                                    </div>
-
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {petitsGlobesLieu.flatMap(g =>
-                                            g.winners.map(winner => (
-                                                <div
-                                                    key={`${g.id}-${winner.id}`}
-                                                    onClick={() => navigate(`/competitors/${winner.id}?tab=palmares`)}
-                                                    className="p-5 rounded-2xl border border-cyan-500/30 bg-gradient-to-br from-cyan-500/10 via-slate-900/60 to-transparent hover:border-cyan-400/50 transition-all group cursor-pointer"
                                                 >
-                                                    <div className="flex items-start justify-between">
-                                                        <div>
-                                                            <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 mb-2">
-                                                                Globe Lieu
-                                                            </span>
-                                                            <div className="text-lg font-black text-white group-hover:text-cyan-300 transition-colors">
-                                                                {getFirstName(winner.name)}
-                                                            </div>
-                                                            <div className="text-xs text-slate-400 mt-0.5 font-medium">
-                                                                {g.location} ({g.year})
-                                                            </div>
-                                                        </div>
-                                                        <div className="text-right font-mono font-black text-cyan-400 text-lg">
-                                                            {g.points} <span className="text-xs font-normal text-cyan-300/70">pts</span>
-                                                        </div>
+                                                    #{orderIdx + 1}
+                                                </div>
+                                                <div className="text-right">
+                                                    <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Globes</span>
+                                                    <div className="text-2xl font-black text-white font-mono">
+                                                        {comp.totalGlobes}
                                                     </div>
                                                 </div>
-                                            ))
-                                        )}
-                                    </div>
-                                </div>
-                            )}
+                                            </div>
 
-                            {/* 3. Petits Globes par Discipline */}
-                            {petitsGlobesDiscipline.length > 0 && (
-                                <div className="space-y-3">
-                                    <div className="text-xs font-bold uppercase tracking-widest text-purple-400 flex items-center gap-2">
-                                        <Zap className="w-4 h-4" />
-                                        Petits Globes de Spécialité (Par Lieu & Discipline)
+                                            {/* Glowing Crystal Globe Centerpiece */}
+                                            <div className="relative my-3 flex flex-col items-center">
+                                                <div className="transition-transform duration-500 group-hover:scale-110 drop-shadow-[0_0_24px_rgba(250,204,21,0.35)]">
+                                                    <CrystalGlobeSvg
+                                                        variant={comp.grosGlobesCount > 0 ? 'gros' : 'location'}
+                                                        year={comp.grosGlobesCount > 0 ? `×${comp.grosGlobesCount}` : `×${comp.petitsGlobesCount}`}
+                                                        size={isFirst ? 108 : 88}
+                                                    />
+                                                </div>
+                                                <h3 className="text-2xl font-black text-white group-hover:text-amber-300 transition-colors mt-2">
+                                                    {getFirstName(comp.competitorName)}
+                                                </h3>
+                                                <div className="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
+                                                    <span>{comp.totalWins} victoires</span>
+                                                    <span>•</span>
+                                                    <span>{comp.totalPodiums} podiums</span>
+                                                </div>
+                                            </div>
+
+                                            <div className="relative grid grid-cols-2 gap-2.5 pt-4 border-t border-white/10 text-center">
+                                                <div className="p-2.5 rounded-xl bg-amber-500/10 border border-amber-500/25">
+                                                    <div className="text-lg font-black text-amber-300 font-mono">{comp.grosGlobesCount}</div>
+                                                    <div className="text-[10px] font-bold text-amber-200/80 uppercase">Gros Globes</div>
+                                                </div>
+                                                <div className="p-2.5 rounded-xl bg-violet-500/10 border border-violet-500/25">
+                                                    <div className="text-lg font-black text-violet-300 font-mono">{comp.petitsGlobesCount}</div>
+                                                    <div className="text-[10px] font-bold text-violet-200/80 uppercase">Petits Globes</div>
+                                                </div>
+                                            </div>
+                                        </motion.div>
+                                    );
+                                })}
+                            </div>
+
+                            {/* Animated Career Domination Gauges */}
+                            {globeWinners.length > 0 && (
+                                <div className="glass-panel p-6 rounded-3xl border border-white/10 bg-slate-900/60 space-y-5">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="flex items-center gap-2.5">
+                                            <BarChart3 className="w-5 h-5 text-amber-400" />
+                                            <div>
+                                                <h3 className="text-lg font-black text-white">Jauge de Domination en Carrière</h3>
+                                                <p className="text-xs text-slate-400">
+                                                    Part des {totalGlobesAwarded} Globes de Cristal raflés (Gros Globes en or · Petits Globes en cristal violet)
+                                                </p>
+                                            </div>
+                                        </div>
+                                        <div className="flex items-center gap-3 text-[11px] font-bold">
+                                            <span className="inline-flex items-center gap-1.5 text-amber-300">
+                                                <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-yellow-300 to-amber-500" /> Gros Globes
+                                            </span>
+                                            <span className="inline-flex items-center gap-1.5 text-violet-300">
+                                                <span className="w-2.5 h-2.5 rounded-full bg-gradient-to-r from-violet-400 to-cyan-400" /> Petits Globes
+                                            </span>
+                                        </div>
                                     </div>
 
-                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-                                        {petitsGlobesDiscipline.flatMap(g =>
-                                            g.winners.map(winner => (
+                                    <div className="space-y-3.5">
+                                        {globeWinners.map((c, idx) => {
+                                            const grosWidth = (c.grosGlobesCount / maxTotalGlobes) * 100;
+                                            const petitWidth = (c.petitsGlobesCount / maxTotalGlobes) * 100;
+                                            const sharePct = totalGlobesAwarded > 0 ? Math.round((c.totalGlobes / totalGlobesAwarded) * 100) : 0;
+
+                                            return (
                                                 <div
-                                                    key={`${g.id}-${winner.id}`}
-                                                    onClick={() => navigate(`/competitors/${winner.id}?tab=palmares`)}
-                                                    className="p-5 rounded-2xl border border-purple-500/30 bg-gradient-to-br from-purple-500/10 via-slate-900/60 to-transparent hover:border-purple-400/50 transition-all group cursor-pointer"
+                                                    key={c.competitorId}
+                                                    onClick={() => navigate(`/competitors/${c.competitorId}?tab=trophies`)}
+                                                    className="group cursor-pointer p-3 rounded-2xl bg-white/[0.02] hover:bg-white/[0.06] border border-white/5 transition-all"
                                                 >
-                                                    <div className="flex items-start justify-between">
-                                                        <div>
-                                                            <span className="inline-block px-2.5 py-0.5 rounded-md text-[11px] font-black uppercase tracking-wider bg-purple-500/20 text-purple-300 border border-purple-500/30 mb-2">
-                                                                {g.discipline}
+                                                    <div className="flex items-center justify-between text-sm mb-2">
+                                                        <div className="flex items-center gap-2.5">
+                                                            <span className="font-mono font-black text-xs text-slate-500 w-5">#{idx + 1}</span>
+                                                            <span className="font-black text-white group-hover:text-amber-300 transition-colors">
+                                                                {getFirstName(c.competitorName)}
                                                             </span>
-                                                            <div className="text-lg font-black text-white group-hover:text-purple-300 transition-colors">
-                                                                {getFirstName(winner.name)}
-                                                            </div>
-                                                            <div className="text-xs text-slate-400 mt-0.5 font-medium">
-                                                                {g.location}
-                                                            </div>
+                                                            <span className="text-[11px] font-mono text-slate-400">
+                                                                {c.grosGlobesCount > 0 && <strong className="text-amber-300">{c.grosGlobesCount} Gros</strong>}
+                                                                {c.grosGlobesCount > 0 && c.petitsGlobesCount > 0 && ' · '}
+                                                                {c.petitsGlobesCount > 0 && <strong className="text-violet-300">{c.petitsGlobesCount} Petits</strong>}
+                                                            </span>
                                                         </div>
-                                                        <div className="text-right font-mono font-black text-purple-400 text-lg">
-                                                            {g.points} <span className="text-xs font-normal text-purple-300/70">pts</span>
+                                                        <div className="flex items-center gap-2 font-mono text-xs">
+                                                            <span className="text-slate-400">{sharePct}% du total</span>
+                                                            <span className="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 font-black">
+                                                                {c.totalGlobes}
+                                                            </span>
                                                         </div>
                                                     </div>
+
+                                                    <div className="h-3.5 w-full rounded-full bg-slate-950/90 border border-white/5 overflow-hidden flex">
+                                                        {c.grosGlobesCount > 0 && (
+                                                            <motion.div
+                                                                initial={{ width: 0 }}
+                                                                animate={{ width: `${grosWidth}%` }}
+                                                                transition={{ duration: 0.7, delay: idx * 0.08 }}
+                                                                className="h-full bg-gradient-to-r from-yellow-300 via-amber-400 to-amber-500"
+                                                            />
+                                                        )}
+                                                        {c.petitsGlobesCount > 0 && (
+                                                            <motion.div
+                                                                initial={{ width: 0 }}
+                                                                animate={{ width: `${petitWidth}%` }}
+                                                                transition={{ duration: 0.7, delay: idx * 0.08 + 0.12 }}
+                                                                className="h-full bg-gradient-to-r from-violet-500 via-fuchsia-500 to-cyan-400"
+                                                            />
+                                                        )}
+                                                    </div>
                                                 </div>
-                                            ))
-                                        )}
+                                            );
+                                        })}
                                     </div>
                                 </div>
                             )}
                         </div>
-                    );
-                })}
-            </div>
+                    )}
+
+                    {/* Interactive Season-by-Season Illuminated Trophy Shelves */}
+                    <div className="space-y-8">
+                        <div className="flex items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <Sparkles className="w-6 h-6 text-amber-400" />
+                                <div>
+                                    <h2 className="text-2xl font-black text-white">Frise des Saisons &amp; Étagères de Cristal</h2>
+                                    <p className="text-xs text-slate-400">
+                                        Clique sur un globe pour ouvrir la fiche complète de la conquête (écart sur le 2e, podium final &amp; étape décisive).
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        {displayYears.length === 0 ? (
+                            <div className="glass-panel p-12 rounded-3xl text-center border border-white/10">
+                                <Globe className="w-16 h-16 mx-auto text-slate-600 mb-4 opacity-50" />
+                                <h3 className="text-xl font-bold text-slate-300 mb-2">Aucune saison passée archivée</h3>
+                                <p className="text-slate-500">Les globes sont décernés automatiquement dès qu&apos;une année civile est terminée.</p>
+                            </div>
+                        ) : (
+                            <div className="space-y-8">
+                                {displayYears.map(year => {
+                                    const yearGlobes = globesByYear[year] || [];
+                                    const gros = yearGlobes.find(g => g.type === 'gros');
+                                    const locGlobes = yearGlobes.filter(g => g.category === 'location');
+                                    const discGlobes = yearGlobes.filter(g => g.category === 'discipline');
+
+                                    return (
+                                        <div
+                                            key={year}
+                                            className="relative overflow-hidden rounded-3xl border border-amber-500/20 bg-gradient-to-b from-slate-900/90 via-slate-950/90 to-slate-950 p-6 md:p-8 shadow-2xl space-y-6"
+                                        >
+                                            {/* Ambient top rail light */}
+                                            <div className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent" />
+
+                                            {/* Year Header */}
+                                            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
+                                                <div className="flex items-center gap-3.5">
+                                                    <span className="px-4 py-1.5 rounded-2xl bg-gradient-to-r from-amber-500 to-yellow-500 text-slate-950 font-black text-xl tracking-tight shadow-lg shadow-amber-500/20">
+                                                        SAISON {year}
+                                                    </span>
+                                                    <span className="text-xs sm:text-sm font-semibold text-slate-400">
+                                                        {yearGlobes.length} globe{yearGlobes.length > 1 ? 's' : ''} en vitrine
+                                                    </span>
+                                                </div>
+                                                {gros && (
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setInspectedGlobe(gros)}
+                                                        className="text-xs font-bold text-amber-300 hover:text-amber-200 inline-flex items-center gap-1 cursor-pointer"
+                                                    >
+                                                        <span>Détail du Gros Globe</span>
+                                                        <ChevronRight className="w-4 h-4" />
+                                                    </button>
+                                                )}
+                                            </div>
+
+                                            {/* Gros Globe Centerpiece Showcase */}
+                                            {gros && (
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setInspectedGlobe(gros)}
+                                                    className="w-full text-left p-5 sm:p-6 rounded-2xl bg-gradient-to-r from-amber-500/20 via-yellow-500/10 to-slate-900/60 border border-amber-400/45 hover:border-amber-300 flex flex-col md:flex-row md:items-center justify-between gap-6 relative overflow-hidden group transition-all hover:shadow-xl hover:shadow-amber-500/15 cursor-pointer"
+                                                >
+                                                    <div className="pointer-events-none absolute -right-12 -top-12 w-56 h-56 rounded-full bg-amber-400/10 blur-3xl" />
+
+                                                    <div className="flex items-center gap-5 relative z-10">
+                                                        <div className="shrink-0 transition-transform duration-500 group-hover:scale-110 group-hover:-rotate-3 drop-shadow-[0_0_24px_rgba(250,204,21,0.45)]">
+                                                            <CrystalGlobeSvg variant="gros" year={year} size={96} />
+                                                        </div>
+                                                        <div>
+                                                            <div className="inline-flex items-center gap-1.5 text-[11px] font-black uppercase tracking-widest text-amber-300 mb-1">
+                                                                <Crown className="w-3.5 h-3.5" />
+                                                                <span>Gros Globe de Cristal · N°1 Mondial</span>
+                                                            </div>
+                                                            <div className="text-2xl sm:text-3xl font-black text-white group-hover:text-amber-200 transition-colors">
+                                                                {gros.winners.map(w => getFirstName(w.name)).join(' & ')}
+                                                            </div>
+                                                            <div className="flex flex-wrap items-center gap-2 mt-2 text-xs font-mono">
+                                                                <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/20 text-amber-200 font-bold border border-amber-400/30">
+                                                                    {gros.points} pts
+                                                                </span>
+                                                                {gros.runnerUpGap !== null && gros.runnerUpGap !== undefined && (
+                                                                    <span className="px-2.5 py-0.5 rounded-lg bg-white/10 text-slate-200 font-bold">
+                                                                        {gros.runnerUpGap === 0 ? 'Égalité parfaite !' : `+${gros.runnerUpGap} pts sur le 2e`}
+                                                                    </span>
+                                                                )}
+                                                                {gros.winnerWins !== undefined && (
+                                                                    <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 font-bold">
+                                                                        {gros.winnerWins} victoire{gros.winnerWins > 1 ? 's' : ''}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="relative z-10 flex items-center gap-2 self-end md:self-center text-xs font-black text-amber-300 bg-slate-950/60 px-3.5 py-2 rounded-xl border border-amber-400/30 group-hover:bg-amber-400 group-hover:text-slate-950 transition-all">
+                                                        <span>Voir la conquête</span>
+                                                        <ChevronRight className="w-4 h-4" />
+                                                    </div>
+                                                </button>
+                                            )}
+
+                                            {/* Small Globes Illuminated Glass Shelves */}
+                                            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                                {/* Location Globes Shelf (Violet Crystal) */}
+                                                {locGlobes.length > 0 && (
+                                                    <div className="space-y-3">
+                                                        <h4 className="text-xs font-black uppercase tracking-wider text-violet-300 flex items-center gap-2">
+                                                            <MapPin className="w-4 h-4" />
+                                                            Petits Globes par Lieu ({locGlobes.length})
+                                                        </h4>
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                            {locGlobes.map(g => (
+                                                                <GlobeShelfCard
+                                                                    key={g.id}
+                                                                    globe={g}
+                                                                    onInspect={() => setInspectedGlobe(g)}
+                                                                />
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+
+                                                {/* Discipline Globes Shelf (Ruby-Red Crystal) */}
+                                                {discGlobes.length > 0 && (
+                                                    <div className="space-y-3">
+                                                        <h4 className="text-xs font-black uppercase tracking-wider text-rose-300 flex items-center gap-2">
+                                                            <Zap className="w-4 h-4" />
+                                                            Petits Globes par Discipline ({discGlobes.length})
+                                                        </h4>
+                                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                                            {discGlobes.map(g => (
+                                                                <GlobeShelfCard
+                                                                    key={g.id}
+                                                                    globe={g}
+                                                                    onInspect={() => setInspectedGlobe(g)}
+                                                                />
+                                                            ))}
+                                                        </div>
+                                                    </div>
+                                                )}
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+
+                    {/* Complete Champions Table */}
+                    <div className="glass-panel rounded-3xl overflow-hidden border border-white/10 bg-slate-900/50">
+                        <div className="p-6 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div>
+                                <h2 className="text-xl font-black text-white flex items-center gap-3">
+                                    <Award className="w-6 h-6 text-amber-400" />
+                                    Classement Complet des Athlètes par Globes
+                                </h2>
+                                <p className="text-xs text-slate-400 mt-1">
+                                    Clique sur un athlète pour ouvrir directement sa Vitrine à Trophées personnelle.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div className="overflow-x-auto">
+                            <table className="w-full text-left">
+                                <thead className="bg-white/5 text-slate-400 text-xs uppercase font-bold tracking-wider">
+                                    <tr>
+                                        <th className="p-4 w-12 text-center">#</th>
+                                        <th className="p-4">Athlète</th>
+                                        <th className="p-4 text-center text-amber-400">Gros Globes</th>
+                                        <th className="p-4 text-center text-violet-300">Petits Globes</th>
+                                        <th className="p-4 text-center text-white">Total</th>
+                                        <th className="p-4 text-center text-slate-300">Victoires</th>
+                                        <th className="p-4 text-center text-slate-300">Podiums</th>
+                                        <th className="p-4 text-left">Années des Sacres</th>
+                                    </tr>
+                                </thead>
+                                <tbody className="divide-y divide-white/5 text-sm">
+                                    {rankedCompetitors.map((c, idx) => {
+                                        const wonYears = Array.from(new Set(c.wonGlobes.map(g => g.year))).sort((a, b) => b - a);
+                                        return (
+                                            <tr
+                                                key={c.competitorId}
+                                                onClick={() => navigate(`/competitors/${c.competitorId}?tab=trophies`)}
+                                                className="hover:bg-white/10 transition-colors cursor-pointer group"
+                                            >
+                                                <td className="p-4 font-black text-center text-slate-500 group-hover:text-white">
+                                                    {idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : idx + 1}
+                                                </td>
+                                                <td className="p-4">
+                                                    <div className="font-bold text-white group-hover:text-yellow-400 transition-colors uppercase tracking-wide">
+                                                        {getFirstName(c.competitorName)}
+                                                    </div>
+                                                    <div className="text-xs text-slate-500 font-medium">{c.totalRaces} courses</div>
+                                                </td>
+                                                <td className="p-4 text-center">
+                                                    <span
+                                                        className={clsx(
+                                                            'inline-flex items-center justify-center min-w-[2.2rem] px-2 py-1 rounded-lg font-black text-sm',
+                                                            c.grosGlobesCount > 0
+                                                                ? 'bg-amber-500/20 text-amber-300 border border-amber-500/40 font-mono'
+                                                                : 'text-slate-600'
+                                                        )}
+                                                    >
+                                                        {c.grosGlobesCount}
+                                                    </span>
+                                                </td>
+                                                <td className="p-4 text-center">
+                                                    <span
+                                                        className={clsx(
+                                                            'inline-flex items-center justify-center min-w-[2.2rem] px-2 py-1 rounded-lg font-black text-sm',
+                                                            c.petitsGlobesCount > 0
+                                                                ? 'bg-violet-500/20 text-violet-300 border border-violet-500/40 font-mono'
+                                                                : 'text-slate-600'
+                                                        )}
+                                                    >
+                                                        {c.petitsGlobesCount}
+                                                    </span>
+                                                </td>
+                                                <td className="p-4 text-center font-black text-base text-white font-mono">
+                                                    {c.totalGlobes}
+                                                </td>
+                                                <td className="p-4 text-center font-bold text-slate-300 font-mono">{c.totalWins}</td>
+                                                <td className="p-4 text-center font-bold text-slate-400 font-mono">{c.totalPodiums}</td>
+                                                <td className="p-4">
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {wonYears.map(yr => (
+                                                            <span
+                                                                key={yr}
+                                                                className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-white/10 text-slate-300 border border-white/10"
+                                                            >
+                                                                {yr}
+                                                            </span>
+                                                        ))}
+                                                        {wonYears.length === 0 && <span className="text-xs text-slate-600 italic">-</span>}
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
                 </>
             )}
+
+            {/* Interactive Conquest Detail Modal */}
+            <AnimatePresence>
+                {inspectedGlobe && (
+                    <GlobeConquestModal
+                        globe={inspectedGlobe}
+                        onClose={() => setInspectedGlobe(null)}
+                        onNavigateAthlete={(id) => {
+                            setInspectedGlobe(null);
+                            navigate(`/competitors/${id}?tab=trophies`);
+                        }}
+                        onNavigateEvent={(eventId) => {
+                            setInspectedGlobe(null);
+                            navigate(`/events/${eventId}`);
+                        }}
+                    />
+                )}
+            </AnimatePresence>
         </div>
+    );
+};
+
+const GlobeShelfCard = ({ globe, onInspect }: { globe: GlobeAward; onInspect: () => void }) => {
+    const variant = getGlobeVariant(globe);
+    const isLoc = globe.category === 'location';
+    const discLabel =
+        globe.discipline === 'sprint'
+            ? 'Sprint'
+            : globe.discipline === 'pursuit'
+                ? 'Poursuite'
+                : globe.discipline === 'individual'
+                    ? 'Individuel'
+                    : globe.discipline === 'relay'
+                        ? 'Relais'
+                        : globe.discipline;
+
+    return (
+        <button
+            type="button"
+            onClick={onInspect}
+            className={clsx(
+                'p-4 rounded-2xl border text-left flex items-center gap-3.5 transition-all hover:-translate-y-1 group relative overflow-hidden cursor-pointer',
+                isLoc
+                    ? 'bg-gradient-to-br from-violet-500/15 via-slate-900/80 to-slate-950 border-violet-400/30 hover:border-violet-300/70'
+                    : 'bg-gradient-to-br from-rose-500/15 via-slate-900/80 to-slate-950 border-rose-400/30 hover:border-rose-300/70'
+            )}
+        >
+            <div className="shrink-0 transition-transform duration-300 group-hover:scale-110">
+                <CrystalGlobeSvg variant={variant} year={globe.year} size={58} />
+            </div>
+            <div className="min-w-0 flex-1">
+                <div className={clsx('text-[11px] font-black uppercase tracking-wider truncate', isLoc ? 'text-violet-300' : 'text-rose-300')}>
+                    {isLoc ? globe.location : `${discLabel} · ${globe.location}`}
+                </div>
+                <div className="text-base font-black text-white group-hover:text-amber-300 transition-colors truncate mt-0.5">
+                    {globe.winners.map(w => getFirstName(w.name)).join(' & ')}
+                </div>
+                <div className="flex items-center gap-2 mt-1 text-[11px] font-mono text-slate-400">
+                    <span className="text-slate-200 font-bold">{globe.points} pts</span>
+                    {globe.runnerUpGap !== null && globe.runnerUpGap !== undefined && globe.runnerUpGap > 0 && (
+                        <span>(+{globe.runnerUpGap})</span>
+                    )}
+                </div>
+            </div>
+            <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-white shrink-0 transition-transform group-hover:translate-x-0.5" />
+        </button>
+    );
+};
+
+export const GlobeConquestModal = ({
+    globe,
+    onClose,
+    onNavigateAthlete,
+    onNavigateEvent,
+}: {
+    globe: GlobeAward;
+    onClose: () => void;
+    onNavigateAthlete: (id: number) => void;
+    onNavigateEvent: (eventId: number) => void;
+}) => {
+    const variant = getGlobeVariant(globe);
+    const isBig = globe.type === 'gros';
+
+    return (
+        <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+        >
+            <motion.div
+                initial={{ opacity: 0, scale: 0.92, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: 12 }}
+                onClick={e => e.stopPropagation()}
+                className={clsx(
+                    'w-full max-w-xl rounded-3xl border bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 p-6 sm:p-7 shadow-2xl relative overflow-hidden space-y-6',
+                    isBig
+                        ? 'border-amber-400/50 shadow-amber-500/20'
+                        : globe.category === 'location'
+                            ? 'border-violet-400/50 shadow-violet-500/20'
+                            : 'border-rose-400/50 shadow-rose-500/20'
+                )}
+            >
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    aria-label="Fermer"
+                >
+                    <X className="w-5 h-5" />
+                </button>
+
+                {/* Header with Hero Crystal Globe */}
+                <div className="flex flex-col sm:flex-row items-center gap-5 pt-1">
+                    <div className="shrink-0 drop-shadow-[0_0_28px_rgba(250,204,21,0.45)]">
+                        <CrystalGlobeSvg variant={variant} year={globe.year} size={112} />
+                    </div>
+                    <div className="text-center sm:text-left">
+                        <span
+                            className={clsx(
+                                'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border mb-2',
+                                isBig
+                                    ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                                    : globe.category === 'location'
+                                        ? 'bg-violet-500/20 text-violet-300 border-violet-400/40'
+                                        : 'bg-rose-500/20 text-rose-300 border-rose-400/40'
+                            )}
+                        >
+                            {isBig ? '👑 Gros Globe de Cristal' : globe.category === 'location' ? '🟣 Petit Globe de Lieu' : '🔴 Petit Globe de Discipline'}
+                        </span>
+                        <h3 className="text-2xl font-black text-white">{globe.title}</h3>
+                        {globe.subtitle && <p className="text-xs text-slate-400 mt-0.5">{globe.subtitle}</p>}
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3">
+                            {globe.winners.map(w => (
+                                <button
+                                    key={w.id}
+                                    type="button"
+                                    onClick={() => onNavigateAthlete(w.id)}
+                                    className="px-3 py-1 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+                                >
+                                    <Crown className="w-3.5 h-3.5" />
+                                    <span>{getFirstName(w.name)}</span>
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Conquest Key Metrics */}
+                <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                        <div className="text-[10px] uppercase font-bold text-slate-400">Points</div>
+                        <div className="text-xl font-black text-amber-300 font-mono mt-0.5">{globe.points}</div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                        <div className="text-[10px] uppercase font-bold text-slate-400">Écart sur #2</div>
+                        <div className="text-xl font-black text-emerald-300 font-mono mt-0.5">
+                            {globe.runnerUpGap === null || globe.runnerUpGap === undefined
+                                ? '—'
+                                : globe.runnerUpGap === 0
+                                    ? 'Ex-æquo'
+                                    : `+${globe.runnerUpGap}`}
+                        </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                        <div className="text-[10px] uppercase font-bold text-slate-400">Victoires</div>
+                        <div className="text-xl font-black text-cyan-300 font-mono mt-0.5">
+                            {globe.winnerWins ?? '—'}
+                            {globe.eventsCount ? <span className="text-xs text-slate-500">/{globe.eventsCount}</span> : null}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Final Top 3 Standings for this Globe */}
+                {globe.standingsTop3 && globe.standingsTop3.length > 0 && (
+                    <div className="space-y-2">
+                        <div className="text-xs font-black uppercase tracking-wider text-slate-400">
+                            Podium Final de la Course au Globe
+                        </div>
+                        <div className="space-y-1.5">
+                            {globe.standingsTop3.map((row, idx) => {
+                                const gap = idx === 0 ? 0 : globe.standingsTop3![0].points - row.points;
+                                return (
+                                    <button
+                                        key={row.id}
+                                        type="button"
+                                        onClick={() => onNavigateAthlete(row.id)}
+                                        className={clsx(
+                                            'w-full flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer',
+                                            idx === 0
+                                                ? 'bg-amber-500/15 border-amber-400/35 hover:bg-amber-500/20'
+                                                : 'bg-white/[0.03] border-white/5 hover:bg-white/10'
+                                        )}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-base">{idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</span>
+                                            <div className="text-left">
+                                                <div className="font-black text-white text-sm">{getFirstName(row.name)}</div>
+                                                <div className="text-[11px] text-slate-400">
+                                                    {row.wins} vict. · {row.podiums} pod.
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="text-right font-mono">
+                                            <div className="font-black text-white text-sm">{row.points} pts</div>
+                                            {idx > 0 && (
+                                                <div className="text-[10px] text-rose-300">-{gap} pts</div>
+                                            )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {/* Decisive Race Highlight */}
+                {globe.decisiveEvent && (
+                    <button
+                        type="button"
+                        onClick={() => onNavigateEvent(globe.decisiveEvent!.id)}
+                        className="w-full p-4 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-between gap-3 text-left transition-all cursor-pointer group"
+                    >
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/35 flex items-center justify-center shrink-0">
+                                <Flame className="w-5 h-5 text-cyan-300" />
+                            </div>
+                            <div>
+                                <div className="text-[10px] font-black uppercase tracking-wider text-cyan-300">
+                                    Étape Clé de la Conquête
+                                </div>
+                                <div className="font-bold text-white text-sm group-hover:text-cyan-200">
+                                    {globe.decisiveEvent.name}
+                                </div>
+                                <div className="text-[11px] text-slate-400">
+                                    {globe.decisiveEvent.location} · {globe.decisiveEvent.date} · #{globe.decisiveEvent.winnerRank} (+{globe.decisiveEvent.winnerPoints} pts)
+                                </div>
+                            </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-cyan-300 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                    </button>
+                )}
+            </motion.div>
+        </motion.div>
     );
 };

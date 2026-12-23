@@ -47,6 +47,23 @@ export function getEventPoints(event: { level: number; type?: string }, rank: nu
     return p;
 }
 
+export interface GlobeStandingEntry {
+    id: number;
+    name: string;
+    points: number;
+    wins: number;
+    podiums: number;
+}
+
+export interface GlobeDecisiveEvent {
+    id: number;
+    name: string;
+    date: string;
+    location: string;
+    winnerPoints: number;
+    winnerRank: number;
+}
+
 export interface GlobeAward {
     id: string;
     year: number;
@@ -59,6 +76,13 @@ export interface GlobeAward {
     points: number;
     winners: { id: number; name: string }[];
     isTie: boolean;
+    /** Enriched season conquest details for interactive Globe Inspector */
+    standingsTop3?: GlobeStandingEntry[];
+    runnerUpGap?: number | null;
+    eventsCount?: number;
+    winnerWins?: number;
+    winnerPodiums?: number;
+    decisiveEvent?: GlobeDecisiveEvent | null;
 }
 
 export interface YearRankingDetail {
@@ -220,6 +244,67 @@ export function computeAllGlobes(
             });
         });
 
+        const eventLookup = new Map(yearEvents.map(e => [e.id!, e]));
+
+        const buildConquestDetails = (
+            rankData: { list: [number, number][] },
+            scopeScores: EventScore[],
+            primaryWinnerId: number
+        ) => {
+            const scopeEventsCount = new Set(scopeScores.map(s => s.eventId)).size;
+            const standingsTop3: GlobeStandingEntry[] = rankData.list.slice(0, 3).map(([cid, pts]) => {
+                const comp = competitors.find(c => c.id === cid);
+                const cScores = scopeScores.filter(s => s.competitorId === cid);
+                return {
+                    id: cid,
+                    name: comp ? comp.name : `Athlète #${cid}`,
+                    points: pts,
+                    wins: cScores.filter(s => s.rank === 1).length,
+                    podiums: cScores.filter(s => s.rank <= 3).length,
+                };
+            });
+
+            const runnerUpGap =
+                rankData.list.length >= 2 ? rankData.list[0][1] - rankData.list[1][1] : null;
+
+            const wScores = scopeScores.filter(s => s.competitorId === primaryWinnerId);
+            const winnerWins = wScores.filter(s => s.rank === 1).length;
+            const winnerPodiums = wScores.filter(s => s.rank <= 3).length;
+
+            // Most decisive event = highest points scored by winner (tiebreak: best rank, then latest date)
+            let decisiveEvent: GlobeDecisiveEvent | null = null;
+            if (wScores.length > 0) {
+                const sortedBest = [...wScores].sort((a, b) => {
+                    if (b.points !== a.points) return b.points - a.points;
+                    if (a.rank !== b.rank) return a.rank - b.rank;
+                    const da = new Date(eventLookup.get(a.eventId)?.date || 0).getTime();
+                    const db = new Date(eventLookup.get(b.eventId)?.date || 0).getTime();
+                    return db - da;
+                });
+                const top = sortedBest[0];
+                const ev = eventLookup.get(top.eventId);
+                if (ev) {
+                    decisiveEvent = {
+                        id: top.eventId,
+                        name: ev.name,
+                        date: new Date(ev.date).toLocaleDateString('fr-FR'),
+                        location: ev.location || 'Feucherolles',
+                        winnerPoints: top.points,
+                        winnerRank: top.rank,
+                    };
+                }
+            }
+
+            return {
+                standingsTop3,
+                runnerUpGap,
+                eventsCount: scopeEventsCount,
+                winnerWins,
+                winnerPodiums,
+                decisiveEvent,
+            };
+        };
+
         // 1. GLOBAL STANDINGS & GROS GLOBE
         const globalPts = new Map<number, number>();
         scores.forEach(s => {
@@ -246,7 +331,8 @@ export function computeAllGlobes(
                     subtitle: 'Classement Général Mondial (Tous lieux & disciplines)',
                     points: maxPts,
                     winners,
-                    isTie: winners.length > 1
+                    isTie: winners.length > 1,
+                    ...buildConquestDetails(globalRanking, scores, winners[0].id),
                 };
 
                 allGlobes.push(grosGlobe);
@@ -259,8 +345,9 @@ export function computeAllGlobes(
         const locationRankingsByLoc = new Map<string, { list: [number, number][]; ranks: Map<number, { rank: number; points: number }> }>();
 
         locations.forEach(loc => {
+            const locScores = scores.filter(s => s.location === loc);
             const locPts = new Map<number, number>();
-            scores.filter(s => s.location === loc).forEach(s => {
+            locScores.forEach(s => {
                 locPts.set(s.competitorId, (locPts.get(s.competitorId) || 0) + s.points);
             });
             const locRank = rankMap(locPts);
@@ -285,7 +372,8 @@ export function computeAllGlobes(
                         location: loc,
                         points: maxPts,
                         winners,
-                        isTie: winners.length > 1
+                        isTie: winners.length > 1,
+                        ...buildConquestDetails(locRank, locScores, winners[0].id),
                     };
 
                     allGlobes.push(petitGlobeLieu);
@@ -308,12 +396,11 @@ export function computeAllGlobes(
 
         locDiscPairs.forEach(pair => {
             const key = `${pair.location}___${pair.discipline}`;
+            const pairScores = scores.filter(s => s.location === pair.location && s.discipline === pair.discipline);
             const pairPts = new Map<number, number>();
-            scores
-                .filter(s => s.location === pair.location && s.discipline === pair.discipline)
-                .forEach(s => {
-                    pairPts.set(s.competitorId, (pairPts.get(s.competitorId) || 0) + s.points);
-                });
+            pairScores.forEach(s => {
+                pairPts.set(s.competitorId, (pairPts.get(s.competitorId) || 0) + s.points);
+            });
             const pairRank = rankMap(pairPts);
             discRankingsByPair.set(key, pairRank);
 
@@ -343,7 +430,8 @@ export function computeAllGlobes(
                         discipline: pair.discipline,
                         points: maxPts,
                         winners,
-                        isTie: winners.length > 1
+                        isTie: winners.length > 1,
+                        ...buildConquestDetails(pairRank, pairScores, winners[0].id),
                     };
 
                     allGlobes.push(petitGlobeDisc);

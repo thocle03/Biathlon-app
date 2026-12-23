@@ -8,6 +8,7 @@ import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
 import { TargetRackInput, buildShootingScore, defaultTargets, targetsFromShootingScore } from '../components/TargetRackInput';
+import { LiveTvTelemetry, LiveTvToggleButton, useLiveTvHudOption } from '../components/LiveTvTelemetry';
 
 // Format helper: ms -> MM:SS.t
 const formatTime = (ms: number) => {
@@ -40,6 +41,7 @@ export const Race = () => {
     const [now, setNow] = useState(Date.now());
     const [soundOn, setSoundOn] = useState<boolean>(isSoundEnabled);
     const [countdown, setCountdown] = useState<number | null>(null);
+    const { tvHudEnabled, toggleTvHud } = useLiveTvHudOption();
 
     useEffect(() => {
         const interval = setInterval(() => setNow(Date.now()), 100); // 10Hz update
@@ -169,6 +171,7 @@ export const Race = () => {
                     )}
                 </div>
                 <div className="flex items-center gap-2">
+                    <LiveTvToggleButton enabled={tvHudEnabled} onToggle={toggleTvHud} />
                     {!mainRace.splits.start && countdown === null && (
                         <button
                             onClick={startWithCountdown}
@@ -199,6 +202,7 @@ export const Race = () => {
                     racer={mainRace}
                     competitor={c1}
                     now={now}
+                    tvHudEnabled={tvHudEnabled}
                     onSplit={(phase) => handleSplit(mainRace, phase)}
                     onShootingTargets={(targets, round) => handleShootingTargets(mainRace, targets, round)}
                     onUndo={() => handleUndoLastSplit(mainRace)}
@@ -211,6 +215,7 @@ export const Race = () => {
                         racer={opponentRace}
                         competitor={c2}
                         now={now}
+                        tvHudEnabled={tvHudEnabled}
                         onSplit={(phase) => handleSplit(opponentRace, phase)}
                         onShootingTargets={(targets, round) => handleShootingTargets(opponentRace, targets, round)}
                         onUndo={() => handleUndoLastSplit(opponentRace)}
@@ -222,10 +227,11 @@ export const Race = () => {
     );
 };
 
-const RacerColumn = ({ racer, competitor, now, onSplit, onShootingTargets, onUndo, onReset }: {
+const RacerColumn = ({ racer, competitor, now, tvHudEnabled, onSplit, onShootingTargets, onUndo, onReset }: {
     racer: RaceType;
     competitor: Competitor;
     now: number;
+    tvHudEnabled: boolean;
     onSplit: (phase: string) => void;
     onShootingTargets: (targets: boolean[], round: 1 | 2) => void;
     onUndo: () => void;
@@ -285,12 +291,16 @@ const RacerColumn = ({ racer, competitor, now, onSplit, onShootingTargets, onUnd
                 )}
             </div>
 
+            {/* Optional Read-Only Live TV Telemetry HUD (OFF by default) */}
+            <LiveTvTelemetry enabled={tvHudEnabled} race={racer} mode="sprint" />
+
             {/* Split Button */}
             {phase !== 'done' && (
                 <button
                     onClick={() => onSplit(phase)}
                     className={clsx(
-                        "w-full py-8 rounded-2xl text-white shadow-xl transition-all active:scale-95 group relative overflow-hidden",
+                        "w-full rounded-2xl text-white shadow-xl transition-all active:scale-95 group relative overflow-hidden",
+                        tvHudEnabled ? "py-11 ring-2 ring-white/25" : "py-8",
                         phase === 'start' ? "bg-emerald-500 hover:bg-emerald-400" :
                             phase === 'finish' ? "bg-amber-500 hover:bg-amber-400" :
                                 "bg-blue-600 hover:bg-blue-500"
