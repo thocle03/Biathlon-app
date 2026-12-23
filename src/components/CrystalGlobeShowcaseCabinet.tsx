@@ -450,7 +450,7 @@ const ShowcaseVictoryCup3D = ({
         setTilt({ rx: (0.5 - y) * 16, ry: (x - 0.5) * 24, hovering: true });
     };
 
-    const cupSize = victory.discipline === 'individual' ? 92 : 84;
+    const cupSize = victory.discipline === 'individual' ? 104 : 96;
 
     return (
         <button
