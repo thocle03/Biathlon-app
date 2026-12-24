@@ -153,6 +153,128 @@ const FlushGlassShelf = ({
 );
 
 /* ============================================================================
+ * DUAL-ZONE FLUSH 3D GLASS SHELF — Two categories sharing the SAME glass level
+ * Left column has its own engraved brass title & trophies, separated by a sleek
+ * recessed vertical glass/brass divider from the right column & its trophies.
+ * ==========================================================================*/
+const DualZoneFlushGlassShelf = ({
+    leftTag,
+    leftCount,
+    leftContent,
+    rightTag,
+    rightCount,
+    rightContent,
+    tone = 'gold',
+}: {
+    leftTag: string;
+    leftCount: number;
+    leftContent: React.ReactNode;
+    rightTag: string;
+    rightCount: number;
+    rightContent: React.ReactNode;
+    tone?: 'gold' | 'crystal';
+}) => {
+    const totalSpots = leftCount + rightCount;
+    return (
+        <div className="relative pt-2.5 pb-3.5 px-2 sm:px-5">
+            {/* Ceiling Recessed Mini LED Spotlights */}
+            <div className="flex items-center justify-around px-6 sm:px-14 relative z-10">
+                {Array.from({ length: Math.min(8, Math.max(4, totalSpots)) }).map((_, idx) => (
+                    <div key={idx} className="flex flex-col items-center">
+                        <div className="w-6 h-1.5 rounded-b-full bg-slate-900 border-x border-b border-white/15 flex items-center justify-center shadow-md">
+                            <div
+                                className={clsx(
+                                    'w-3.5 h-0.5 rounded-full',
+                                    tone === 'gold'
+                                        ? 'bg-amber-200 shadow-[0_0_12px_3px_rgba(253,224,71,0.75)]'
+                                        : 'bg-cyan-100 shadow-[0_0_12px_3px_rgba(224,242,254,0.7)]'
+                                )}
+                            />
+                        </div>
+                    </div>
+                ))}
+            </div>
+
+            {/* Dual-Column Zone Row Resting Together on the Same Glass Shelf */}
+            <div className="relative z-10 flex flex-nowrap items-stretch justify-center gap-2 sm:gap-4 mt-1.5">
+                {/* Left Column */}
+                <div
+                    className="flex flex-col justify-between min-w-0"
+                    style={{ flexGrow: Math.max(1.4, leftCount), flexBasis: 0 }}
+                >
+                    <div className="flex items-center justify-center gap-2 mb-0.5 pointer-events-none select-none px-1">
+                        <div className="h-px flex-1 max-w-[64px] bg-gradient-to-r from-transparent to-amber-300/25" />
+                        <span className="text-[9px] font-black uppercase tracking-[0.22em] text-amber-200/70 px-2.5 py-0.5 rounded-full bg-black/45 border border-amber-400/20 truncate">
+                            {leftTag}
+                        </span>
+                        <div className="h-px flex-1 max-w-[64px] bg-gradient-to-l from-transparent to-amber-300/25" />
+                    </div>
+                    <div className="flex flex-nowrap items-end justify-center gap-1 sm:gap-2 pt-2">
+                        {leftContent}
+                    </div>
+                </div>
+
+                {/* Architectural Recessed Glass & Brass Vertical Partition */}
+                <div className="flex flex-col items-center justify-end py-1 shrink-0 pointer-events-none select-none">
+                    <div className="w-1.5 h-1.5 rounded-full bg-amber-300/45 border border-amber-200/40 mb-1" />
+                    <div className="w-px flex-1 bg-gradient-to-b from-amber-300/35 via-white/20 to-white/40" />
+                    <div className="w-2.5 h-1 rounded-full bg-white/30 mt-0.5 mb-2" />
+                </div>
+
+                {/* Right Column */}
+                <div
+                    className="flex flex-col justify-between min-w-0"
+                    style={{ flexGrow: Math.max(1.4, rightCount), flexBasis: 0 }}
+                >
+                    <div className="flex items-center justify-center gap-2 mb-0.5 pointer-events-none select-none px-1">
+                        <div className="h-px flex-1 max-w-[64px] bg-gradient-to-r from-transparent to-amber-300/25" />
+                        <span className="text-[9px] font-black uppercase tracking-[0.22em] text-amber-200/70 px-2.5 py-0.5 rounded-full bg-black/45 border border-amber-400/20 truncate">
+                            {rightTag}
+                        </span>
+                        <div className="h-px flex-1 max-w-[64px] bg-gradient-to-l from-transparent to-amber-300/25" />
+                    </div>
+                    <div className="flex flex-nowrap items-end justify-center gap-1 sm:gap-2 pt-2">
+                        {rightContent}
+                    </div>
+                </div>
+            </div>
+
+            {/* Shared Continuous 3D Perspective Beveled Glass Shelf Deck */}
+            <div className="relative z-0 -mt-[22px] pointer-events-none select-none">
+                <div
+                    className={clsx(
+                        'mx-1.5 h-7 rounded-t-sm border-t border-x border-white/20 transform-gpu [clip-path:polygon(2%_0%,98%_0%,100%_100%,0%_100%)]',
+                        tone === 'gold'
+                            ? 'bg-gradient-to-b from-amber-100/[0.06] via-white/[0.09] to-amber-100/[0.17]'
+                            : 'bg-gradient-to-b from-white/[0.06] via-cyan-100/[0.10] to-white/[0.18]'
+                    )}
+                />
+                <div
+                    className={clsx(
+                        'h-2.5 w-full rounded-b-md border-t border-b relative overflow-hidden shadow-[0_12px_24px_rgba(0,0,0,0.88)]',
+                        tone === 'gold'
+                            ? 'bg-gradient-to-r from-slate-800/85 via-amber-100/40 to-slate-800/85 border-t-amber-200/70 border-b-amber-500/35'
+                            : 'bg-gradient-to-r from-slate-800/85 via-cyan-100/40 to-slate-800/85 border-t-white/65 border-b-cyan-300/30'
+                    )}
+                >
+                    <div className="absolute inset-y-0 left-1/4 right-1/4 bg-gradient-to-r from-transparent via-white/50 to-transparent" />
+                </div>
+                <div className="flex justify-between px-4 -mt-0.5">
+                    <div className="w-5 h-2 rounded-b-md bg-gradient-to-b from-slate-400/50 to-slate-900 border-x border-b border-white/20" />
+                    <div className="w-5 h-2 rounded-b-md bg-gradient-to-b from-slate-400/50 to-slate-900 border-x border-b border-white/20" />
+                </div>
+                <div
+                    className={clsx(
+                        'mx-auto w-3/4 h-3.5 -mt-1 blur-xl opacity-30',
+                        tone === 'gold' ? 'bg-amber-400/45' : 'bg-cyan-300/35'
+                    )}
+                />
+            </div>
+        </div>
+    );
+};
+
+/* ============================================================================
  * GENERIC FLUSH 3D TROPHY SLOT — Pure sculptural object, zero text clutter!
  * Clickable to open full-detail enlarged inspector modal.
  * ==========================================================================*/
@@ -352,6 +474,8 @@ export const UnifiedTrophyShowcaseCabinet = ({
     const cupsPerShelf = useWideShelfCapacity(10, 8, 7, 5, 3);
     const medalsPerShelf = useWideShelfCapacity(11, 9, 7, 5, 4);
     const distPerShelf = useWideShelfCapacity(10, 8, 7, 5, 3);
+    // Combined capacity when two categories share the same glass shelf side-by-side (0 on mobile = stack cleanly)
+    const pairedShelfCap = useWideShelfCapacity(11, 10, 8, 5, 0);
 
     const hasYellow = Boolean(bibTotals && bibTotals.yellowBibRaces > 0);
     const hasViolet = Boolean(bibTotals && bibTotals.violetBibRaces > 0);
@@ -366,10 +490,243 @@ export const UnifiedTrophyShowcaseCabinet = ({
         ...cleanShoots.map(c => ({ entryType: 'clean' as const, key: `cs-${c.raceId}`, data: c })),
     ];
 
-    const globeShelves = chunkRows(globes, globesPerShelf);
-    const cupShelves = chunkRows(victories, cupsPerShelf);
-    const medalShelves = chunkRows(silverAndBronze, medalsPerShelf);
-    const distShelves = chunkRows(standingDistinctions, distPerShelf);
+    const renderGlobeNode = (g: GlobeAward) => {
+        const variant = getGlobeVariant(g);
+        const isBig = g.type === 'gros';
+        const size = isBig ? 114 : 92;
+        const spot = isBig
+            ? 'rgba(253,224,71,0.24)'
+            : variant === 'location'
+                ? 'rgba(216,180,254,0.18)'
+                : 'rgba(253,164,175,0.18)';
+        const glow = isBig
+            ? 'rgba(250,204,21,0.38)'
+            : variant === 'location'
+                ? 'rgba(192,132,252,0.32)'
+                : 'rgba(251,113,133,0.32)';
+        const globeTitle = isBig
+            ? `Gros Globe Général (${g.year})`
+            : g.category === 'location'
+                ? `Petit Globe ${g.location || ''} (${g.year})`
+                : `Petit Globe ${g.discipline || ''} · ${g.location || ''} (${g.year})`;
+        return (
+            <FlushTrophySlot
+                key={g.id}
+                ariaLabel={globeTitle}
+                spotlightColor={spot}
+                hoverGlow={glow}
+                shadowWidth={isBig ? 76 : 62}
+                maxWidth={128}
+                onClick={() => onInspectGlobe(g)}
+            >
+                <CrystalGlobeSvg variant={variant} year={g.year} size={size} />
+            </FlushTrophySlot>
+        );
+    };
+
+    const renderVictoryNode = (v: ShowcaseVictoryCup) => {
+        const locLow = (v.location || '').toLowerCase();
+        const isMountain = locLow.includes('meribel') || locLow.includes('méribel');
+        const isCoast = locLow.includes('home');
+        const spot = isMountain
+            ? 'rgba(56,189,248,0.24)'
+            : isCoast
+                ? 'rgba(45,212,191,0.24)'
+                : 'rgba(250,204,21,0.22)';
+        const glow = isMountain
+            ? 'rgba(56,189,248,0.38)'
+            : isCoast
+                ? 'rgba(45,212,191,0.38)'
+                : 'rgba(250,204,21,0.35)';
+        const cupSize = v.discipline === 'individual' ? 102 : 94;
+        return (
+            <FlushTrophySlot
+                key={v.raceId}
+                ariaLabel={`Victoire ${v.eventName} · ${v.location} (${v.year})`}
+                spotlightColor={spot}
+                hoverGlow={glow}
+                shadowWidth={64}
+                maxWidth={116}
+                onClick={() => onInspectVictory(v)}
+            >
+                <LocationVictoryTrophySvg
+                    location={v.location}
+                    discipline={v.discipline}
+                    size={cupSize}
+                />
+            </FlushTrophySlot>
+        );
+    };
+
+    const renderMedalNode = (m: ShowcaseMedalItem) => {
+        const isSilver = m.rank === 2;
+        return (
+            <FlushTrophySlot
+                key={m.raceId}
+                ariaLabel={`Médaille ${isSilver ? "d'Argent (#2)" : 'de Bronze (#3)'} · ${m.eventName} · ${m.location} (${m.year})`}
+                spotlightColor={
+                    isSilver ? 'rgba(226,232,240,0.22)' : 'rgba(245,158,11,0.22)'
+                }
+                hoverGlow={
+                    isSilver ? 'rgba(226,232,240,0.36)' : 'rgba(217,119,6,0.38)'
+                }
+                shadowWidth={60}
+                maxWidth={102}
+                onClick={() => onInspectMedal(m)}
+            >
+                <StandingPodiumMedalSvg
+                    rank={m.rank}
+                    location={m.location}
+                    size={82}
+                />
+            </FlushTrophySlot>
+        );
+    };
+
+    const renderDistinctionNode = (entry: StandingDistinctionEntry) => {
+        const isRecord = entry.entryType === 'record';
+        return (
+            <FlushTrophySlot
+                key={entry.key}
+                ariaLabel={
+                    isRecord
+                        ? `${entry.data.label} · ${entry.data.location} (${entry.data.year})`
+                        : `Sans-Faute ${entry.data.totalShots}/${entry.data.totalShots} · ${entry.data.eventName} (${entry.data.year})`
+                }
+                spotlightColor={
+                    isRecord ? 'rgba(34,211,238,0.24)' : 'rgba(250,204,21,0.24)'
+                }
+                hoverGlow={
+                    isRecord ? 'rgba(34,211,238,0.40)' : 'rgba(250,204,21,0.36)'
+                }
+                shadowWidth={66}
+                maxWidth={114}
+                onClick={() =>
+                    isRecord
+                        ? onInspectRecord(entry.data)
+                        : onInspectCleanShoot(entry.data)
+                }
+            >
+                {isRecord ? (
+                    <SpecialTrophySvg
+                        kind="site_record"
+                        label={
+                            entry.data.kind === 'lap'
+                                ? 'TOUR'
+                                : entry.data.kind === 'ski'
+                                    ? 'SKI'
+                                    : 'SITE'
+                        }
+                        size={86}
+                    />
+                ) : (
+                    <SpecialTrophySvg
+                        kind="clean_shoot"
+                        label={`${entry.data.totalShots}/${entry.data.totalShots}`}
+                        size={94}
+                    />
+                )}
+            </FlushTrophySlot>
+        );
+    };
+
+    // Build ordered non-empty shelf categories and auto-pair consecutive categories
+    // onto the same beveled glass shelf whenever both fit comfortably side by side!
+    interface ShelfCategorySpec {
+        id: 'globes' | 'victories' | 'medals' | 'distinctions';
+        tag: string;
+        shortTag: string;
+        count: number;
+        perShelf: number;
+        tone: 'gold' | 'crystal';
+        nodes: React.ReactNode[];
+    }
+
+    const activeCategories: ShelfCategorySpec[] = [];
+    if (globes.length > 0) {
+        activeCategories.push({
+            id: 'globes',
+            tag: 'Globes de Cristal',
+            shortTag: 'Globes de Cristal',
+            count: globes.length,
+            perShelf: globesPerShelf,
+            tone: globes.some(g => g.type === 'gros') ? 'gold' : 'crystal',
+            nodes: globes.map(renderGlobeNode),
+        });
+    }
+    if (victories.length > 0) {
+        activeCategories.push({
+            id: 'victories',
+            tag: 'Coupes des Victoires',
+            shortTag: 'Victoires',
+            count: victories.length,
+            perShelf: cupsPerShelf,
+            tone: 'gold',
+            nodes: victories.map(renderVictoryNode),
+        });
+    }
+    if (silverAndBronze.length > 0) {
+        activeCategories.push({
+            id: 'medals',
+            tag: 'Médailles de Podium (Argent & Bronze)',
+            shortTag: 'Podiums (2e / 3e)',
+            count: silverAndBronze.length,
+            perShelf: medalsPerShelf,
+            tone: 'crystal',
+            nodes: silverAndBronze.map(renderMedalNode),
+        });
+    }
+    if (standingDistinctions.length > 0) {
+        activeCategories.push({
+            id: 'distinctions',
+            tag: "Records Actifs & Cibles d'Or Sans-Faute",
+            shortTag: "Records & Cibles d'Or",
+            count: standingDistinctions.length,
+            perShelf: distPerShelf,
+            tone: standingDistinctions.some(x => x.entryType === 'record') ? 'crystal' : 'gold',
+            nodes: standingDistinctions.map(renderDistinctionNode),
+        });
+    }
+
+    const shelfBlocks: React.ReactNode[] = [];
+    for (let i = 0; i < activeCategories.length; i++) {
+        const current = activeCategories[i];
+        const next = activeCategories[i + 1];
+        const canPair =
+            Boolean(next) &&
+            pairedShelfCap > 0 &&
+            current.count + next.count <= pairedShelfCap;
+
+        if (canPair && next) {
+            shelfBlocks.push(
+                <DualZoneFlushGlassShelf
+                    key={`pair-${current.id}-${next.id}`}
+                    leftTag={current.shortTag}
+                    leftCount={current.count}
+                    leftContent={current.nodes}
+                    rightTag={next.shortTag}
+                    rightCount={next.count}
+                    rightContent={next.nodes}
+                    tone={current.tone === 'gold' || next.tone === 'gold' ? 'gold' : 'crystal'}
+                />
+            );
+            i++; // Skip paired category
+        } else {
+            const rows = chunkRows(current.nodes, current.perShelf);
+            rows.forEach((row, rIdx) => {
+                shelfBlocks.push(
+                    <FlushGlassShelf
+                        key={`${current.id}-shelf-${rIdx}`}
+                        spotCount={row.length}
+                        tone={current.tone}
+                        sectionTag={rIdx === 0 ? current.tag : undefined}
+                    >
+                        {row}
+                    </FlushGlassShelf>
+                );
+            });
+        }
+    }
 
     const totalExposed =
         bibCount + globes.length + victories.length + silverAndBronze.length + standingDistinctions.length;
@@ -485,185 +842,8 @@ export const UnifiedTrophyShowcaseCabinet = ({
                         </div>
                     )}
 
-                    {/* TIER 2 : GLOBES DE CRISTAL (Gros + Petits réunis, collés à l'étagère) */}
-                    {globeShelves.map((row, sIdx) => (
-                        <FlushGlassShelf
-                            key={`globe-shelf-${sIdx}`}
-                            spotCount={row.length}
-                            tone={row.some(g => g.type === 'gros') ? 'gold' : 'crystal'}
-                            sectionTag={sIdx === 0 ? 'Globes de Cristal' : undefined}
-                        >
-                            {row.map(g => {
-                                const variant = getGlobeVariant(g);
-                                const isBig = g.type === 'gros';
-                                const size = isBig ? 114 : 92;
-                                const spot = isBig
-                                    ? 'rgba(253,224,71,0.24)'
-                                    : variant === 'location'
-                                        ? 'rgba(216,180,254,0.18)'
-                                        : 'rgba(253,164,175,0.18)';
-                                const glow = isBig
-                                    ? 'rgba(250,204,21,0.38)'
-                                    : variant === 'location'
-                                        ? 'rgba(192,132,252,0.32)'
-                                        : 'rgba(251,113,133,0.32)';
-                                const globeTitle = isBig
-                                    ? `Gros Globe Général (${g.year})`
-                                    : g.category === 'location'
-                                        ? `Petit Globe ${g.location || ''} (${g.year})`
-                                        : `Petit Globe ${g.discipline || ''} · ${g.location || ''} (${g.year})`;
-                                return (
-                                    <FlushTrophySlot
-                                        key={g.id}
-                                        ariaLabel={globeTitle}
-                                        spotlightColor={spot}
-                                        hoverGlow={glow}
-                                        shadowWidth={isBig ? 76 : 62}
-                                        maxWidth={130}
-                                        onClick={() => onInspectGlobe(g)}
-                                    >
-                                        <CrystalGlobeSvg variant={variant} year={g.year} size={size} />
-                                    </FlushTrophySlot>
-                                );
-                            })}
-                        </FlushGlassShelf>
-                    ))}
-
-                    {/* TIER 3 : COUPES SCULPTÉES DES VICTOIRES (Méribel, Le Home, Feucherolles) */}
-                    {cupShelves.map((row, sIdx) => (
-                        <FlushGlassShelf
-                            key={`cup-shelf-${sIdx}`}
-                            spotCount={row.length}
-                            tone="gold"
-                            sectionTag={sIdx === 0 ? 'Coupes des Victoires' : undefined}
-                        >
-                            {row.map(v => {
-                                const locLow = (v.location || '').toLowerCase();
-                                const isMountain = locLow.includes('meribel') || locLow.includes('méribel');
-                                const isCoast = locLow.includes('home');
-                                const spot = isMountain
-                                    ? 'rgba(56,189,248,0.24)'
-                                    : isCoast
-                                        ? 'rgba(45,212,191,0.24)'
-                                        : 'rgba(250,204,21,0.22)';
-                                const glow = isMountain
-                                    ? 'rgba(56,189,248,0.38)'
-                                    : isCoast
-                                        ? 'rgba(45,212,191,0.38)'
-                                        : 'rgba(250,204,21,0.35)';
-                                const cupSize = v.discipline === 'individual' ? 102 : 94;
-                                return (
-                                    <FlushTrophySlot
-                                        key={v.raceId}
-                                        ariaLabel={`Victoire ${v.eventName} · ${v.location} (${v.year})`}
-                                        spotlightColor={spot}
-                                        hoverGlow={glow}
-                                        shadowWidth={64}
-                                        maxWidth={118}
-                                        onClick={() => onInspectVictory(v)}
-                                    >
-                                        <LocationVictoryTrophySvg
-                                            location={v.location}
-                                            discipline={v.discipline}
-                                            size={cupSize}
-                                        />
-                                    </FlushTrophySlot>
-                                );
-                            })}
-                        </FlushGlassShelf>
-                    ))}
-
-                    {/* TIER 4 : MÉDAILLES ARGENT (#2) & BRONZE (#3) SUR SOCLES DE PRÉSENTATION PAR LE BAS */}
-                    {medalShelves.map((row, sIdx) => (
-                        <FlushGlassShelf
-                            key={`medal-shelf-${sIdx}`}
-                            spotCount={row.length}
-                            tone="crystal"
-                            sectionTag={sIdx === 0 ? 'Médailles de Podium (Argent & Bronze)' : undefined}
-                        >
-                            {row.map(m => {
-                                const isSilver = m.rank === 2;
-                                return (
-                                    <FlushTrophySlot
-                                        key={m.raceId}
-                                        ariaLabel={`Médaille ${isSilver ? "d'Argent (#2)" : 'de Bronze (#3)'} · ${m.eventName} · ${m.location} (${m.year})`}
-                                        spotlightColor={
-                                            isSilver ? 'rgba(226,232,240,0.22)' : 'rgba(245,158,11,0.22)'
-                                        }
-                                        hoverGlow={
-                                            isSilver ? 'rgba(226,232,240,0.36)' : 'rgba(217,119,6,0.38)'
-                                        }
-                                        shadowWidth={60}
-                                        maxWidth={104}
-                                        onClick={() => onInspectMedal(m)}
-                                    >
-                                        <StandingPodiumMedalSvg
-                                            rank={m.rank}
-                                            location={m.location}
-                                            size={82}
-                                        />
-                                    </FlushTrophySlot>
-                                );
-                            })}
-                        </FlushGlassShelf>
-                    ))}
-
-                    {/* TIER 5 : RECORDS ABSOLUS ACTIFS & PLAQUES CIBLE D'OR SANS-FAUTE */}
-                    {distShelves.map((row, sIdx) => (
-                        <FlushGlassShelf
-                            key={`dist-shelf-${sIdx}`}
-                            spotCount={row.length}
-                            tone={row.some(x => x.entryType === 'record') ? 'crystal' : 'gold'}
-                            sectionTag={sIdx === 0 ? "Records Actifs & Cibles d'Or Sans-Faute" : undefined}
-                        >
-                            {row.map(entry => {
-                                const isRecord = entry.entryType === 'record';
-                                return (
-                                    <FlushTrophySlot
-                                        key={entry.key}
-                                        ariaLabel={
-                                            isRecord
-                                                ? `${entry.data.label} · ${entry.data.location} (${entry.data.year})`
-                                                : `Sans-Faute ${entry.data.totalShots}/${entry.data.totalShots} · ${entry.data.eventName} (${entry.data.year})`
-                                        }
-                                        spotlightColor={
-                                            isRecord ? 'rgba(34,211,238,0.24)' : 'rgba(250,204,21,0.24)'
-                                        }
-                                        hoverGlow={
-                                            isRecord ? 'rgba(34,211,238,0.40)' : 'rgba(250,204,21,0.36)'
-                                        }
-                                        shadowWidth={66}
-                                        maxWidth={116}
-                                        onClick={() =>
-                                            isRecord
-                                                ? onInspectRecord(entry.data)
-                                                : onInspectCleanShoot(entry.data)
-                                        }
-                                    >
-                                        {isRecord ? (
-                                            <SpecialTrophySvg
-                                                kind="site_record"
-                                                label={
-                                                    entry.data.kind === 'lap'
-                                                        ? 'TOUR'
-                                                        : entry.data.kind === 'ski'
-                                                            ? 'SKI'
-                                                            : 'SITE'
-                                                }
-                                                size={86}
-                                            />
-                                        ) : (
-                                            <SpecialTrophySvg
-                                                kind="clean_shoot"
-                                                label={`${entry.data.totalShots}/${entry.data.totalShots}`}
-                                                size={94}
-                                            />
-                                        )}
-                                    </FlushTrophySlot>
-                                );
-                            })}
-                        </FlushGlassShelf>
-                    ))}
+                    {/* TIERS 2..N : ÉTAGÈRES EN VERRE 3D (Auto-groupées côte à côte quand elles tiennent sur un même niveau) */}
+                    {shelfBlocks}
                 </div>
 
                 {/* Subtle Front Display Glass Door Sheen */}
