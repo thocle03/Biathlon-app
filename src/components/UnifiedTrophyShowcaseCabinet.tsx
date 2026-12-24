@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Crown, Sparkles } from 'lucide-react';
 import type { GlobeAward } from '../utils/globes';
@@ -27,40 +27,54 @@ function getGlobeVariant(g: GlobeAward): CrystalGlobeVariant {
     return 'cyan';
 }
 
-function useWideShelfCapacity(
-    wideDesktop: number,
-    desktop: number,
-    laptop: number,
-    tablet: number,
-    mobile: number
-): number {
-    const compute = () => {
-        if (typeof window === 'undefined') return desktop;
-        const w = window.innerWidth;
-        if (w < 640) return mobile;
-        if (w < 1024) return tablet;
-        if (w < 1280) return laptop;
-        if (w < 1536) return desktop;
-        return wideDesktop;
-    };
-    const [cap, setCap] = useState<number>(compute);
+/**
+ * Measures the real pixel width of the museum cabinet so every shelf uses all
+ * available horizontal glass space (no unnecessary wrap or lonely 1-item rows!).
+ */
+function useCabinetInnerWidth(ref: React.RefObject<HTMLElement | null>): number {
+    const [width, setWidth] = useState<number>(() => {
+        if (typeof window === 'undefined') return 1200;
+        const est = window.innerWidth >= 768 ? Math.min(1680, window.innerWidth - 256) - 64 : window.innerWidth - 32;
+        return Math.max(300, est - 52);
+    });
 
     useEffect(() => {
-        const onResize = () => setCap(compute());
-        window.addEventListener('resize', onResize);
-        return () => window.removeEventListener('resize', onResize);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [wideDesktop, desktop, laptop, tablet, mobile]);
+        const el = ref.current;
+        if (!el) return;
+        const update = (w: number) => {
+            if (w > 0) setWidth(Math.max(280, Math.floor(w - 52)));
+        };
+        update(el.getBoundingClientRect().width);
+        if (typeof ResizeObserver !== 'undefined') {
+            const ro = new ResizeObserver(entries => {
+                for (const entry of entries) {
+                    update(entry.contentRect.width);
+                }
+            });
+            ro.observe(el);
+            return () => ro.disconnect();
+        }
+        const onWin = () => update(el.getBoundingClientRect().width);
+        window.addEventListener('resize', onWin);
+        return () => window.removeEventListener('resize', onWin);
+    }, [ref]);
 
-    return cap;
+    return width;
 }
 
-function chunkRows<T>(items: T[], perShelf: number): T[][] {
+/**
+ * Splits items into balanced shelves: if everything fits on 1 shelf, keeps 1 row;
+ * if 2+ rows are genuinely required, balances them evenly (e.g. 9+9 instead of 16+2).
+ */
+function chunkBalancedRows<T>(items: T[], maxPerShelf: number): T[][] {
     if (items.length === 0) return [];
-    const safePer = Math.max(1, perShelf);
+    const safeMax = Math.max(2, maxPerShelf);
+    if (items.length <= safeMax) return [items];
+    const rowCount = Math.ceil(items.length / safeMax);
+    const perRow = Math.ceil(items.length / rowCount);
     const rows: T[][] = [];
-    for (let i = 0; i < items.length; i += safePer) {
-        rows.push(items.slice(i, i + safePer));
+    for (let i = 0; i < items.length; i += perRow) {
+        rows.push(items.slice(i, i + perRow));
     }
     return rows;
 }
@@ -470,12 +484,20 @@ export const UnifiedTrophyShowcaseCabinet = ({
     onInspectCleanShoot: (c: ShowcaseCleanShootItem) => void;
     onInspectBib: (k: InspectedBibKind) => void;
 }) => {
-    const globesPerShelf = useWideShelfCapacity(9, 7, 6, 4, 3);
-    const cupsPerShelf = useWideShelfCapacity(10, 8, 7, 5, 3);
-    const medalsPerShelf = useWideShelfCapacity(11, 9, 7, 5, 4);
-    const distPerShelf = useWideShelfCapacity(10, 8, 7, 5, 3);
-    // Combined capacity when two categories share the same glass shelf side-by-side (0 on mobile = stack cleanly)
-    const pairedShelfCap = useWideShelfCapacity(11, 10, 8, 5, 0);
+    const cabinetRef = useRef<HTMLElement | null>(null);
+    const innerWidth = useCabinetInnerWidth(cabinetRef);
+
+    // Real comfortable slot widths (in px) matching each sculpted 3D trophy's footprint
+    const GLOBE_SLOT_PX = 104;
+    const CUP_SLOT_PX = 94;
+    const MEDAL_SLOT_PX = 82;
+    const DIST_SLOT_PX = 96;
+    const PAIR_DIVIDER_PX = 52;
+
+    const globesPerShelf = Math.max(2, Math.floor(innerWidth / GLOBE_SLOT_PX));
+    const cupsPerShelf = Math.max(2, Math.floor(innerWidth / CUP_SLOT_PX));
+    const medalsPerShelf = Math.max(3, Math.floor(innerWidth / MEDAL_SLOT_PX));
+    const distPerShelf = Math.max(2, Math.floor(innerWidth / DIST_SLOT_PX));
 
     const hasYellow = Boolean(bibTotals && bibTotals.yellowBibRaces > 0);
     const hasViolet = Boolean(bibTotals && bibTotals.violetBibRaces > 0);
@@ -637,6 +659,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
         tag: string;
         shortTag: string;
         count: number;
+        slotPx: number;
         perShelf: number;
         tone: 'gold' | 'crystal';
         nodes: React.ReactNode[];
@@ -649,6 +672,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
             tag: 'Globes de Cristal',
             shortTag: 'Globes de Cristal',
             count: globes.length,
+            slotPx: GLOBE_SLOT_PX,
             perShelf: globesPerShelf,
             tone: globes.some(g => g.type === 'gros') ? 'gold' : 'crystal',
             nodes: globes.map(renderGlobeNode),
@@ -660,6 +684,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
             tag: 'Coupes des Victoires',
             shortTag: 'Victoires',
             count: victories.length,
+            slotPx: CUP_SLOT_PX,
             perShelf: cupsPerShelf,
             tone: 'gold',
             nodes: victories.map(renderVictoryNode),
@@ -671,6 +696,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
             tag: 'Médailles de Podium (Argent & Bronze)',
             shortTag: 'Podiums (2e / 3e)',
             count: silverAndBronze.length,
+            slotPx: MEDAL_SLOT_PX,
             perShelf: medalsPerShelf,
             tone: 'crystal',
             nodes: silverAndBronze.map(renderMedalNode),
@@ -682,6 +708,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
             tag: "Records Actifs & Cibles d'Or Sans-Faute",
             shortTag: "Records & Cibles d'Or",
             count: standingDistinctions.length,
+            slotPx: DIST_SLOT_PX,
             perShelf: distPerShelf,
             tone: standingDistinctions.some(x => x.entryType === 'record') ? 'crystal' : 'gold',
             nodes: standingDistinctions.map(renderDistinctionNode),
@@ -692,10 +719,10 @@ export const UnifiedTrophyShowcaseCabinet = ({
     for (let i = 0; i < activeCategories.length; i++) {
         const current = activeCategories[i];
         const next = activeCategories[i + 1];
-        const canPair =
-            Boolean(next) &&
-            pairedShelfCap > 0 &&
-            current.count + next.count <= pairedShelfCap;
+        const requiredPairPx = next
+            ? current.count * current.slotPx + next.count * next.slotPx + PAIR_DIVIDER_PX
+            : Infinity;
+        const canPair = Boolean(next) && innerWidth >= 560 && requiredPairPx <= innerWidth;
 
         if (canPair && next) {
             shelfBlocks.push(
@@ -712,7 +739,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
             );
             i++; // Skip paired category
         } else {
-            const rows = chunkRows(current.nodes, current.perShelf);
+            const rows = chunkBalancedRows(current.nodes, current.perShelf);
             rows.forEach((row, rIdx) => {
                 shelfBlocks.push(
                     <FlushGlassShelf
@@ -734,7 +761,10 @@ export const UnifiedTrophyShowcaseCabinet = ({
     if (totalExposed === 0) return null;
 
     return (
-        <section className="relative rounded-[30px] p-[6px] bg-gradient-to-b from-stone-600/85 via-stone-900 to-black shadow-[0_32px_80px_rgba(0,0,0,0.9)] border border-amber-500/30">
+        <section
+            ref={cabinetRef}
+            className="relative rounded-[30px] p-[6px] bg-gradient-to-b from-stone-600/85 via-stone-900 to-black shadow-[0_32px_80px_rgba(0,0,0,0.9)] border border-amber-500/30"
+        >
             <div
                 className="relative overflow-hidden rounded-[24px] border border-white/10 shadow-[inset_0_0_70px_rgba(0,0,0,0.94)]"
                 style={{
