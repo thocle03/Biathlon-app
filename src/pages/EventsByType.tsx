@@ -313,11 +313,11 @@ export const EventsByType = ({ type, title, description }: EventsByTypeProps) =>
 
                     <div className="flex flex-wrap items-center gap-3 shrink-0">
                         <button
-                            onClick={() => navigate(`/stats/${type}`)}
+                            onClick={() => navigate(`/global-rankings?location=${encodeURIComponent(location)}&type=${type}`)}
                             className="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/10 hover:bg-white/15 border border-white/15 text-slate-200 hover:text-white font-bold text-sm transition-all"
                         >
                             <BarChart3 className="w-4 h-4" />
-                            <span>Statistiques</span>
+                            <span>Classement</span>
                         </button>
                         <button
                             onClick={() => navigate(`/events/new/${type}`)}

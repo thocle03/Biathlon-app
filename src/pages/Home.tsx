@@ -616,7 +616,7 @@ export const Home = () => {
                     </div>
 
                     <button
-                        onClick={() => navigate('/stats/general')}
+                        onClick={() => navigate(`/global-rankings?location=${encodeURIComponent(location)}`)}
                         className="mt-5 w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-semibold text-slate-200 transition-all group"
                     >
                         <span>Voir le classement général de {location}</span>
@@ -929,11 +929,11 @@ export const Home = () => {
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => navigate(`/stats/${type}`)}
+                                        onClick={() => navigate(`/global-rankings?location=${encodeURIComponent(location)}&type=${type}`)}
                                         className="flex items-center justify-center gap-1.5 py-2 px-3 rounded-xl bg-slate-900/60 hover:bg-slate-900/90 border border-white/10 text-slate-200 hover:text-white text-xs font-bold transition-all"
                                     >
                                         <BarChart3 className="w-3.5 h-3.5" />
-                                        <span>Stats</span>
+                                        <span>Classement</span>
                                     </button>
                                 </div>
                             </div>
@@ -960,7 +960,7 @@ export const Home = () => {
                     {/* Classement Général du lieu */}
                     <button
                         type="button"
-                        onClick={() => navigate('/stats/general')}
+                        onClick={() => navigate(`/global-rankings?location=${encodeURIComponent(location)}`)}
                         className="glass-panel p-5 rounded-2xl border border-white/10 hover:border-yellow-500/40 text-left transition-all hover:-translate-y-0.5 group"
                     >
                         <div className="flex items-center justify-between mb-3">

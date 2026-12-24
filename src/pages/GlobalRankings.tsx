@@ -1,14 +1,71 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Globe, Crown, MapPin, Calendar, Zap, Trophy, Medal, Flag, Users } from 'lucide-react';
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Globe, Crown, MapPin, Calendar, Zap, Trophy, Medal, Flag, Users, Target, Timer, Snowflake } from 'lucide-react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db } from '../db/db';
+import { db, type Race } from '../db/db';
 import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
 import { computeBibCarries, computeSeasonProgression } from '../utils/bibs';
 import { SeasonProgressionChart } from '../components/SeasonProgressionChart';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 import { motion } from 'framer-motion';
+
+function formatChronoMs(ms: number): string {
+    if (!ms || ms <= 0 || !isFinite(ms)) return '—';
+    const totalSec = Math.floor(ms / 1000);
+    const mins = Math.floor(totalSec / 60);
+    const secs = totalSec % 60;
+    const tenths = Math.floor((ms % 1000) / 100);
+    return mins > 0
+        ? `${mins}:${String(secs).padStart(2, '0')}.${tenths}`
+        : `${secs}.${tenths}s`;
+}
+
+function extractValidLaps(race: Race, isIndiv: boolean): { lapNum: number; time: number }[] {
+    const s = race.splits || {};
+    const startVal = s.start || 0;
+    const finishVal = s.finish || race.totalTime || 0;
+    const getDur = (end: number | undefined, start: number) => {
+        if (end === undefined) return null;
+        return (end > 1e12) === (start > 1e12) ? end - start : end;
+    };
+    const totalDuration = getDur(finishVal, startVal) || race.totalTime || finishVal;
+    const laps: { lapNum: number; time: number }[] = [];
+
+    const l1 = getDur(s.lap1, startVal);
+    if (l1 && l1 > 10000 && l1 < 3600000) laps.push({ lapNum: 1, time: l1 });
+
+    if (s.lap2 !== undefined && s.shoot1 !== undefined && s.lap2 > s.shoot1) {
+        const l2 = s.lap2 - s.shoot1;
+        if (l2 > 10000 && l2 < 3600000) laps.push({ lapNum: 2, time: l2 });
+    }
+
+    const getLastLap = (lastShoot?: number) => {
+        if (lastShoot === undefined) return null;
+        if (s.finish !== undefined && (s.finish > 1e12) === (lastShoot > 1e12) && s.finish > lastShoot) return s.finish - lastShoot;
+        if (lastShoot < 1e12 && totalDuration > lastShoot) return totalDuration - lastShoot;
+        if (lastShoot > 1e12 && startVal > 1e12 && race.totalTime && startVal + race.totalTime > lastShoot) return startVal + race.totalTime - lastShoot;
+        return null;
+    };
+
+    if (isIndiv) {
+        if (s.lap3 !== undefined && s.shoot2 !== undefined && s.lap3 > s.shoot2) {
+            const l3 = s.lap3 - s.shoot2;
+            if (l3 > 10000 && l3 < 3600000) laps.push({ lapNum: 3, time: l3 });
+        }
+        if (s.lap4 !== undefined && s.shoot3 !== undefined && s.lap4 > s.shoot3) {
+            const l4 = s.lap4 - s.shoot3;
+            if (l4 > 10000 && l4 < 3600000) laps.push({ lapNum: 4, time: l4 });
+        }
+        const l5 = getLastLap(s.shoot4);
+        if (l5 && l5 > 10000 && l5 < 3600000) laps.push({ lapNum: 5, time: l5 });
+    } else {
+        const l3 = getLastLap(s.shoot2);
+        if (l3 && l3 > 10000 && l3 < 3600000) laps.push({ lapNum: 3, time: l3 });
+    }
+
+    return laps;
+}
 
 const DISCIPLINE_ORDER = ['sprint', 'pursuit', 'individual', 'relay'] as const;
 
@@ -41,15 +98,29 @@ const getWinPriority = (level: number) => {
 
 export const GlobalRankings = () => {
     const navigate = useNavigate();
+    const [searchParams] = useSearchParams();
 
     const competitors = useLiveQuery(() => db.competitors.toArray());
     const allEvents = useLiveQuery(() => db.events.toArray());
     const allRaces = useLiveQuery(() => db.races.toArray());
 
+    const paramLoc = searchParams.get('location');
+    const paramType = searchParams.get('type');
+
     // null means "use default (most recent year with completed races)"
-    const [selectedYear, setSelectedYear] = useState<number | 'all' | null>(null);
-    const [selectedLocation, setSelectedLocation] = useState<string>('all');
-    const [selectedType, setSelectedType] = useState<string>('all');
+    const [selectedYear, setSelectedYear] = useState<number | 'all' | null>(
+        paramLoc || paramType ? 'all' : null
+    );
+    const [selectedLocation, setSelectedLocation] = useState<string>(paramLoc || 'all');
+    const [selectedType, setSelectedType] = useState<string>(paramType || 'all');
+
+    useEffect(() => {
+        if (paramLoc || paramType) {
+            setSelectedYear('all');
+            setSelectedLocation(paramLoc || 'all');
+            setSelectedType(paramType || 'all');
+        }
+    }, [paramLoc, paramType]);
 
     if (!competitors || !allEvents || !allRaces) {
         return (
@@ -812,6 +883,399 @@ export const GlobalRankings = () => {
                             </table>
                         </div>
                     </div>
+
+                    {/* ===============================================================
+                     * FILTER-AWARE STATS & PERFORMANCES PANEL
+                     * - Shooting Accuracy ALWAYS displayed (all filter combos)
+                     * - Best Total Times, Best Laps & Best Avg Lap Pace displayed
+                     *   ONLY when BOTH a specific Location AND a specific non-relay
+                     *   Discipline are selected (apples-to-apples track comparison!)
+                     * =============================================================*/}
+                    {(() => {
+                        const filteredEventIds = new Set(filteredEvents.map(e => e.id!));
+                        const periodNonRelayRaces = allRaces.filter(r => {
+                            if (!filteredEventIds.has(r.eventId)) return false;
+                            const ev = eventMap.get(r.eventId);
+                            return Boolean(ev && ev.type !== 'relay');
+                        });
+
+                        // 1. Shooting Accuracy Leaderboard (always valid for any filter!)
+                        const shooterRaw = competitors.map(c => {
+                            let proneHits = 0, proneShots = 0;
+                            let standHits = 0, standShots = 0;
+                            let racesWithShoot = 0;
+                            periodNonRelayRaces.forEach(r => {
+                                if (r.competitorId !== c.id) return;
+                                const ev = eventMap.get(r.eventId);
+                                const isIndiv = ev?.type === 'individual';
+                                let counted = false;
+                                if (r.shooting1) { proneHits += Math.max(0, 5 - r.shooting1.errors); proneShots += 5; counted = true; }
+                                if (isIndiv) {
+                                    if (r.shooting2) { standHits += Math.max(0, 5 - r.shooting2.errors); standShots += 5; counted = true; }
+                                    if (r.shooting3) { proneHits += Math.max(0, 5 - r.shooting3.errors); proneShots += 5; counted = true; }
+                                    if (r.shooting4) { standHits += Math.max(0, 5 - r.shooting4.errors); standShots += 5; counted = true; }
+                                } else {
+                                    if (r.shooting2) { standHits += Math.max(0, 5 - r.shooting2.errors); standShots += 5; counted = true; }
+                                }
+                                if (counted) racesWithShoot++;
+                            });
+                            const hits = proneHits + standHits;
+                            const shots = proneShots + standShots;
+                            return {
+                                id: c.id!,
+                                name: c.name,
+                                hits,
+                                shots,
+                                accuracy: shots > 0 ? (hits / shots) * 100 : 0,
+                                pronePct: proneShots > 0 ? (proneHits / proneShots) * 100 : null,
+                                standPct: standShots > 0 ? (standHits / standShots) * 100 : null,
+                                racesWithShoot,
+                            };
+                        });
+
+                        const maxShotsInScope = shooterRaw.reduce((m, s) => Math.max(m, s.shots), 0);
+                        const minShotsRequired = maxShotsInScope >= 10 ? 10 : 5;
+                        const bestShooters = shooterRaw
+                            .filter(s => s.shots >= minShotsRequired)
+                            .sort((a, b) => b.accuracy - a.accuracy || b.shots - a.shots);
+
+                        const showTrackTimeStats =
+                            effectiveLocation !== 'all' &&
+                            effectiveType !== 'all' &&
+                            effectiveType !== 'relay';
+
+                        const isIndiv = effectiveType === 'individual';
+                        const expectedLaps = isIndiv ? 5 : 3;
+
+                        // 2, 3, 4. Total Times, Best Laps, Best Lap Averages (only when location + discipline are both selected!)
+                        const bestTotalTimes = showTrackTimeStats
+                            ? periodNonRelayRaces
+                                .filter(r => r.totalTime && r.totalTime > 0)
+                                .sort((a, b) => (a.totalTime || 0) - (b.totalTime || 0))
+                                .slice(0, 5)
+                            : [];
+
+                        const allLaps: { competitorId: number; raceId: number; eventId: number; lapNum: number; time: number }[] = [];
+                        const bestAvgs: { competitorId: number; raceId: number; eventId: number; avgTime: number }[] = [];
+
+                        if (showTrackTimeStats) {
+                            for (const r of periodNonRelayRaces) {
+                                if (!r.id) continue;
+                                const laps = extractValidLaps(r, isIndiv);
+                                for (const l of laps) {
+                                    allLaps.push({
+                                        competitorId: r.competitorId,
+                                        raceId: r.id,
+                                        eventId: r.eventId,
+                                        lapNum: l.lapNum,
+                                        time: l.time,
+                                    });
+                                }
+                                if (laps.length === expectedLaps) {
+                                    const avgTime = laps.reduce((acc, l) => acc + l.time, 0) / expectedLaps;
+                                    bestAvgs.push({
+                                        competitorId: r.competitorId,
+                                        raceId: r.id,
+                                        eventId: r.eventId,
+                                        avgTime,
+                                    });
+                                }
+                            }
+                            allLaps.sort((a, b) => a.time - b.time);
+                            bestAvgs.sort((a, b) => a.avgTime - b.avgTime);
+                        }
+
+                        const topLaps = allLaps.slice(0, 5);
+                        const topAvgs = bestAvgs.slice(0, 5);
+
+                        if (bestShooters.length === 0 && !showTrackTimeStats) return null;
+
+                        const scopeSubtitle = [
+                            effectiveYear === 'all' ? 'Toutes saisons' : `Saison ${effectiveYear}`,
+                            effectiveLocation === 'all' ? 'Tous les lieux' : effectiveLocation,
+                            effectiveType === 'all' ? 'Toutes épreuves' : (DISCIPLINE_LABELS[effectiveType] || effectiveType),
+                        ].join(' · ');
+
+                        return (
+                            <section className="space-y-5 pt-2">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 px-1">
+                                    <div>
+                                        <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2.5">
+                                            <Target className="w-6 h-6 text-cyan-400" />
+                                            <span>
+                                                {showTrackTimeStats
+                                                    ? `Performances & Chronos — ${DISCIPLINE_LABELS[effectiveType] || effectiveType} ${effectiveLocation}`
+                                                    : 'Précision au Tir de la Sélection'}
+                                            </span>
+                                        </h2>
+                                        <p className="text-xs text-slate-400 mt-0.5">{scopeSubtitle}</p>
+                                    </div>
+                                    {!showTrackTimeStats && effectiveType !== 'relay' && (
+                                        <span className="text-[11px] text-slate-400 bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl self-start sm:self-auto">
+                                            Filtre sur un <strong className="text-slate-200">lieu</strong> + une <strong className="text-slate-200">épreuve</strong> pour afficher les chronos & tours
+                                        </span>
+                                    )}
+                                </div>
+
+                                {showTrackTimeStats ? (
+                                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                        {/* CARD 1: Meilleurs Temps Totaux */}
+                                        <div className="rounded-3xl border border-emerald-500/25 bg-slate-900/70 p-6 shadow-xl">
+                                            <div className="flex items-center justify-between mb-4">
+                                                <h3 className="text-lg font-black text-white flex items-center gap-2">
+                                                    <Timer className="w-5 h-5 text-emerald-400" />
+                                                    Meilleurs Temps Totaux
+                                                </h3>
+                                                <span className="text-[11px] font-bold text-emerald-300/80 bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 rounded-full">
+                                                    Top {bestTotalTimes.length}
+                                                </span>
+                                            </div>
+                                            {bestTotalTimes.length === 0 ? (
+                                                <p className="text-sm text-slate-500 italic py-4">Aucun chrono enregistré.</p>
+                                            ) : (
+                                                <div className="space-y-2.5">
+                                                    {bestTotalTimes.map((race, idx) => {
+                                                        const comp = competitors.find(c => c.id === race.competitorId);
+                                                        const ev = eventMap.get(race.eventId);
+                                                        return (
+                                                            <div
+                                                                key={race.id}
+                                                                onClick={() => comp?.id && race.id && navigate(`/competitors/${comp.id}/analysis/${race.id}`)}
+                                                                className="flex items-center justify-between p-3 rounded-2xl bg-black/25 hover:bg-white/10 border border-white/5 transition-colors cursor-pointer group"
+                                                            >
+                                                                <div className="flex items-center gap-3 min-w-0">
+                                                                    <span className={clsx('w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0', idx === 0 ? 'bg-yellow-500 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-amber-600 text-white' : 'bg-white/10 text-slate-400')}>
+                                                                        {idx + 1}
+                                                                    </span>
+                                                                    <div className="min-w-0">
+                                                                        <div
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                if (comp?.id) navigate(`/competitors/${comp.id}`);
+                                                                            }}
+                                                                            className="font-bold text-sm text-white group-hover:text-emerald-300 truncate"
+                                                                        >
+                                                                            {getFirstName(comp?.name)}
+                                                                        </div>
+                                                                        <div className="text-[11px] text-slate-400 truncate">
+                                                                            {ev?.name}{ev ? ` · ${new Date(ev.date).getFullYear()}` : ''}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <span className="font-mono font-black text-emerald-400 text-base shrink-0 ml-3">
+                                                                    {formatChronoMs(race.totalTime || 0)}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* CARD 2: Meilleurs Tireurs */}
+                                        <div className="rounded-3xl border border-blue-500/25 bg-slate-900/70 p-6 shadow-xl">
+                                            <div className="flex items-center justify-between mb-4">
+                                                <h3 className="text-lg font-black text-white flex items-center gap-2">
+                                                    <Target className="w-5 h-5 text-blue-400" />
+                                                    Meilleurs Tireurs
+                                                </h3>
+                                                <span className="text-[11px] font-bold text-blue-300/80 bg-blue-500/10 border border-blue-500/25 px-2.5 py-0.5 rounded-full">
+                                                    Min. {minShotsRequired} tirs
+                                                </span>
+                                            </div>
+                                            {bestShooters.length === 0 ? (
+                                                <p className="text-sm text-slate-500 italic py-4">Pas encore de statistiques de tir.</p>
+                                            ) : (
+                                                <div className="space-y-2.5">
+                                                    {bestShooters.slice(0, 5).map((s, idx) => (
+                                                        <div
+                                                            key={s.id}
+                                                            onClick={() => navigate(`/competitors/${s.id}`)}
+                                                            className="flex items-center justify-between p-3 rounded-2xl bg-black/25 hover:bg-white/10 border border-white/5 transition-colors cursor-pointer group"
+                                                        >
+                                                            <div className="flex items-center gap-3 min-w-0">
+                                                                <span className={clsx('w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0', idx === 0 ? 'bg-yellow-500 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-amber-600 text-white' : 'bg-white/10 text-slate-400')}>
+                                                                    {idx + 1}
+                                                                </span>
+                                                                <div className="min-w-0">
+                                                                    <div className="font-bold text-sm text-white group-hover:text-blue-300 truncate">
+                                                                        {getFirstName(s.name)}
+                                                                    </div>
+                                                                    <div className="text-[11px] text-slate-400 flex items-center gap-2">
+                                                                        <span>{s.hits}/{s.shots} cibles</span>
+                                                                        {s.pronePct !== null && s.standPct !== null && (
+                                                                            <span className="text-slate-500">
+                                                                                (C {Math.round(s.pronePct)}% · D {Math.round(s.standPct)}%)
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                            </div>
+                                                            <span className="font-mono font-black text-blue-300 text-base shrink-0 ml-3">
+                                                                {s.accuracy.toFixed(1)}%
+                                                            </span>
+                                                        </div>
+                                                    ))}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* CARD 3: Meilleurs Tours */}
+                                        <div className="rounded-3xl border border-cyan-500/25 bg-slate-900/70 p-6 shadow-xl">
+                                            <div className="flex items-center justify-between mb-4">
+                                                <h3 className="text-lg font-black text-white flex items-center gap-2">
+                                                    <Snowflake className="w-5 h-5 text-cyan-400" />
+                                                    Meilleurs Tours
+                                                </h3>
+                                                <span className="text-[11px] font-bold text-cyan-300/80 bg-cyan-500/10 border border-cyan-500/25 px-2.5 py-0.5 rounded-full">
+                                                    Tour le plus rapide
+                                                </span>
+                                            </div>
+                                            {topLaps.length === 0 ? (
+                                                <p className="text-sm text-slate-500 italic py-4">Aucun temps de tour enregistré.</p>
+                                            ) : (
+                                                <div className="space-y-2.5">
+                                                    {topLaps.map((lap, idx) => {
+                                                        const comp = competitors.find(c => c.id === lap.competitorId);
+                                                        const ev = eventMap.get(lap.eventId);
+                                                        return (
+                                                            <div
+                                                                key={`${lap.raceId}-${lap.lapNum}`}
+                                                                onClick={() => comp?.id && navigate(`/competitors/${comp.id}/analysis/${lap.raceId}`)}
+                                                                className="flex items-center justify-between p-3 rounded-2xl bg-black/25 hover:bg-white/10 border border-white/5 transition-colors cursor-pointer group"
+                                                            >
+                                                                <div className="flex items-center gap-3 min-w-0">
+                                                                    <span className={clsx('w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0', idx === 0 ? 'bg-yellow-500 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-amber-600 text-white' : 'bg-white/10 text-slate-400')}>
+                                                                        {idx + 1}
+                                                                    </span>
+                                                                    <div className="min-w-0">
+                                                                        <div
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                if (comp?.id) navigate(`/competitors/${comp.id}`);
+                                                                            }}
+                                                                            className="font-bold text-sm text-white group-hover:text-cyan-300 truncate"
+                                                                        >
+                                                                            {getFirstName(comp?.name)}
+                                                                        </div>
+                                                                        <div className="text-[11px] text-slate-400 truncate">
+                                                                            Tour {lap.lapNum}{ev ? ` · ${ev.name}` : ''}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <span className="font-mono font-black text-cyan-300 text-base shrink-0 ml-3">
+                                                                    {formatChronoMs(lap.time)}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+
+                                        {/* CARD 4: Meilleures Moyennes par Tour (3 tours ou 5 tours) */}
+                                        <div className="rounded-3xl border border-amber-500/25 bg-slate-900/70 p-6 shadow-xl">
+                                            <div className="flex items-center justify-between mb-4">
+                                                <h3 className="text-lg font-black text-white flex items-center gap-2">
+                                                    <Zap className="w-5 h-5 text-amber-400" />
+                                                    Meilleures Moyennes / Tour ({expectedLaps} tours)
+                                                </h3>
+                                                <span className="text-[11px] font-bold text-amber-300/80 bg-amber-500/10 border border-amber-500/25 px-2.5 py-0.5 rounded-full">
+                                                    Rythme ski pur
+                                                </span>
+                                            </div>
+                                            {topAvgs.length === 0 ? (
+                                                <p className="text-sm text-slate-500 italic py-4">Aucune course complète avec tous les temps de tour.</p>
+                                            ) : (
+                                                <div className="space-y-2.5">
+                                                    {topAvgs.map((avg, idx) => {
+                                                        const comp = competitors.find(c => c.id === avg.competitorId);
+                                                        const ev = eventMap.get(avg.eventId);
+                                                        return (
+                                                            <div
+                                                                key={`${avg.raceId}-avg-${idx}`}
+                                                                onClick={() => comp?.id && navigate(`/competitors/${comp.id}/analysis/${avg.raceId}`)}
+                                                                className="flex items-center justify-between p-3 rounded-2xl bg-black/25 hover:bg-white/10 border border-white/5 transition-colors cursor-pointer group"
+                                                            >
+                                                                <div className="flex items-center gap-3 min-w-0">
+                                                                    <span className={clsx('w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0', idx === 0 ? 'bg-yellow-500 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-amber-600 text-white' : 'bg-white/10 text-slate-400')}>
+                                                                        {idx + 1}
+                                                                    </span>
+                                                                    <div className="min-w-0">
+                                                                        <div
+                                                                            onClick={(e) => {
+                                                                                e.stopPropagation();
+                                                                                if (comp?.id) navigate(`/competitors/${comp.id}`);
+                                                                            }}
+                                                                            className="font-bold text-sm text-white group-hover:text-amber-300 truncate"
+                                                                        >
+                                                                            {getFirstName(comp?.name)}
+                                                                        </div>
+                                                                        <div className="text-[11px] text-slate-400 truncate">
+                                                                            Moy. / tour{ev ? ` · ${ev.name}` : ''}
+                                                                        </div>
+                                                                    </div>
+                                                                </div>
+                                                                <span className="font-mono font-black text-amber-300 text-base shrink-0 ml-3">
+                                                                    {formatChronoMs(avg.avgTime)}
+                                                                </span>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                            )}
+                                        </div>
+                                    </div>
+                                ) : (
+                                    /* Shooting-only full-width card when Location or Discipline is not narrowed down */
+                                    bestShooters.length > 0 && (
+                                        <div className="rounded-3xl border border-blue-500/25 bg-slate-900/70 p-6 shadow-xl">
+                                            <div className="flex items-center justify-between mb-4">
+                                                <h3 className="text-lg font-black text-white flex items-center gap-2">
+                                                    <Target className="w-5 h-5 text-blue-400" />
+                                                    Meilleurs Tireurs (Précision Globale)
+                                                </h3>
+                                                <span className="text-[11px] font-bold text-blue-300/80 bg-blue-500/10 border border-blue-500/25 px-2.5 py-0.5 rounded-full">
+                                                    Min. {minShotsRequired} tirs · Top {Math.min(8, bestShooters.length)}
+                                                </span>
+                                            </div>
+                                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                                                {bestShooters.slice(0, 8).map((s, idx) => (
+                                                    <div
+                                                        key={s.id}
+                                                        onClick={() => navigate(`/competitors/${s.id}`)}
+                                                        className="flex items-center justify-between p-3.5 rounded-2xl bg-black/25 hover:bg-white/10 border border-white/5 transition-colors cursor-pointer group"
+                                                    >
+                                                        <div className="flex items-center gap-3 min-w-0">
+                                                            <span className={clsx('w-7 h-7 rounded-lg flex items-center justify-center font-black text-xs shrink-0', idx === 0 ? 'bg-yellow-500 text-slate-950' : idx === 1 ? 'bg-slate-300 text-slate-950' : idx === 2 ? 'bg-amber-600 text-white' : 'bg-white/10 text-slate-400')}>
+                                                                {idx + 1}
+                                                            </span>
+                                                            <div className="min-w-0">
+                                                                <div className="font-bold text-sm text-white group-hover:text-blue-300 truncate">
+                                                                    {getFirstName(s.name)}
+                                                                </div>
+                                                                <div className="text-[11px] text-slate-400 flex items-center gap-2">
+                                                                    <span>{s.hits}/{s.shots} cibles</span>
+                                                                    {s.pronePct !== null && s.standPct !== null && (
+                                                                        <span className="text-slate-500">
+                                                                            (Couché {Math.round(s.pronePct)}% · Debout {Math.round(s.standPct)}%)
+                                                                        </span>
+                                                                    )}
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                        <span className="font-mono font-black text-blue-300 text-lg shrink-0 ml-3">
+                                                            {s.accuracy.toFixed(1)}%
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )
+                                )}
+                            </section>
+                        );
+                    })()}
                 </>
             )}
         </div>
