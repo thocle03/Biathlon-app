@@ -316,7 +316,7 @@ export const Layout = () => {
                 <div
                     className={clsx(
                         'mx-auto',
-                        routeLocation.pathname === '/competitors/1'
+                        routeLocation.pathname.startsWith('/competitors/')
                             ? 'w-full max-w-[1680px] px-4 sm:px-6 lg:px-8 py-4 sm:py-8'
                             : 'container p-4 sm:p-8 max-w-7xl'
                     )}

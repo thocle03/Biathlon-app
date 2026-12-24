@@ -3,7 +3,6 @@ import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
 import {
     Trophy,
-    Sparkles,
     MapPin,
     Calendar,
     ChevronRight,
@@ -19,12 +18,6 @@ import {
     SpecialTrophySvg,
     StandingPodiumMedalSvg,
 } from './TrophyArtworks';
-import {
-    CrystalGlobeShowcaseCabinet,
-    VictoryTrophiesShowcaseCabinet,
-    MedalsShowcaseCabinet,
-    DistinctionsShowcaseCabinet,
-} from './CrystalGlobeShowcaseCabinet';
 import {
     UnifiedTrophyShowcaseCabinet,
     type InspectedBibKind,
@@ -166,9 +159,6 @@ export const CompetitorTrophyRoom = ({
     bibTotals,
     navigate,
 }: CompetitorTrophyRoomProps) => {
-    const isThomasUnifiedTest = compId === 1;
-    const [siteFilter, setSiteFilter] = useState<string>('all');
-    const [medalFilter, setMedalFilter] = useState<'all' | 1 | 2 | 3>('all');
     const [inspectedGlobe, setInspectedGlobe] = useState<GlobeAward | null>(null);
     const [inspectedVictory, setInspectedVictory] = useState<VictoryTrophyItem | null>(null);
     const [inspectedMedal, setInspectedMedal] = useState<PodiumMedalItem | null>(null);
@@ -181,12 +171,10 @@ export const CompetitorTrophyRoom = ({
         medals,
         cleanShoots,
         activeRecords,
-        locations,
     } = useMemo(() => {
         const victoriesList: VictoryTrophyItem[] = [];
         const medalsList: PodiumMedalItem[] = [];
         const cleanList: CleanShootItem[] = [];
-        const locSet = new Set<string>();
 
         // Track best all-time records per (location, discipline)
         const bestCourse = new Map<string, { time: number; compId: number; eventId: number; eventName: string; year: number; loc: string; disc: string }>();
@@ -238,7 +226,6 @@ export const CompetitorTrophyRoom = ({
                 }
 
                 if (r.competitorId !== compId) return;
-                locSet.add(loc);
 
                 const errors = isIndiv
                     ? (r.shooting1?.errors || 0) + (r.shooting2?.errors || 0) + (r.shooting3?.errors || 0) + (r.shooting4?.errors || 0)
@@ -356,7 +343,6 @@ export const CompetitorTrophyRoom = ({
             medals: medalsList,
             cleanShoots: cleanList,
             activeRecords: recordsList,
-            locations: Array.from(locSet).sort(),
         };
     }, [compId, allEvents, allRaces]);
 
@@ -368,25 +354,12 @@ export const CompetitorTrophyRoom = ({
         });
     }, [globeStats]);
 
-    const filteredVictories = useMemo(
-        () => (siteFilter === 'all' ? victories : victories.filter(v => v.location === siteFilter)),
-        [victories, siteFilter]
-    );
-
-    const filteredMedals = useMemo(() => {
-        return medals
-            .filter(m => siteFilter === 'all' || m.location === siteFilter)
-            .filter(m => medalFilter === 'all' || m.rank === medalFilter);
-    }, [medals, siteFilter, medalFilter]);
-
-    const goldCount = medals.filter(m => m.rank === 1).length;
-    const silverCount = medals.filter(m => m.rank === 2).length;
-    const bronzeCount = medals.filter(m => m.rank === 3).length;
+    const silverAndBronzeCount = medals.filter(m => m.rank === 2 || m.rank === 3).length;
 
     const totalPieces =
         wonGlobes.length +
         victories.length +
-        medals.length +
+        silverAndBronzeCount +
         cleanShoots.length +
         activeRecords.length +
         (bibTotals?.yellowBibRaces ? 1 : 0) +
@@ -394,130 +367,25 @@ export const CompetitorTrophyRoom = ({
         (bibTotals?.totalRedBibRaces ? 1 : 0);
 
     return (
-        <div className="space-y-8">
-            {/* Museum Cabinet Hero */}
-            <div className="relative overflow-hidden rounded-3xl border border-amber-500/30 bg-gradient-to-br from-slate-950 via-amber-950/25 to-slate-900 p-6 sm:p-8 shadow-2xl">
-                <div className="pointer-events-none absolute -top-20 left-1/2 -translate-x-1/2 w-[28rem] h-44 rounded-full bg-amber-400/15 blur-3xl" />
-                <div className="pointer-events-none absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-amber-400/60 to-transparent" />
-
-                <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-                    <div>
-                        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/15 border border-amber-400/35 text-amber-300 text-xs font-black uppercase tracking-wider mb-2.5">
-                            <Sparkles className="w-3.5 h-3.5" />
-                            <span>Salle des Trophées Personnelle</span>
-                        </div>
-                        <h2 className="text-2xl sm:text-3xl font-black text-white">
-                            Vitrine à Trophées de <span className="text-amber-300">{getFirstName(competitorName)}</span>
-                        </h2>
-                        <p className="text-slate-400 text-xs sm:text-sm mt-1">
-                            Chaque globe, coupe de victoire sculptée selon le lieu, médaille de podium, cible sans-faute et record absolu exposé sur étagères lumineuses.
-                        </p>
-                    </div>
-
-                    {/* Site Filter */}
-                    {locations.length > 1 && (
-                        <div className="flex flex-wrap items-center gap-1.5 bg-slate-950/75 p-1.5 rounded-2xl border border-white/10 self-start">
-                            <button
-                                type="button"
-                                onClick={() => setSiteFilter('all')}
-                                className={clsx(
-                                    'px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-                                    siteFilter === 'all'
-                                        ? 'bg-amber-400 text-slate-950 font-black'
-                                        : 'text-slate-400 hover:text-white'
-                                )}
-                            >
-                                Tous les sites
-                            </button>
-                            {locations.map(loc => (
-                                <button
-                                    key={loc}
-                                    type="button"
-                                    onClick={() => setSiteFilter(loc)}
-                                    className={clsx(
-                                        'px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer',
-                                        siteFilter === loc
-                                            ? 'bg-amber-400 text-slate-950 font-black'
-                                            : 'text-slate-400 hover:text-white'
-                                    )}
-                                >
-                                    {loc}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                </div>
-
-                {/* Cabinet Inventory Counters */}
-                <div className="relative z-10 grid grid-cols-2 sm:grid-cols-5 gap-3 mt-6 pt-5 border-t border-white/10">
-                    <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-400/25 text-center">
-                        <div className="text-[10px] uppercase font-bold text-amber-300/80">Globes</div>
-                        <div className="text-2xl font-black font-mono text-amber-300 mt-0.5">{wonGlobes.length}</div>
-                    </div>
-                    <div className="p-3 rounded-2xl bg-yellow-500/10 border border-yellow-400/25 text-center">
-                        <div className="text-[10px] uppercase font-bold text-yellow-300/80">Coupes (Victoires)</div>
-                        <div className="text-2xl font-black font-mono text-yellow-300 mt-0.5">{victories.length}</div>
-                    </div>
-                    <div className="p-3 rounded-2xl bg-slate-200/10 border border-white/15 text-center">
-                        <div className="text-[10px] uppercase font-bold text-slate-300">
-                            {isThomasUnifiedTest ? 'Médailles (2e / 3e)' : 'Médailles'}
-                        </div>
-                        <div className="text-xl font-black font-mono text-white mt-0.5">
-                            {!isThomasUnifiedTest && (
-                                <>
-                                    <span className="text-yellow-300">{goldCount}</span>
-                                    <span className="text-slate-500 mx-0.5">/</span>
-                                </>
-                            )}
-                            <span className="text-slate-200">{silverCount}</span>
-                            <span className="text-slate-500 mx-0.5">/</span>
-                            <span className="text-amber-500">{bronzeCount}</span>
-                        </div>
-                    </div>
-                    <div className="p-3 rounded-2xl bg-emerald-500/10 border border-emerald-400/25 text-center">
-                        <div className="text-[10px] uppercase font-bold text-emerald-300/80">Cibles Sans-Faute</div>
-                        <div className="text-2xl font-black font-mono text-emerald-300 mt-0.5">{cleanShoots.length}</div>
-                    </div>
-                    <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-400/25 text-center col-span-2 sm:col-span-1">
-                        <div className="text-[10px] uppercase font-bold text-cyan-300/80">Records Actifs</div>
-                        <div className="text-2xl font-black font-mono text-cyan-300 mt-0.5">{activeRecords.length}</div>
-                    </div>
-                </div>
-            </div>
-
-            {totalPieces === 0 && (
+        <div className="space-y-6">
+            {totalPieces === 0 ? (
                 <div className="glass-panel p-14 rounded-3xl border border-white/10 text-center space-y-3">
                     <Trophy className="w-14 h-14 text-slate-600 mx-auto opacity-50" />
-                    <h3 className="text-xl font-black text-slate-300">Vitrine encore vierge</h3>
+                    <h3 className="text-xl font-black text-slate-300">
+                        Vitrine Trophées {getFirstName(competitorName)} encore vierge
+                    </h3>
                     <p className="text-sm text-slate-500 max-w-md mx-auto">
                         Le premier podium, la première victoire ou le premier sans-faute de {getFirstName(competitorName)} illuminera cette salle des trophées !
                     </p>
                 </div>
-            )}
-
-            {isThomasUnifiedTest ? (
-                /* =================================================================
-                 * PROTOTYPE TEST THOMAS (ID=1) : GRANDE VITRINE UNIFIÉE SANS TEXTE
-                 * Tous les trophées collés aux étagères · Clic = Inspection en grand
-                 * ===============================================================*/
+            ) : (
                 <UnifiedTrophyShowcaseCabinet
+                    athleteName={getFirstName(competitorName)}
                     globes={wonGlobes}
-                    victories={filteredVictories}
-                    podiumMedals={
-                        siteFilter === 'all'
-                            ? medals
-                            : medals.filter(m => m.location === siteFilter)
-                    }
-                    activeRecords={
-                        siteFilter === 'all'
-                            ? activeRecords
-                            : activeRecords.filter(r => r.location === siteFilter)
-                    }
-                    cleanShoots={
-                        siteFilter === 'all'
-                            ? cleanShoots
-                            : cleanShoots.filter(c => c.location === siteFilter)
-                    }
+                    victories={victories}
+                    podiumMedals={medals}
+                    activeRecords={activeRecords}
+                    cleanShoots={cleanShoots}
                     bibTotals={bibTotals}
                     onInspectGlobe={setInspectedGlobe}
                     onInspectVictory={setInspectedVictory}
@@ -526,54 +394,6 @@ export const CompetitorTrophyRoom = ({
                     onInspectCleanShoot={setInspectedCleanShoot}
                     onInspectBib={setInspectedBib}
                 />
-            ) : (
-                <>
-                    {/* =================================================================
-                     * ÉTAGÈRE 1 : VITRINE 3D PRESTIGE — GLOBES DE CRISTAL
-                     * ===============================================================*/}
-                    {wonGlobes.length > 0 && (
-                        <CrystalGlobeShowcaseCabinet
-                            globes={wonGlobes}
-                            onInspectGlobe={setInspectedGlobe}
-                        />
-                    )}
-
-                    {/* =================================================================
-                     * ÉTAGÈRE 2 : VITRINE 3D DES VICTOIRES (Toutes coupes réunies sur étagères)
-                     * ===============================================================*/}
-                    {filteredVictories.length > 0 && (
-                        <VictoryTrophiesShowcaseCabinet
-                            victories={filteredVictories}
-                            onInspectVictory={setInspectedVictory}
-                        />
-                    )}
-
-                    {/* =================================================================
-                     * ÉTAGÈRE 3 : VITRINE 3D DES MÉDAILLES (Rails en laiton brossé)
-                     * ===============================================================*/}
-                    {medals.length > 0 && (
-                        <MedalsShowcaseCabinet
-                            medals={filteredMedals}
-                            allMedalsCount={medals.length}
-                            goldCount={goldCount}
-                            silverCount={silverCount}
-                            bronzeCount={bronzeCount}
-                            medalFilter={medalFilter}
-                            onChangeFilter={setMedalFilter}
-                            onOpenEvent={(eventId) => navigate(`/events/${eventId}`)}
-                        />
-                    )}
-
-                    {/* =================================================================
-                     * ÉTAGÈRE 4 : VITRINE 3D DES DISTINCTIONS (Dossards encadrés + Records & Sans-Faute)
-                     * ===============================================================*/}
-                    <DistinctionsShowcaseCabinet
-                        bibTotals={bibTotals}
-                        activeRecords={activeRecords}
-                        cleanShoots={cleanShoots}
-                        onOpenEvent={(eventId) => navigate(`/events/${eventId}`)}
-                    />
-                </>
             )}
 
             {/* Globe Conquest Inspector Modal */}

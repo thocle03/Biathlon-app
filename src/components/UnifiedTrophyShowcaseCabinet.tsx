@@ -320,6 +320,7 @@ type StandingDistinctionEntry =
     | { entryType: 'clean'; key: string; data: ShowcaseCleanShootItem };
 
 export const UnifiedTrophyShowcaseCabinet = ({
+    athleteName,
     globes,
     victories,
     podiumMedals,
@@ -333,6 +334,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
     onInspectCleanShoot,
     onInspectBib,
 }: {
+    athleteName: string;
     globes: GlobeAward[];
     victories: ShowcaseVictoryCup[];
     podiumMedals: ShowcaseMedalItem[]; // Silver (#2) & Bronze (#3) ONLY
@@ -397,20 +399,25 @@ export const UnifiedTrophyShowcaseCabinet = ({
 
                 {/* Single Unified Prestige Cornice Header */}
                 <div className="relative z-20 px-5 sm:px-7 py-4 bg-gradient-to-b from-black/92 via-stone-950/90 to-transparent border-b border-amber-400/20 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-3">
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300/30 to-amber-600/15 border border-amber-400/45 flex items-center justify-center shadow-lg shadow-amber-500/15">
+                    <div className="flex items-center gap-3.5">
+                        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-amber-300/30 via-yellow-500/20 to-amber-700/15 border border-amber-400/45 flex items-center justify-center shadow-lg shadow-amber-500/15">
                             <Crown className="w-5 h-5 text-amber-300" />
                         </div>
                         <div>
-                            <h3 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2.5">
-                                <span>Grande Vitrine du Musée</span>
-                                <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300 border border-amber-400/30">
-                                    {totalExposed} pièces
+                            <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight flex flex-wrap items-center gap-2.5">
+                                <span>
+                                    Vitrine Trophées{' '}
+                                    <span className="bg-gradient-to-r from-amber-200 via-yellow-300 to-amber-400 bg-clip-text text-transparent">
+                                        {athleteName}
+                                    </span>
                                 </span>
-                            </h3>
+                                <span className="text-xs font-mono px-2.5 py-0.5 rounded-full bg-amber-400/15 text-amber-300 border border-amber-400/35">
+                                    {totalExposed} pièce{totalExposed > 1 ? 's' : ''}
+                                </span>
+                            </h2>
                             <p className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
                                 <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
-                                <span>Clique sur n&apos;importe quel trophée, médaille ou dossard pour l&apos;observer en grand avec tous ses détails</span>
+                                <span>Clique sur un trophée, une médaille ou un dossard pour l&apos;ouvrir en grand</span>
                             </p>
                         </div>
                     </div>
@@ -671,3 +678,4 @@ export const UnifiedTrophyShowcaseCabinet = ({
         </section>
     );
 };
+
