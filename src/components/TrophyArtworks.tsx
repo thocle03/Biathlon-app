@@ -1484,3 +1484,307 @@ export const PrestigeBiathlonBibSvg = ({
     );
 };
 
+/* ============================================================================
+ * 7. DIFFERENTIATED 3D RECORD TROPHIES (Course · Ski · Fastest Lap)
+ *    Distinct 3D sculptural silhouette per record type, color-keyed by site
+ *    (Méribel Glacier-Blue · Le Home Lagoon-Teal · Feucherolles Emerald-Gold),
+ *    discipline crystal gem (Sprint / Poursuite / Individuel), and active vs
+ *    historic prestige patina.
+ * ==========================================================================*/
+export const SiteRecordTrophySvg = ({
+    kind,
+    location = 'Feucherolles',
+    discipline = 'sprint',
+    isActive = true,
+    size = 92,
+    className = '',
+}: {
+    kind: 'course' | 'ski' | 'lap';
+    location?: string;
+    discipline?: string;
+    isActive?: boolean;
+    size?: number;
+    className?: string;
+}) => {
+    const uid = useId().replace(/:/g, '');
+    const locLow = (location || '').toLowerCase();
+    const isMeribel = locLow.includes('meribel') || locLow.includes('méribel');
+    const isLeHome = locLow.includes('home');
+
+    // Site-specific metallic & crystal color palette
+    const site = isMeribel
+        ? {
+            hi: '#e0f2fe',
+            bright: '#38bdf8',
+            mid: '#0284c7',
+            deep: '#0c4a6e',
+            glow: '#7dd3fc',
+            accent: '#bae6fd',
+        }
+        : isLeHome
+            ? {
+                hi: '#ccfbf1',
+                bright: '#2dd4bf',
+                mid: '#0d9488',
+                deep: '#134e4a',
+                glow: '#5eead4',
+                accent: '#fde68a',
+            }
+            : {
+                hi: '#d1fae5',
+                bright: '#34d399',
+                mid: '#059669',
+                deep: '#064e3b',
+                glow: '#6ee7b7',
+                accent: '#fde047',
+            };
+
+    // Discipline crystal gem & micro code
+    const disc =
+        discipline === 'individual'
+            ? { gem: '#f59e0b', gemHi: '#fef3c7', code: 'IND' }
+            : discipline === 'pursuit'
+                ? { gem: '#a855f7', gemHi: '#f3e8ff', code: 'PRS' }
+                : { gem: '#3b82f6', gemHi: '#dbeafe', code: 'SPR' };
+
+    const plinthLip = isActive ? '#fde047' : site.bright;
+    const plinthBorder = isActive ? '#facc15' : site.mid;
+    const codeLabel = kind === 'lap' ? 'TOUR' : `${kind === 'ski' ? 'SKI' : 'CHR'}·${disc.code}`;
+
+    // Shared 3D Beveled Museum Plinth (aligned cleanly to bottom y=120 for flush shelf resting)
+    const renderPlinth = () => (
+        <g>
+            {/* Top Deck */}
+            <polygon points="26,95 84,95 92,102 18,102" fill="#1e293b" />
+            {/* Front Beveled Obsidian Face */}
+            <polygon
+                points="18,102 92,102 97,120 13,120"
+                fill="#070a12"
+                stroke={plinthBorder}
+                strokeOpacity={isActive ? '0.65' : '0.45'}
+                strokeWidth="1"
+            />
+            {/* Front Edge Specular Trim (Bright Gold for Active Record, Site Tone for Historic) */}
+            <line x1="18" y1="102" x2="92" y2="102" stroke={plinthLip} strokeWidth={isActive ? '1.8' : '1.4'} />
+
+            {/* Subtle Site Micro-Crest on Left of Plinth */}
+            {isMeribel ? (
+                <path d="M22 114 L26 107 L29 111 L32 106 L36 114 Z" fill={site.bright} opacity="0.85" />
+            ) : isLeHome ? (
+                <path d="M22 112 Q26 107 30 111 T37 110" stroke={site.bright} strokeWidth="1.6" strokeLinecap="round" fill="none" />
+            ) : (
+                <path d="M24 114 L29 107 L34 114 M26.5 111 L29 108 L31.5 111" stroke={site.bright} strokeWidth="1.3" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+            )}
+
+            {/* Center Engraved Micro Tag */}
+            <rect x="39" y="106" width="32" height="10" rx="2.5" fill="#0f172a" stroke={site.bright} strokeOpacity="0.6" strokeWidth="0.75" />
+            <text
+                x="55"
+                y="113.3"
+                textAnchor="middle"
+                fill={isActive ? '#fef08a' : site.hi}
+                fontSize="6.4"
+                fontWeight="900"
+                fontFamily="ui-monospace, monospace"
+                letterSpacing="0.2"
+            >
+                {codeLabel}
+            </text>
+
+            {/* Right Faceted Discipline Crystal Gem */}
+            <circle cx="81" cy="111" r="4" fill={disc.gem} stroke={disc.gemHi} strokeWidth="0.85" />
+            <circle cx="79.8" cy="109.7" r="1.2" fill="#ffffff" opacity="0.9" />
+        </g>
+    );
+
+    // Subtle Active Crown-Star Glint at Very Top
+    const renderActiveSpark = (cy: number) =>
+        isActive ? (
+            <g>
+                <polygon
+                    points={`55,${cy - 5} 56.4,${cy - 1.4} 60,${cy} 56.4,${cy + 1.4} 55,${cy + 5} 53.6,${cy + 1.4} 50,${cy} 53.6,${cy - 1.4}`}
+                    fill="#fef9c3"
+                    stroke="#f59e0b"
+                    strokeWidth="0.5"
+                />
+            </g>
+        ) : null;
+
+    if (kind === 'ski') {
+        // =========================================================================
+        // RECORD TEMPS DE SKI : 3D Sculpted Crystal Twin Ski-Blade Speed Obelisk
+        // =========================================================================
+        return (
+            <svg width={size} height={Math.round(size * 1.15)} viewBox="0 0 110 126" fill="none" className={className} aria-hidden="true">
+                <defs>
+                    <linearGradient id={`rski-l-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="28%" stopColor={site.hi} />
+                        <stop offset="68%" stopColor={site.bright} />
+                        <stop offset="100%" stopColor={site.deep} />
+                    </linearGradient>
+                    <linearGradient id={`rski-r-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor={site.bright} />
+                        <stop offset="55%" stopColor={site.mid} />
+                        <stop offset="100%" stopColor="#020617" />
+                    </linearGradient>
+                    <linearGradient id={`rski-gold-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#fef9c3" />
+                        <stop offset="48%" stopColor="#facc15" />
+                        <stop offset="100%" stopColor="#a16207" />
+                    </linearGradient>
+                </defs>
+                {/* Ambient Speed Aura */}
+                <ellipse cx="55" cy="52" rx="34" ry="38" fill={site.bright} fillOpacity={isActive ? '0.16' : '0.09'} />
+
+                {/* Kinetic Wind-Trail Ribbons Sweeping Behind the Blades */}
+                <path d="M22 72 Q36 52 54 16 Q42 54 32 76 Z" fill={site.glow} opacity="0.28" />
+                <path d="M88 68 Q74 48 60 22 Q70 50 78 73 Z" fill={site.accent} opacity="0.24" />
+
+                {/* Left Swept 3D Faceted Crystal Ski-Blade */}
+                <path d="M41 88 C36 62, 37 36, 48 13 C52 10, 56 12, 55 18 C49 40, 49 64, 52 88 Z" fill={`url(#rski-l-${uid})`} stroke={site.hi} strokeWidth="0.9" />
+                <path d="M47 16 C43 38, 43 62, 46 88 L52 88 C49 64, 49 40, 55 18 Z" fill={`url(#rski-r-${uid})`} opacity="0.72" />
+
+                {/* Right Twin 3D Faceted Crystal Ski-Blade (Offset in Dynamic Parallel Carve) */}
+                <path d="M56 88 C55 62, 58 38, 70 19 C74 16, 77 18, 75 24 C67 44, 65 65, 67 88 Z" fill={`url(#rski-l-${uid})`} stroke={site.hi} strokeWidth="0.9" />
+                <path d="M70 22 C63 42, 62 64, 64 88 L67 88 C65 65, 67 44, 75 24 Z" fill={`url(#rski-r-${uid})`} opacity="0.78" />
+
+                {/* Central Luminous Speed Crest Chevron */}
+                <path d="M43 58 L56 42 L69 55 L56 51 Z" fill={`url(#rski-gold-${uid})`} stroke="#fef9c3" strokeWidth="0.6" />
+                <path d="M46 69 L56 56 L66 66 L56 63 Z" fill={site.hi} opacity="0.88" />
+
+                {/* Sculpted Metallic Binding Cradle Collar */}
+                <path d="M36 86 L74 86 L77 95 L33 95 Z" fill={isActive ? `url(#rski-gold-${uid})` : `url(#rski-r-${uid})`} stroke={site.hi} strokeOpacity="0.6" strokeWidth="0.8" />
+                <line x1="38" y1="88.5" x2="72" y2="88.5" stroke="#ffffff" strokeOpacity="0.55" strokeWidth="1" />
+
+                {renderActiveSpark(7)}
+                {renderPlinth()}
+            </svg>
+        );
+    }
+
+    if (kind === 'lap') {
+        // =========================================================================
+        // RECORD DU TOUR LE PLUS RAPIDE : 3D Orbital Track-Loop + Supersonic Flash
+        // =========================================================================
+        return (
+            <svg width={size} height={Math.round(size * 1.15)} viewBox="0 0 110 126" fill="none" className={className} aria-hidden="true">
+                <defs>
+                    <linearGradient id={`rlap-ring-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="28%" stopColor={site.hi} />
+                        <stop offset="65%" stopColor={site.bright} />
+                        <stop offset="100%" stopColor={site.deep} />
+                    </linearGradient>
+                    <linearGradient id={`rlap-bolt-${uid}`} x1="0" y1="0" x2="0.8" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="26%" stopColor="#fef08a" />
+                        <stop offset="62%" stopColor="#f59e0b" />
+                        <stop offset="100%" stopColor="#92400e" />
+                    </linearGradient>
+                    <radialGradient id={`rlap-core-${uid}`} cx="42%" cy="35%" r="65%">
+                        <stop offset="0%" stopColor={site.mid} stopOpacity="0.55" />
+                        <stop offset="65%" stopColor="#0f172a" stopOpacity="0.92" />
+                        <stop offset="100%" stopColor="#020617" />
+                    </radialGradient>
+                </defs>
+                {/* Ambient Velocity Halo */}
+                <circle cx="55" cy="52" r="36" fill={site.bright} fillOpacity={isActive ? '0.17' : '0.09'} />
+
+                {/* 3D Depth Shadow of Orbital Track Ring */}
+                <circle cx="56.8" cy="53.5" r="30.5" fill="none" stroke={site.deep} strokeWidth="7.5" />
+                {/* Dark Translucent Inner Core */}
+                <circle cx="55" cy="52" r="27" fill={`url(#rlap-core-${uid})`} />
+                {/* Beveled 3D Circular Track Loop */}
+                <circle cx="55" cy="52" r="30" fill="none" stroke={`url(#rlap-ring-${uid})`} strokeWidth="6.5" />
+                {/* Inner High-Speed Dashed Track Lane */}
+                <circle cx="55" cy="52" r="22.5" fill="none" stroke={site.hi} strokeOpacity="0.55" strokeWidth="1.3" strokeDasharray="5 3" />
+                {/* Dynamic Orbiting Arrowhead on Upper-Right Track Arc */}
+                <polygon points="81,34 89,40 80,45" fill={site.hi} stroke={site.deep} strokeWidth="0.6" />
+
+                {/* Piercing 3D Faceted Supersonic Lightning Bolt Breaking Out of the Ring */}
+                <path
+                    d="M65 14 L38 55 L53 55 L44 84 L74 44 L58 44 Z"
+                    fill={`url(#rlap-bolt-${uid})`}
+                    stroke="#fef9c3"
+                    strokeWidth="1"
+                    strokeLinejoin="round"
+                />
+                {/* Bolt Facet Highlight Ridge */}
+                <path d="M63 17 L41 53 L54 53 L56 44 Z" fill="#ffffff" opacity="0.34" />
+
+                {/* Tapered Pedestal Neck */}
+                <path d="M44 82 L66 82 L71 95 L39 95 Z" fill={`url(#rlap-ring-${uid})`} stroke={site.hi} strokeOpacity="0.45" strokeWidth="0.7" />
+
+                {renderActiveSpark(8)}
+                {renderPlinth()}
+            </svg>
+        );
+    }
+
+    // =========================================================================
+    // RECORD CHRONO GLOBAL (COURSE) : 3D Luxury Grand Chronometer Trophy
+    // =========================================================================
+    return (
+        <svg width={size} height={Math.round(size * 1.15)} viewBox="0 0 110 126" fill="none" className={className} aria-hidden="true">
+            <defs>
+                <linearGradient id={`rcrs-bezel-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#ffffff" />
+                    <stop offset="26%" stopColor={isActive ? '#fef08a' : site.hi} />
+                    <stop offset="60%" stopColor={site.bright} />
+                    <stop offset="100%" stopColor={site.deep} />
+                </linearGradient>
+                <radialGradient id={`rcrs-dial-${uid}`} cx="38%" cy="32%" r="72%">
+                    <stop offset="0%" stopColor={site.deep} />
+                    <stop offset="58%" stopColor="#081426" />
+                    <stop offset="100%" stopColor="#020617" />
+                </radialGradient>
+                <linearGradient id={`rcrs-wing-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#fef9c3" />
+                    <stop offset="50%" stopColor="#facc15" />
+                    <stop offset="100%" stopColor="#92400e" />
+                </linearGradient>
+            </defs>
+            {/* Ambient Prestige Glow */}
+            <circle cx="55" cy="56" r="38" fill={site.bright} fillOpacity={isActive ? '0.18' : '0.10'} />
+
+            {/* Sculpted Twin Victory Wings Cradling the Chronometer */}
+            <path d="M23 56 C16 68, 22 83, 38 89 L42 84 C30 79, 25 69, 29 58 Z" fill={`url(#rcrs-wing-${uid})`} stroke="#fef9c3" strokeOpacity="0.6" strokeWidth="0.6" />
+            <path d="M87 56 C94 68, 88 83, 72 89 L68 84 C80 79, 85 69, 81 58 Z" fill={`url(#rcrs-wing-${uid})`} stroke="#fef9c3" strokeOpacity="0.6" strokeWidth="0.6" />
+
+            {/* Top Crown Pusher & Angled Split-Time Pusher */}
+            <rect x="46.5" y="13" width="17" height="7" rx="3" fill={`url(#rcrs-bezel-${uid})`} stroke="#ffffff" strokeOpacity="0.65" strokeWidth="0.7" />
+            <rect x="51.5" y="20" width="7" height="6" fill={site.mid} />
+            <rect x="78" y="27" width="9" height="5.5" rx="2" transform="rotate(38 78 27)" fill={`url(#rcrs-bezel-${uid})`} />
+            <rect x="23" y="31" width="9" height="5.5" rx="2" transform="rotate(-38 23 31)" fill={`url(#rcrs-bezel-${uid})`} />
+
+            {/* 3D Side Case Thickness */}
+            <circle cx="56.6" cy="57.6" r="30.5" fill={site.deep} />
+            {/* Main Beveled Metallic Chronometer Case */}
+            <circle cx="55" cy="56" r="30" fill={`url(#rcrs-dial-${uid})`} stroke={`url(#rcrs-bezel-${uid})`} strokeWidth="4.4" />
+            {/* Precision Tachymeter Ring */}
+            <circle cx="55" cy="56" r="23.5" fill="none" stroke={site.glow} strokeOpacity="0.5" strokeWidth="1.2" strokeDasharray="2 3" />
+
+            {/* Cardinal Dial Ticks */}
+            <line x1="55" y1="33" x2="55" y2="37.5" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" />
+            <line x1="55" y1="74.5" x2="55" y2="79" stroke={site.hi} strokeWidth="1.6" strokeLinecap="round" />
+            <line x1="32" y1="56" x2="36.5" y2="56" stroke={site.hi} strokeWidth="1.6" strokeLinecap="round" />
+            <line x1="73.5" y1="56" x2="78" y2="56" stroke={site.hi} strokeWidth="1.6" strokeLinecap="round" />
+
+            {/* Glass Lens Specular Crescent */}
+            <path d="M35 44 Q48 30 68 36 Q51 38 38 51 Z" fill="#ffffff" opacity="0.22" />
+
+            {/* Precision Chrono Sweep Hands + Center Pin */}
+            <line x1="55" y1="56" x2="55" y2="39" stroke={site.hi} strokeWidth="2.2" strokeLinecap="round" />
+            <line x1="55" y1="56" x2="68" y2="47" stroke="#fde047" strokeWidth="2" strokeLinecap="round" />
+            <circle cx="55" cy="56" r="3.4" fill="#fde047" stroke="#ffffff" strokeWidth="0.9" />
+
+            {/* Pedestal Stem */}
+            <path d="M43 86 L67 86 L72 95 L38 95 Z" fill={`url(#rcrs-bezel-${uid})`} />
+
+            {renderActiveSpark(7)}
+            {renderPlinth()}
+        </svg>
+    );
+};
+

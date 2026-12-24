@@ -784,7 +784,15 @@ export interface ShowcaseRecordItem {
     timeMs: number;
     eventId: number;
     eventName: string;
+    date?: Date;
     year: number;
+    isActive?: boolean;
+    previousTimeMs?: number | null;
+    previousHolderName?: string | null;
+    improvementMs?: number | null;
+    beatenByTimeMs?: number | null;
+    beatenByHolderName?: string | null;
+    beatenYear?: number | null;
 }
 
 export interface ShowcaseCleanShootItem {

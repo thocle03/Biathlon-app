@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useLiveQuery } from 'dexie-react-hooks';
 import clsx from 'clsx';
 import {
     Trophy,
@@ -8,16 +9,18 @@ import {
     ChevronRight,
     X,
 } from 'lucide-react';
-import type { BiathlonEvent, Race } from '../db/db';
+import { db, type BiathlonEvent, type Race } from '../db/db';
 import type { CompetitorGlobeStats, GlobeAward } from '../utils/globes';
 import type { CompetitorBibSummary } from '../utils/bibs';
 import { getFirstName } from '../utils/formatName';
 import {
     LocationVictoryTrophySvg,
     PrestigeBiathlonBibSvg,
+    SiteRecordTrophySvg,
     SpecialTrophySvg,
     StandingPodiumMedalSvg,
 } from './TrophyArtworks';
+import type { ShowcaseRecordItem } from './CrystalGlobeShowcaseCabinet';
 import {
     UnifiedTrophyShowcaseCabinet,
     type InspectedBibKind,
@@ -76,17 +79,7 @@ interface CleanShootItem {
     totalTime: number;
 }
 
-interface ActiveSiteRecordItem {
-    id: string;
-    kind: 'course' | 'ski' | 'lap';
-    label: string;
-    location: string;
-    discipline: string;
-    timeMs: number;
-    eventId: number;
-    eventName: string;
-    year: number;
-}
+type HistoricalRecordItem = ShowcaseRecordItem;
 
 const DISC_LABELS: Record<string, string> = {
     sprint: 'Sprint',
@@ -159,10 +152,19 @@ export const CompetitorTrophyRoom = ({
     bibTotals,
     navigate,
 }: CompetitorTrophyRoomProps) => {
+    const allCompetitors = useLiveQuery(() => db.competitors.toArray());
+    const compNameMap = useMemo(() => {
+        const m = new Map<number, string>();
+        for (const c of allCompetitors || []) {
+            if (c.id !== undefined) m.set(c.id, getFirstName(c.name));
+        }
+        return m;
+    }, [allCompetitors]);
+
     const [inspectedGlobe, setInspectedGlobe] = useState<GlobeAward | null>(null);
     const [inspectedVictory, setInspectedVictory] = useState<VictoryTrophyItem | null>(null);
     const [inspectedMedal, setInspectedMedal] = useState<PodiumMedalItem | null>(null);
-    const [inspectedRecord, setInspectedRecord] = useState<ActiveSiteRecordItem | null>(null);
+    const [inspectedRecord, setInspectedRecord] = useState<HistoricalRecordItem | null>(null);
     const [inspectedCleanShoot, setInspectedCleanShoot] = useState<CleanShootItem | null>(null);
     const [inspectedBib, setInspectedBib] = useState<InspectedBibKind | null>(null);
 
@@ -176,13 +178,113 @@ export const CompetitorTrophyRoom = ({
         const medalsList: PodiumMedalItem[] = [];
         const cleanList: CleanShootItem[] = [];
 
-        // Track best all-time records per (location, discipline)
-        const bestCourse = new Map<string, { time: number; compId: number; eventId: number; eventName: string; year: number; loc: string; disc: string }>();
-        const bestSki = new Map<string, { time: number; compId: number; eventId: number; eventName: string; year: number; loc: string; disc: string }>();
-        const bestLap = new Map<string, { time: number; compId: number; eventId: number; eventName: string; year: number; loc: string; disc: string }>();
+        // Chronological sweep across ALL events from the very beginning to award EVERY
+        // record ever established or broken (still active OR historic former record!)
+        const sortedEvents = [...allEvents]
+            .filter(e => e.id !== undefined)
+            .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || (a.id! - b.id!));
 
-        for (const ev of allEvents) {
-            if (ev.id === undefined) continue;
+        const racesByEvent = new Map<number, Race[]>();
+        for (const r of allRaces) {
+            if (!r.totalTime || r.totalTime <= 0) continue;
+            const list = racesByEvent.get(r.eventId) || [];
+            list.push(r);
+            racesByEvent.set(r.eventId, list);
+        }
+
+        interface TrackedRecordEntry {
+            item: HistoricalRecordItem;
+            holderCompId: number;
+        }
+
+        const currentCourseHolder = new Map<string, TrackedRecordEntry[]>();
+        const currentSkiHolder = new Map<string, TrackedRecordEntry[]>();
+        const currentLapHolder = new Map<string, TrackedRecordEntry[]>();
+        const allRecordHistory: TrackedRecordEntry[] = [];
+        const EPS = 50; // 50ms tie / strict-beat tolerance
+
+        const registerIfBroken = (
+            holderMap: Map<string, TrackedRecordEntry[]>,
+            key: string,
+            candidates: { compId: number; timeMs: number }[],
+            meta: {
+                kind: 'course' | 'ski' | 'lap';
+                label: string;
+                location: string;
+                discipline: string;
+                eventId: number;
+                eventName: string;
+                date: Date;
+                year: number;
+            }
+        ) => {
+            if (candidates.length === 0) return;
+            const bestInEvent = Math.min(...candidates.map(c => c.timeMs));
+            const prevEntries = holderMap.get(key);
+            const prevBest = prevEntries && prevEntries.length > 0 ? prevEntries[0].item.timeMs : Infinity;
+
+            // Only award when establishing the 1st benchmark OR beating the previous record by > 50ms
+            if (prevEntries && bestInEvent >= prevBest - EPS) return;
+
+            const winners = candidates.filter(c => c.timeMs <= bestInEvent + EPS);
+            // Deduplicate if same competitor had 2 fast laps in the same race
+            const uniqueByComp = new Map<number, number>();
+            for (const w of winners) {
+                const existing = uniqueByComp.get(w.compId);
+                if (existing === undefined || w.timeMs < existing) {
+                    uniqueByComp.set(w.compId, w.timeMs);
+                }
+            }
+
+            const winnerNames = Array.from(uniqueByComp.keys())
+                .map(cid => compNameMap.get(cid) || `#${cid}`)
+                .join(' / ');
+
+            // Mark previous record holder(s) as historic & link who beat them
+            if (prevEntries) {
+                for (const p of prevEntries) {
+                    p.item.isActive = false;
+                    p.item.beatenByTimeMs = bestInEvent;
+                    p.item.beatenByHolderName = winnerNames;
+                    p.item.beatenYear = meta.year;
+                }
+            }
+
+            const prevHolderName = prevEntries
+                ? Array.from(new Set(prevEntries.map(p => compNameMap.get(p.holderCompId) || `#${p.holderCompId}`))).join(' / ')
+                : null;
+
+            const newEntries: TrackedRecordEntry[] = [];
+            for (const [cid, tMs] of uniqueByComp.entries()) {
+                const entry: TrackedRecordEntry = {
+                    holderCompId: cid,
+                    item: {
+                        id: `${meta.kind}-${key}-${meta.eventId}-${cid}`,
+                        kind: meta.kind,
+                        label: meta.label,
+                        location: meta.location,
+                        discipline: meta.discipline,
+                        timeMs: tMs,
+                        eventId: meta.eventId,
+                        eventName: meta.eventName,
+                        date: meta.date,
+                        year: meta.year,
+                        isActive: true,
+                        previousTimeMs: prevEntries ? prevBest : null,
+                        previousHolderName: prevHolderName,
+                        improvementMs: prevEntries ? prevBest - tMs : null,
+                        beatenByTimeMs: null,
+                        beatenByHolderName: null,
+                        beatenYear: null,
+                    },
+                };
+                newEntries.push(entry);
+                allRecordHistory.push(entry);
+            }
+            holderMap.set(key, newEntries);
+        };
+
+        for (const ev of sortedEvents) {
             const loc = ev.location || 'Feucherolles';
             const disc = ev.type || 'sprint';
             const isRelay = disc === 'relay';
@@ -192,39 +294,72 @@ export const CompetitorTrophyRoom = ({
             const evDate = new Date(ev.date);
             const yr = evDate.getFullYear();
 
-            const evRaces = allRaces
-                .filter(r => r.eventId === ev.id && r.totalTime && r.totalTime > 0)
+            const evRaces = (racesByEvent.get(ev.id!) || [])
+                .slice()
                 .sort((a, b) => (a.totalTime || 0) - (b.totalTime || 0));
 
             if (evRaces.length === 0) continue;
 
-            evRaces.forEach((r, idx) => {
-                const rank = isRelay && r.rank ? r.rank : idx + 1;
+            // Collect record candidates for this event (non-relay)
+            if (!isRelay) {
+                const key = `${loc}___${disc}`;
+                const courseCands: { compId: number; timeMs: number }[] = [];
+                const skiCands: { compId: number; timeMs: number }[] = [];
+                const lapCands: { compId: number; timeMs: number }[] = [];
 
-                // Track global active site records (non-relay)
-                if (!isRelay && r.totalTime && r.totalTime > 0) {
-                    const key = `${loc}___${disc}`;
-                    const curC = bestCourse.get(key);
-                    if (!curC || r.totalTime < curC.time) {
-                        bestCourse.set(key, { time: r.totalTime, compId: r.competitorId, eventId: ev.id!, eventName: ev.name, year: yr, loc, disc });
+                for (const r of evRaces) {
+                    if (r.totalTime && r.totalTime > 0) {
+                        courseCands.push({ compId: r.competitorId, timeMs: r.totalTime });
                     }
                     const laps = extractRaceLaps(r, isIndiv);
                     if (laps.length === expectedLaps) {
-                        const skiTot = laps.reduce((a, b) => a + b, 0);
-                        const curS = bestSki.get(key);
-                        if (!curS || skiTot < curS.time) {
-                            bestSki.set(key, { time: skiTot, compId: r.competitorId, eventId: ev.id!, eventName: ev.name, year: yr, loc, disc });
-                        }
+                        skiCands.push({
+                            compId: r.competitorId,
+                            timeMs: laps.reduce((a, b) => a + b, 0),
+                        });
                     }
                     if (laps.length > 0) {
-                        const fastest = Math.min(...laps);
-                        const curL = bestLap.get(loc);
-                        if (!curL || fastest < curL.time) {
-                            bestLap.set(loc, { time: fastest, compId: r.competitorId, eventId: ev.id!, eventName: ev.name, year: yr, loc, disc });
-                        }
+                        lapCands.push({
+                            compId: r.competitorId,
+                            timeMs: Math.min(...laps),
+                        });
                     }
                 }
 
+                registerIfBroken(currentCourseHolder, key, courseCands, {
+                    kind: 'course',
+                    label: `Record ${DISC_LABELS[disc] || disc}`,
+                    location: loc,
+                    discipline: disc,
+                    eventId: ev.id!,
+                    eventName: ev.name,
+                    date: evDate,
+                    year: yr,
+                });
+                registerIfBroken(currentSkiHolder, key, skiCands, {
+                    kind: 'ski',
+                    label: `Record Ski (${DISC_LABELS[disc] || disc})`,
+                    location: loc,
+                    discipline: disc,
+                    eventId: ev.id!,
+                    eventName: ev.name,
+                    date: evDate,
+                    year: yr,
+                });
+                registerIfBroken(currentLapHolder, loc, lapCands, {
+                    kind: 'lap',
+                    label: 'Record du Tour',
+                    location: loc,
+                    discipline: disc,
+                    eventId: ev.id!,
+                    eventName: ev.name,
+                    date: evDate,
+                    year: yr,
+                });
+            }
+
+            evRaces.forEach((r, idx) => {
+                const rank = isRelay && r.rank ? r.rank : idx + 1;
                 if (r.competitorId !== compId) return;
 
                 const errors = isIndiv
@@ -287,52 +422,14 @@ export const CompetitorTrophyRoom = ({
             });
         }
 
-        const recordsList: ActiveSiteRecordItem[] = [];
-        for (const [k, rec] of bestCourse) {
-            if (rec.compId === compId) {
-                recordsList.push({
-                    id: `course-${k}`,
-                    kind: 'course',
-                    label: `Record ${DISC_LABELS[rec.disc] || rec.disc}`,
-                    location: rec.loc,
-                    discipline: rec.disc,
-                    timeMs: rec.time,
-                    eventId: rec.eventId,
-                    eventName: rec.eventName,
-                    year: rec.year,
-                });
-            }
-        }
-        for (const [k, rec] of bestSki) {
-            if (rec.compId === compId) {
-                recordsList.push({
-                    id: `ski-${k}`,
-                    kind: 'ski',
-                    label: `Record Ski (${DISC_LABELS[rec.disc] || rec.disc})`,
-                    location: rec.loc,
-                    discipline: rec.disc,
-                    timeMs: rec.time,
-                    eventId: rec.eventId,
-                    eventName: rec.eventName,
-                    year: rec.year,
-                });
-            }
-        }
-        for (const [loc, rec] of bestLap) {
-            if (rec.compId === compId) {
-                recordsList.push({
-                    id: `lap-${loc}`,
-                    kind: 'lap',
-                    label: `Record du Tour`,
-                    location: loc,
-                    discipline: rec.disc,
-                    timeMs: rec.time,
-                    eventId: rec.eventId,
-                    eventName: rec.eventName,
-                    year: rec.year,
-                });
-            }
-        }
+        // All historical + active records achieved by this athlete (active first, then newest)
+        const recordsList: HistoricalRecordItem[] = allRecordHistory
+            .filter(entry => entry.holderCompId === compId)
+            .map(entry => entry.item)
+            .sort((a, b) => {
+                if (Boolean(a.isActive) !== Boolean(b.isActive)) return a.isActive ? -1 : 1;
+                return (b.date?.getTime() || 0) - (a.date?.getTime() || 0);
+            });
 
         victoriesList.sort((a, b) => b.date.getTime() - a.date.getTime());
         medalsList.sort((a, b) => a.rank - b.rank || b.date.getTime() - a.date.getTime());
@@ -344,7 +441,7 @@ export const CompetitorTrophyRoom = ({
             cleanShoots: cleanList,
             activeRecords: recordsList,
         };
-    }, [compId, allEvents, allRaces]);
+    }, [compId, allEvents, allRaces, compNameMap]);
 
     const wonGlobes = useMemo(() => {
         const list = globeStats?.wonGlobes || [];
@@ -588,7 +685,7 @@ export const CompetitorTrophyRoom = ({
                 )}
             </AnimatePresence>
 
-            {/* Active Site Record Inspector Modal */}
+            {/* Site & Historical Record Inspector Modal */}
             <AnimatePresence>
                 {inspectedRecord && (
                     <motion.div
@@ -603,7 +700,10 @@ export const CompetitorTrophyRoom = ({
                             animate={{ opacity: 1, scale: 1, y: 0 }}
                             exit={{ opacity: 0, scale: 0.94, y: 10 }}
                             onClick={e => e.stopPropagation()}
-                            className="w-full max-w-md rounded-3xl border border-cyan-400/45 bg-gradient-to-b from-slate-900 to-slate-950 p-6 shadow-2xl relative space-y-5"
+                            className={clsx(
+                                'w-full max-w-md rounded-3xl border bg-gradient-to-b from-slate-900 to-slate-950 p-6 shadow-2xl relative space-y-5',
+                                inspectedRecord.isActive ? 'border-amber-400/50' : 'border-cyan-400/45'
+                            )}
                         >
                             <button
                                 type="button"
@@ -614,20 +714,46 @@ export const CompetitorTrophyRoom = ({
                             </button>
 
                             <div className="flex flex-col items-center text-center pt-2">
-                                <div className="drop-shadow-[0_0_28px_rgba(34,211,238,0.42)]">
-                                    <SpecialTrophySvg
-                                        kind="site_record"
-                                        label={inspectedRecord.kind === 'lap' ? 'TOUR' : inspectedRecord.kind === 'ski' ? 'SKI' : 'SITE'}
-                                        size={146}
+                                <div
+                                    className={clsx(
+                                        inspectedRecord.isActive
+                                            ? 'drop-shadow-[0_0_30px_rgba(250,204,21,0.42)]'
+                                            : 'drop-shadow-[0_0_26px_rgba(34,211,238,0.36)]'
+                                    )}
+                                >
+                                    <SiteRecordTrophySvg
+                                        kind={inspectedRecord.kind}
+                                        location={inspectedRecord.location}
+                                        discipline={inspectedRecord.discipline}
+                                        isActive={inspectedRecord.isActive ?? true}
+                                        size={156}
                                     />
                                 </div>
-                                <span className="mt-3 px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">
-                                    ⚡ Record Absolu Actif · {inspectedRecord.location}
+                                <span
+                                    className={clsx(
+                                        'mt-3 px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border',
+                                        inspectedRecord.isActive
+                                            ? 'bg-amber-500/20 text-amber-300 border-amber-400/45'
+                                            : 'bg-cyan-500/15 text-cyan-200 border-cyan-400/35'
+                                    )}
+                                >
+                                    {inspectedRecord.isActive
+                                        ? `⚡ Record Absolu Actif · ${inspectedRecord.location}`
+                                        : `📜 Record Historique · ${inspectedRecord.location}`}
                                 </span>
                                 <h3 className="text-xl font-black text-white mt-2">{inspectedRecord.label}</h3>
-                                <p className="text-xs text-slate-400 mt-1">
-                                    Établi lors de <span className="text-slate-200 font-semibold">{inspectedRecord.eventName}</span> (Saison {inspectedRecord.year})
-                                </p>
+                                <div className="text-xs text-slate-400 flex items-center justify-center flex-wrap gap-2 mt-1">
+                                    <span className="text-slate-200 font-semibold">{inspectedRecord.eventName}</span>
+                                    {inspectedRecord.date && (
+                                        <>
+                                            <span>•</span>
+                                            <span className="inline-flex items-center gap-1">
+                                                <Calendar className="w-3.5 h-3.5 text-cyan-400" />
+                                                {inspectedRecord.date.toLocaleDateString('fr-FR')}
+                                            </span>
+                                        </>
+                                    )}
+                                </div>
                             </div>
 
                             <div className="grid grid-cols-3 gap-2.5 text-center">
@@ -641,7 +767,36 @@ export const CompetitorTrophyRoom = ({
                                 </div>
                                 <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
                                     <div className="text-[10px] uppercase font-bold text-slate-400">Épreuve</div>
-                                    <div className="text-sm font-black text-white mt-1 truncate">{DISC_LABELS[inspectedRecord.discipline] || inspectedRecord.discipline}</div>
+                                    <div className="text-sm font-black text-white mt-1 truncate">
+                                        {inspectedRecord.kind === 'lap'
+                                            ? `Tour (${DISC_LABELS[inspectedRecord.discipline] || inspectedRecord.discipline})`
+                                            : DISC_LABELS[inspectedRecord.discipline] || inspectedRecord.discipline}
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Historical Record Progression Context */}
+                            <div className="rounded-2xl bg-white/[0.03] border border-white/10 p-3.5 space-y-2 text-xs">
+                                <div className="flex items-center justify-between gap-2">
+                                    <span className="text-slate-400">Progression :</span>
+                                    {inspectedRecord.previousTimeMs && inspectedRecord.improvementMs ? (
+                                        <span className="font-bold text-emerald-300 text-right">
+                                            -{(inspectedRecord.improvementMs / 1000).toFixed(1)}s sur {formatClock(inspectedRecord.previousTimeMs)}
+                                            {inspectedRecord.previousHolderName ? ` (${inspectedRecord.previousHolderName})` : ''}
+                                        </span>
+                                    ) : (
+                                        <span className="font-bold text-amber-300">1er record historique établi</span>
+                                    )}
+                                </div>
+                                <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/10">
+                                    <span className="text-slate-400">Statut actuel :</span>
+                                    {inspectedRecord.isActive ? (
+                                        <span className="font-black text-amber-300">🏆 Toujours invaincu aujourd&apos;hui</span>
+                                    ) : (
+                                        <span className="font-semibold text-slate-300 text-right">
+                                            Battu par <span className="text-white font-bold">{inspectedRecord.beatenByHolderName}</span> ({formatClock(inspectedRecord.beatenByTimeMs)} · {inspectedRecord.beatenYear})
+                                        </span>
+                                    )}
                                 </div>
                             </div>
 

@@ -7,6 +7,7 @@ import {
     CrystalGlobeSvg,
     LocationVictoryTrophySvg,
     PrestigeBiathlonBibSvg,
+    SiteRecordTrophySvg,
     SpecialTrophySvg,
     StandingPodiumMedalSvg,
     type CrystalGlobeVariant,
@@ -607,47 +608,58 @@ export const UnifiedTrophyShowcaseCabinet = ({
 
     const renderDistinctionNode = (entry: StandingDistinctionEntry) => {
         const isRecord = entry.entryType === 'record';
+        if (isRecord) {
+            const locLow = (entry.data.location || '').toLowerCase();
+            const isMeribel = locLow.includes('meribel') || locLow.includes('méribel');
+            const isLeHome = locLow.includes('home');
+            const spot = isMeribel
+                ? 'rgba(56,189,248,0.24)'
+                : isLeHome
+                    ? 'rgba(45,212,191,0.24)'
+                    : 'rgba(52,211,153,0.24)';
+            const glow = entry.data.isActive
+                ? 'rgba(250,204,21,0.38)'
+                : isMeribel
+                    ? 'rgba(56,189,248,0.38)'
+                    : isLeHome
+                        ? 'rgba(45,212,191,0.38)'
+                        : 'rgba(52,211,153,0.38)';
+            return (
+                <FlushTrophySlot
+                    key={entry.key}
+                    ariaLabel={`${entry.data.label} · ${entry.data.location} (${entry.data.year})${entry.data.isActive ? ' — Record actif' : ' — Record historique'}`}
+                    spotlightColor={spot}
+                    hoverGlow={glow}
+                    shadowWidth={68}
+                    maxWidth={114}
+                    onClick={() => onInspectRecord(entry.data)}
+                >
+                    <SiteRecordTrophySvg
+                        kind={entry.data.kind}
+                        location={entry.data.location}
+                        discipline={entry.data.discipline}
+                        isActive={entry.data.isActive ?? true}
+                        size={90}
+                    />
+                </FlushTrophySlot>
+            );
+        }
+
         return (
             <FlushTrophySlot
                 key={entry.key}
-                ariaLabel={
-                    isRecord
-                        ? `${entry.data.label} · ${entry.data.location} (${entry.data.year})`
-                        : `Sans-Faute ${entry.data.totalShots}/${entry.data.totalShots} · ${entry.data.eventName} (${entry.data.year})`
-                }
-                spotlightColor={
-                    isRecord ? 'rgba(34,211,238,0.24)' : 'rgba(250,204,21,0.24)'
-                }
-                hoverGlow={
-                    isRecord ? 'rgba(34,211,238,0.40)' : 'rgba(250,204,21,0.36)'
-                }
+                ariaLabel={`Sans-Faute ${entry.data.totalShots}/${entry.data.totalShots} · ${entry.data.eventName} (${entry.data.year})`}
+                spotlightColor="rgba(250,204,21,0.24)"
+                hoverGlow="rgba(250,204,21,0.36)"
                 shadowWidth={66}
                 maxWidth={114}
-                onClick={() =>
-                    isRecord
-                        ? onInspectRecord(entry.data)
-                        : onInspectCleanShoot(entry.data)
-                }
+                onClick={() => onInspectCleanShoot(entry.data)}
             >
-                {isRecord ? (
-                    <SpecialTrophySvg
-                        kind="site_record"
-                        label={
-                            entry.data.kind === 'lap'
-                                ? 'TOUR'
-                                : entry.data.kind === 'ski'
-                                    ? 'SKI'
-                                    : 'SITE'
-                        }
-                        size={86}
-                    />
-                ) : (
-                    <SpecialTrophySvg
-                        kind="clean_shoot"
-                        label={`${entry.data.totalShots}/${entry.data.totalShots}`}
-                        size={94}
-                    />
-                )}
+                <SpecialTrophySvg
+                    kind="clean_shoot"
+                    label={`${entry.data.totalShots}/${entry.data.totalShots}`}
+                    size={94}
+                />
             </FlushTrophySlot>
         );
     };
@@ -705,7 +717,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
     if (standingDistinctions.length > 0) {
         activeCategories.push({
             id: 'distinctions',
-            tag: "Records Actifs & Cibles d'Or Sans-Faute",
+            tag: "Records & Cibles d'Or Sans-Faute",
             shortTag: "Records & Cibles d'Or",
             count: standingDistinctions.length,
             slotPx: DIST_SLOT_PX,
