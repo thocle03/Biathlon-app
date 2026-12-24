@@ -106,6 +106,10 @@ export interface ShootingContest {
     poolAssignments?: Record<string, number[]>;
     teams?: ShootingRelayTeam[];
     seedingMode?: 'random' | 'seeded';
+    doubleRoundRobin?: boolean; // Aller-retour en poules / championnat
+    knockoutWinsRequired?: 1 | 2 | 3; // 1 = 1 manche sèche, 2 = BO3 (2 gagn.), 3 = BO5 (3 gagn.)
+    handicapsEnabled?: boolean; // Retard au départ pour équilibrer les écarts de niveau
+    handicaps?: Record<number, number>; // competitorId -> delay in seconds (e.g., 2, 3, 5)
     notes?: string;
 }
 
@@ -122,6 +126,13 @@ export interface ShootingMatchParticipant {
     totalSpares: number;
     rank?: number; // 1 = winner, 2 = 2nd, 3 = 3rd
     timeMs?: number; // Optional duration
+    legsWon?: number; // Number of legs won in BO3 / BO5 knockout match
+}
+
+export interface ShootingMatchLeg {
+    legNumber: number;
+    winnerId?: number;
+    participants: ShootingMatchParticipant[];
 }
 
 export interface ShootingMatch {
@@ -136,6 +147,8 @@ export interface ShootingMatch {
     winnerId?: number; // competitorId (or teamId for relay)
     nextMatchId?: number;
     nextSlot?: number;
+    bestOfWinsRequired?: 1 | 2 | 3; // Optional per-match override for BO3 / BO5
+    legs?: ShootingMatchLeg[]; // Individual legs played when bestOfWinsRequired > 1
 }
 
 export class BiathlonDB extends Dexie {

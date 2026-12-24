@@ -5,6 +5,7 @@ import {
     db,
     type ShootingFormat,
     type ShootingMatch,
+    type ShootingMatchLeg,
     type ShootingMatchParticipant,
     type ShootingStage,
     type ShootingWeapon,
@@ -16,18 +17,23 @@ import {
     autoRankParticipants,
     buildKnockoutQualifiersFromPools,
     buildShootingWhatsAppRecap,
+    computeAutoShootingHandicaps,
     computeContestStandings,
     computePoolStandings,
+    computeShootingGlobalStats,
     computeShotAccuracy,
     createDefaultSeries,
     createMatchParticipant,
     generateAllPoolMatches,
     generateBracketMatches,
+    getMatchRelativeHandicaps,
     getPrestigeMeta,
     recomputeParticipantTotals,
 } from '../utils/shootingStats';
 import { getFirstName } from '../utils/formatName';
 import { downloadShootingBracketPng } from '../utils/shootingBracketPng';
+import { ShootingStartBeeper } from '../components/ShootingStartBeeper';
+import { ShootingTvBroadcast } from '../components/ShootingTvBroadcast';
 import {
     ArrowLeft,
     Trophy,
@@ -91,6 +97,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         [contestId]
     );
     const competitors = useLiveQuery(() => db.competitors.toArray());
+    const allShootingContests = useLiveQuery(() => db.shootingContests.toArray());
+    const allShootingMatches = useLiveQuery(() => db.shootingMatches.toArray());
 
     const [activeTab, setActiveTab] = useState<ViewTab | null>(null);
     const [copied, setCopied] = useState(false);
@@ -111,6 +119,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     const [draftMatchLabel, setDraftMatchLabel] = useState('');
     const [draftMatchStage, setDraftMatchStage] = useState<ShootingStage>('duel');
     const [draftMatchGroup, setDraftMatchGroup] = useState('');
+    const [draftBestOfWins, setDraftBestOfWins] = useState<1 | 2 | 3>(1);
+    const [draftLegs, setDraftLegs] = useState<ShootingMatchLeg[]>([]);
     const [quickResultOnly, setQuickResultOnly] = useState(false);
     const [showMatchRosterEditor, setShowMatchRosterEditor] = useState(false);
 
@@ -131,6 +141,10 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     const [editPrestige, setEditPrestige] = useState(2);
     const [editShots, setEditShots] = useState(10);
     const [editPlayersPerMatch, setEditPlayersPerMatch] = useState<2 | 3>(2);
+    const [editDoubleRoundRobin, setEditDoubleRoundRobin] = useState(false);
+    const [editKnockoutWins, setEditKnockoutWins] = useState<1 | 2 | 3>(1);
+    const [editHandicapsEnabled, setEditHandicapsEnabled] = useState(false);
+    const [editHandicaps, setEditHandicaps] = useState<Record<number, number>>({});
     const [editParticipantIds, setEditParticipantIds] = useState<number[]>([]);
     const [quickAthleteName, setQuickAthleteName] = useState('');
 
@@ -158,6 +172,16 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         if (!contest || !matches) return [];
         return computeContestStandings(contest, matches);
     }, [contest, matches]);
+
+    const weaponEloMap = useMemo(() => {
+        if (!contest) return new Map<number, number>();
+        return computeShootingGlobalStats(
+            competitors || [],
+            allShootingContests || [],
+            allShootingMatches || [],
+            { weapon: contest.weapon }
+        ).eloMap;
+    }, [competitors, allShootingContests, allShootingMatches, contest]);
 
     if (!contest) {
         return (
@@ -205,6 +229,10 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         setEditPrestige(contest.prestige);
         setEditShots(contest.shotsPerMatch);
         setEditPlayersPerMatch(contest.playersPerMatch);
+        setEditDoubleRoundRobin(Boolean(contest.doubleRoundRobin));
+        setEditKnockoutWins(contest.knockoutWinsRequired || 1);
+        setEditHandicapsEnabled(Boolean(contest.handicapsEnabled));
+        setEditHandicaps({ ...(contest.handicaps || {}) });
         setEditParticipantIds([...contest.participantIds]);
         setQuickAthleteName('');
         setShowEditContest(true);
@@ -249,6 +277,10 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             }
         }
 
+        const cleanedHandicaps: Record<number, number> | undefined = editHandicapsEnabled
+            ? Object.fromEntries(editParticipantIds.map(id => [id, Math.max(0, Math.round(editHandicaps[id] || 0))]))
+            : undefined;
+
         await db.shootingContests.update(contestId, {
             name: editName.trim() || contest.name,
             date: new Date(`${editDate}T12:00:00`),
@@ -258,6 +290,10 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             prestige: editPrestige,
             shotsPerMatch: editShots,
             playersPerMatch: editPlayersPerMatch,
+            doubleRoundRobin: editDoubleRoundRobin,
+            knockoutWinsRequired: editKnockoutWins,
+            handicapsEnabled: editHandicapsEnabled,
+            handicaps: cleanedHandicaps,
             participantIds: editParticipantIds,
             poolAssignments: nextPools,
         });
@@ -333,7 +369,13 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             }
             const poolIds = poolMatches.map(m => m.id!).filter(Boolean);
             if (poolIds.length > 0) await db.shootingMatches.bulkDelete(poolIds);
-            const freshMatches = generateAllPoolMatches(contestId, cleaned, contest.shotsPerMatch, contest.playersPerMatch);
+            const freshMatches = generateAllPoolMatches(
+                contestId,
+                cleaned,
+                contest.shotsPerMatch,
+                contest.playersPerMatch,
+                Boolean(contest.doubleRoundRobin)
+            );
             if (freshMatches.length > 0) await db.shootingMatches.bulkAdd(freshMatches);
         }
 
@@ -355,14 +397,24 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     const openMatchModal = (match: ShootingMatch, startInRosterEditor = false) => {
         if (readOnly) return;
         const isEmptyOrSingle = match.participants.length < 2;
+        const winsReq: 1 | 2 | 3 = koStages.includes(match.stage)
+            ? (match.bestOfWinsRequired ?? contest.knockoutWinsRequired ?? 1)
+            : 1;
+        const existingLegs = (match.legs || []).map(l => ({
+            ...l,
+            participants: l.participants.map(p => ({ ...p, series: p.series.map(s => ({ ...s })) })),
+        }));
         const hasNoSeries = match.status === 'finished' && match.participants.every(p => !p.series || p.series.length === 0);
 
+        // When playing a multi-leg (BO3/BO5) match that is still in progress, start fresh targets for the next leg!
         const cloned = match.participants.map(p => ({
             ...p,
             series:
-                p.series && p.series.length > 0
-                    ? p.series.map(s => ({ ...s }))
-                    : createDefaultSeries(contest.shotsPerMatch),
+                winsReq > 1 && match.status !== 'finished'
+                    ? createDefaultSeries(contest.shotsPerMatch)
+                    : p.series && p.series.length > 0
+                        ? p.series.map(s => ({ ...s }))
+                        : createDefaultSeries(contest.shotsPerMatch),
         }));
         const ranked = match.status === 'finished' ? cloned : autoRankParticipants(cloned);
 
@@ -370,6 +422,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         setDraftMatchLabel(match.label || '');
         setDraftMatchStage(match.stage);
         setDraftMatchGroup(match.groupName || '');
+        setDraftBestOfWins(winsReq);
+        setDraftLegs(existingLegs);
         setQuickResultOnly(hasNoSeries);
         setShowMatchRosterEditor(startInRosterEditor || isEmptyOrSingle);
         setEditingMatch(match);
@@ -476,10 +530,68 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             label: draftMatchLabel.trim() || editingMatch.label,
             stage: draftMatchStage,
             groupName: draftMatchStage === 'pool' ? (draftMatchGroup || poolNames[0] || 'Poule A') : undefined,
+            bestOfWinsRequired: koStages.includes(draftMatchStage) ? draftBestOfWins : 1,
             participants: draftParticipants,
         });
         toast.success('Composition du match enregistrée !');
         setShowMatchRosterEditor(false);
+    };
+
+    const aggregateMultiLegParticipants = (
+        baseParticipants: ShootingMatchParticipant[],
+        legs: ShootingMatchLeg[]
+    ): ShootingMatchParticipant[] => {
+        const legWinsMap = new Map<number, number>();
+        const allSeriesMap = new Map<number, { hits: number; spares: number }[]>();
+        legs.forEach(leg => {
+            if (leg.winnerId !== undefined) {
+                legWinsMap.set(leg.winnerId, (legWinsMap.get(leg.winnerId) || 0) + 1);
+            }
+            leg.participants.forEach(lp => {
+                const cur = allSeriesMap.get(lp.competitorId) || [];
+                allSeriesMap.set(lp.competitorId, [...cur, ...(lp.series || [])]);
+            });
+        });
+
+        const merged = baseParticipants.map(bp => {
+            const series = allSeriesMap.get(bp.competitorId) || [];
+            const totalHits = series.reduce((acc, s) => acc + s.hits, 0);
+            const totalSpares = series.reduce((acc, s) => acc + s.spares, 0);
+            return {
+                ...bp,
+                series,
+                totalHits,
+                totalSpares,
+                legsWon: legWinsMap.get(bp.competitorId) || 0,
+            };
+        });
+
+        const sorted = [...merged].sort((a, b) => {
+            if ((b.legsWon || 0) !== (a.legsWon || 0)) return (b.legsWon || 0) - (a.legsWon || 0);
+            if (b.totalHits !== a.totalHits) return b.totalHits - a.totalHits;
+            return a.totalSpares - b.totalSpares;
+        });
+        const rankMap = new Map<number, number>();
+        sorted.forEach((p, idx) => rankMap.set(p.competitorId, idx + 1));
+
+        return merged.map(p => ({ ...p, rank: rankMap.get(p.competitorId) || 1 }));
+    };
+
+    const handleUndoLastLeg = async () => {
+        if (!editingMatch || !editingMatch.id || draftLegs.length === 0) return;
+        const remainingLegs = draftLegs.slice(0, -1);
+        const aggregated = aggregateMultiLegParticipants(draftParticipants, remainingLegs);
+        await db.shootingMatches.update(editingMatch.id, {
+            status: 'pending',
+            winnerId: undefined,
+            legs: remainingLegs,
+            participants: aggregated,
+        });
+        setDraftLegs(remainingLegs);
+        setDraftParticipants(
+            aggregated.map(p => ({ ...p, series: createDefaultSeries(contest.shotsPerMatch) }))
+        );
+        toast('Dernière manche annulée', { icon: '↩️' });
     };
 
     const handleSaveMatch = async () => {
@@ -489,7 +601,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             return;
         }
 
-        const normalized = quickResultOnly
+        const normalizedLeg = quickResultOnly
             ? draftParticipants.map(p => ({
                   ...p,
                   series: [],
@@ -498,11 +610,69 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
               }))
             : draftParticipants.map(recomputeParticipantTotals);
 
+        const isMultiLeg = koStages.includes(draftMatchStage) && draftBestOfWins > 1 && contest.format !== 'relay';
+
+        // MULTI-LEG KNOCKOUT SERIES (BO3 = 2 wins, BO5 = 3 wins)
+        if (isMultiLeg && editingMatch.status !== 'finished') {
+            const sortedLeg = [...normalizedLeg].sort((a, b) => (a.rank || 99) - (b.rank || 99));
+            const legWinnerId = sortedLeg[0]?.competitorId;
+            const newLeg: ShootingMatchLeg = {
+                legNumber: draftLegs.length + 1,
+                winnerId: legWinnerId,
+                participants: normalizedLeg,
+            };
+            const nextLegs = [...draftLegs, newLeg];
+            const aggregatedParticipants = aggregateMultiLegParticipants(draftParticipants, nextLegs);
+
+            const seriesLeader = [...aggregatedParticipants].sort((a, b) => (b.legsWon || 0) - (a.legsWon || 0))[0];
+            const isSeriesComplete = Boolean(seriesLeader && (seriesLeader.legsWon || 0) >= draftBestOfWins);
+            const finalWinnerId = isSeriesComplete ? seriesLeader.competitorId : undefined;
+
+            await db.shootingMatches.update(editingMatch.id, {
+                label: draftMatchLabel.trim() || editingMatch.label,
+                stage: draftMatchStage,
+                groupName: undefined,
+                bestOfWinsRequired: draftBestOfWins,
+                legs: nextLegs,
+                status: isSeriesComplete ? 'finished' : 'pending',
+                participants: aggregatedParticipants,
+                winnerId: finalWinnerId,
+            });
+
+            if (isSeriesComplete) {
+                await syncBracketFromDB(false);
+                if (draftMatchStage === 'final') {
+                    await db.shootingContests.update(contestId, { status: 'finished' });
+                    confetti({ particleCount: 150, spread: 85, origin: { y: 0.55 } });
+                    toast.success(`🏆 ${finalWinnerId ? getName(finalWinnerId) : ''} remporte le concours !`);
+                } else {
+                    const scoreStr = aggregatedParticipants.map(p => p.legsWon || 0).join('-');
+                    toast.success(`Match remporté par ${finalWinnerId ? getName(finalWinnerId) : ''} (${scoreStr}) !`, { icon: '🏆' });
+                }
+                setEditingMatch(null);
+            } else {
+                const scoreStr = aggregatedParticipants
+                    .map(p => `${getName(p.competitorId)} ${p.legsWon || 0}`)
+                    .join(' - ');
+                toast.success(`Manche ${newLeg.legNumber} gagnée par ${legWinnerId ? getName(legWinnerId) : ''} ! (${scoreStr})`, { icon: '🎯' });
+                setDraftLegs(nextLegs);
+                setDraftParticipants(
+                    autoRankParticipants(
+                        aggregatedParticipants.map(p => ({
+                            ...p,
+                            series: createDefaultSeries(contest.shotsPerMatch),
+                        }))
+                    )
+                );
+            }
+            return;
+        }
+
         let winnerId: number | undefined;
 
         if (contest.format === 'relay') {
             const teamAgg = new Map<number, { hits: number; spares: number }>();
-            normalized.forEach(p => {
+            normalizedLeg.forEach(p => {
                 if (p.teamId === undefined) return;
                 const cur = teamAgg.get(p.teamId) || { hits: 0, spares: 0 };
                 cur.hits += p.totalHits;
@@ -515,11 +685,11 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             winnerId = sortedTeams[0]?.[0];
             const teamRankMap = new Map<number, number>();
             sortedTeams.forEach(([tid], idx) => teamRankMap.set(tid, idx + 1));
-            normalized.forEach(p => {
+            normalizedLeg.forEach(p => {
                 if (p.teamId !== undefined) p.rank = teamRankMap.get(p.teamId);
             });
         } else {
-            const sorted = [...normalized].sort((a, b) => (a.rank || 99) - (b.rank || 99));
+            const sorted = [...normalizedLeg].sort((a, b) => (a.rank || 99) - (b.rank || 99));
             winnerId = sorted[0]?.competitorId;
         }
 
@@ -528,8 +698,9 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             label: draftMatchLabel.trim() || editingMatch.label,
             stage: draftMatchStage,
             groupName: draftMatchStage === 'pool' ? (draftMatchGroup || poolNames[0] || 'Poule A') : undefined,
+            bestOfWinsRequired: koStages.includes(draftMatchStage) ? draftBestOfWins : 1,
             status: 'finished',
-            participants: normalized,
+            participants: normalizedLeg,
             winnerId,
         };
 
@@ -537,13 +708,14 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             label: updatedMatch.label,
             stage: updatedMatch.stage,
             groupName: updatedMatch.groupName,
+            bestOfWinsRequired: updatedMatch.bestOfWinsRequired,
             status: 'finished',
-            participants: normalized,
+            participants: normalizedLeg,
             winnerId,
         });
 
         // Make sure all match participants are also in contest.participantIds
-        const missingIds = normalized
+        const missingIds = normalizedLeg
             .map(p => p.competitorId)
             .filter(cid => !contest.participantIds.includes(cid));
         if (missingIds.length > 0) {
@@ -569,12 +741,14 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
 
     const handleResetMatch = async () => {
         if (!editingMatch || !editingMatch.id) return;
-        const resetP = editingMatch.participants.map(p =>
-            createMatchParticipant(p.competitorId, contest.shotsPerMatch, p.teamId)
-        );
+        const resetP = editingMatch.participants.map(p => ({
+            ...createMatchParticipant(p.competitorId, contest.shotsPerMatch, p.teamId),
+            legsWon: 0,
+        }));
         await db.shootingMatches.update(editingMatch.id, {
             status: 'pending',
             participants: resetP,
+            legs: [],
             winnerId: undefined,
         });
         toast('Match remis en attente', { icon: '↩️' });
@@ -605,7 +779,13 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         }
 
         const startRound = (matches?.length || 0) + 1;
-        const generated = generateBracketMatches(contestId, qualifiers, contest.shotsPerMatch, startRound);
+        const generated = generateBracketMatches(
+            contestId,
+            qualifiers,
+            contest.shotsPerMatch,
+            startRound,
+            contest.knockoutWinsRequired || 1
+        );
         await db.shootingMatches.bulkAdd(generated);
         setActiveTab('bracket');
         toast.success(`Phase finale générée (${qualifiers.length} qualifiés) !`, { icon: '🏆' });
@@ -714,6 +894,14 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     const renderMatchCard = (m: ShootingMatch) => {
         const isDone = m.status === 'finished';
         const isBye = isDone && m.participants.length === 1;
+        const winsReq = koStages.includes(m.stage)
+            ? (m.bestOfWinsRequired ?? contest.knockoutWinsRequired ?? 1)
+            : 1;
+        const legsPlayed = m.legs?.length || 0;
+        const relHandicaps = getMatchRelativeHandicaps(
+            contest,
+            m.participants.map(p => p.competitorId)
+        );
 
         return (
             <div
@@ -726,13 +914,22 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                         ? 'bg-slate-900/80 border-emerald-500/25'
                         : m.stage === 'final'
                             ? 'bg-gradient-to-br from-amber-500/15 via-slate-900 to-slate-900 border-amber-400/50'
-                            : 'bg-slate-900/60 border-white/10'
+                            : legsPlayed > 0
+                                ? 'bg-slate-900/80 border-amber-400/40'
+                                : 'bg-slate-900/60 border-white/10'
                 )}
             >
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                    <span className="font-black uppercase tracking-wider text-slate-400 truncate">
-                        {m.label || m.groupName || `Match #${m.roundNumber}`}
-                    </span>
+                    <div className="flex items-center gap-1.5 min-w-0">
+                        <span className="font-black uppercase tracking-wider text-slate-400 truncate">
+                            {m.label || m.groupName || `Match #${m.roundNumber}`}
+                        </span>
+                        {winsReq > 1 && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/15 border border-rose-400/35 text-rose-300 font-black text-[9px] shrink-0">
+                                {winsReq} gagn.
+                            </span>
+                        )}
+                    </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                         {!readOnly && (
                             <button
@@ -750,10 +947,22 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                         <span
                             className={clsx(
                                 'px-2 py-0.5 rounded-full font-bold',
-                                isDone ? 'bg-emerald-500/15 text-emerald-300' : 'bg-amber-500/15 text-amber-300'
+                                isDone
+                                    ? 'bg-emerald-500/15 text-emerald-300'
+                                    : legsPlayed > 0
+                                        ? 'bg-cyan-500/20 text-cyan-200'
+                                        : 'bg-amber-500/15 text-amber-300'
                             )}
                         >
-                            {isBye ? 'Exempt' : isDone ? 'Terminé' : readOnly ? 'À venir' : 'Saisir →'}
+                            {isBye
+                                ? 'Exempt'
+                                : isDone
+                                    ? 'Terminé'
+                                    : legsPlayed > 0
+                                        ? `Manche ${legsPlayed + 1}`
+                                        : readOnly
+                                            ? 'À venir'
+                                            : 'Saisir →'}
                         </span>
                     </div>
                 </div>
@@ -804,6 +1013,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                             const isWinner = isDone && (p.rank === 1 || m.winnerId === p.competitorId);
                             const hasSeries = p.series && p.series.length > 0;
                             const acc = computeShotAccuracy(p.totalHits, p.totalSpares);
+                            const hDelay = relHandicaps[p.competitorId] || 0;
+                            const legsWon = p.legsWon || 0;
                             return (
                                 <div
                                     key={p.competitorId}
@@ -821,24 +1032,45 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                             </span>
                                         )}
                                         <span className="truncate">{getName(p.competitorId)}</span>
+                                        {hDelay > 0 && !isDone && (
+                                            <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/35 shrink-0">
+                                                +{hDelay}s
+                                            </span>
+                                        )}
                                     </div>
 
-                                    {isDone && !isBye && hasSeries && (
-                                        <div className="flex items-center gap-2 font-mono text-xs shrink-0">
-                                            <span className="text-emerald-300 font-bold">
-                                                {p.totalHits}/{p.series.length * 5}
+                                    <div className="flex items-center gap-2 font-mono text-xs shrink-0">
+                                        {winsReq > 1 && !isBye && (
+                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-black/40 border border-white/15 font-black text-amber-300">
+                                                {Array.from({ length: winsReq }).map((_, pi) => (
+                                                    <span
+                                                        key={pi}
+                                                        className={clsx(
+                                                            'w-1.5 h-1.5 rounded-full',
+                                                            pi < legsWon ? 'bg-emerald-400' : 'bg-slate-600'
+                                                        )}
+                                                    />
+                                                ))}
+                                                <span className="ml-0.5">{legsWon}</span>
                                             </span>
-                                            <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
-                                                +{p.totalSpares}p
+                                        )}
+                                        {isDone && !isBye && hasSeries && (
+                                            <>
+                                                <span className="text-emerald-300 font-bold">
+                                                    {p.totalHits}/{p.series.length * 5}
+                                                </span>
+                                                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
+                                                    +{p.totalSpares}p
+                                                </span>
+                                                <span className="text-slate-400 hidden sm:inline">{acc.toFixed(0)}%</span>
+                                            </>
+                                        )}
+                                        {isDone && !isBye && !hasSeries && winsReq === 1 && (
+                                            <span className="text-[11px] font-bold text-slate-400">
+                                                {isWinner ? 'Vainqueur' : `${p.rank || 2}e`}
                                             </span>
-                                            <span className="text-slate-400 hidden sm:inline">{acc.toFixed(0)}%</span>
-                                        </div>
-                                    )}
-                                    {isDone && !isBye && !hasSeries && (
-                                        <span className="text-[11px] font-bold text-slate-400">
-                                            {isWinner ? 'Vainqueur' : `${p.rank || 2}e`}
-                                        </span>
-                                    )}
+                                        )}
+                                    </div>
                                 </div>
                             );
                         })}
@@ -869,12 +1101,23 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         .sort((a, b) => a.name.localeCompare(b.name));
 
     return (
-        <div
-            className={clsx(
-                'space-y-7 pb-16',
-                isTvMode && 'fixed inset-0 z-[180] bg-slate-950/98 backdrop-blur-xl overflow-y-auto p-6 sm:p-10'
+        <div className="space-y-7 pb-16">
+            {/* FULL BROADCAST TV OVERLAY */}
+            {isTvMode && (
+                <ShootingTvBroadcast
+                    contest={contest}
+                    matches={matches || []}
+                    standings={standings}
+                    getName={getName}
+                    readOnly={readOnly}
+                    onOpenMatch={m => {
+                        setIsTvMode(false);
+                        openMatchModal(m);
+                    }}
+                    onClose={() => setIsTvMode(false)}
+                />
             )}
-        >
+
             {/* Header */}
             <div className="relative overflow-hidden rounded-3xl border border-amber-500/25 bg-gradient-to-br from-slate-950 via-stone-900/95 to-amber-950/50 p-6 shadow-2xl">
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
@@ -925,6 +1168,21 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                     🎯 {contest.shotsPerMatch} tirs ({Math.round(contest.shotsPerMatch / 5)} séries de 5 + pioches)
                                 </span>
                                 <span>⚔️ {contest.playersPerMatch} tireurs/série</span>
+                                {contest.doubleRoundRobin && (
+                                    <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 font-bold">
+                                        🔄 Aller-Retour
+                                    </span>
+                                )}
+                                {contest.knockoutWinsRequired && contest.knockoutWinsRequired > 1 && (
+                                    <span className="px-2 py-0.5 rounded-md bg-rose-500/15 text-rose-300 border border-rose-400/30 font-bold">
+                                        🏆 KO : {contest.knockoutWinsRequired} manches gagn.
+                                    </span>
+                                )}
+                                {contest.handicapsEnabled && (
+                                    <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30 font-bold">
+                                        ⚖️ Handicaps actifs
+                                    </span>
+                                )}
                             </div>
                         </div>
                     </div>
@@ -1468,6 +1726,20 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                                 </select>
                                             </div>
                                         )}
+                                        {koStages.includes(draftMatchStage) && (
+                                            <div className="space-y-1">
+                                                <label className="text-[11px] font-bold uppercase text-slate-400">Manches gagnantes</label>
+                                                <select
+                                                    value={draftBestOfWins}
+                                                    onChange={e => setDraftBestOfWins(Number(e.target.value) as 1 | 2 | 3)}
+                                                    className="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400"
+                                                >
+                                                    <option value={1}>1 manche sèche</option>
+                                                    <option value={2}>2 manches gagn. (BO3)</option>
+                                                    <option value={3}>3 manches gagn. (BO5)</option>
+                                                </select>
+                                            </div>
+                                        )}
                                     </div>
 
                                     {contest.format !== 'relay' && (
@@ -1508,6 +1780,93 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                         </button>
                                     </div>
                                 </div>
+                            )}
+
+                            {/* Multi-Leg Series Scoreboard Banner (BO3 / BO5) */}
+                            {!showMatchRosterEditor && koStages.includes(draftMatchStage) && draftBestOfWins > 1 && draftParticipants.length >= 2 && (
+                                <div className="p-4 rounded-2xl bg-gradient-to-r from-rose-500/15 via-slate-950/90 to-amber-500/15 border border-rose-400/40 space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2">
+                                        <div className="text-xs font-black uppercase tracking-wider text-rose-200 flex items-center gap-2">
+                                            <span>🏆 Série en {draftBestOfWins} manches gagnantes (BO{draftBestOfWins * 2 - 1})</span>
+                                            {editingMatch.status !== 'finished' && (
+                                                <span className="px-2 py-0.5 rounded-full bg-amber-400 text-slate-950 font-black">
+                                                    Manche {draftLegs.length + 1}
+                                                </span>
+                                            )}
+                                        </div>
+                                        {draftLegs.length > 0 && (
+                                            <button
+                                                type="button"
+                                                onClick={handleUndoLastLeg}
+                                                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-bold text-slate-200 inline-flex items-center gap-1 cursor-pointer"
+                                            >
+                                                <RotateCcw className="w-3 h-3" /> Annuler manche {draftLegs.length}
+                                            </button>
+                                        )}
+                                    </div>
+
+                                    <div className="grid grid-cols-2 gap-3">
+                                        {draftParticipants.slice(0, 2).map(p => {
+                                            const won = draftLegs.filter(l => l.winnerId === p.competitorId).length;
+                                            return (
+                                                <div
+                                                    key={p.competitorId}
+                                                    className="p-3 rounded-xl bg-black/40 border border-white/10 flex items-center justify-between gap-2"
+                                                >
+                                                    <span className="font-black text-sm text-white truncate">{getName(p.competitorId)}</span>
+                                                    <div className="flex items-center gap-1.5 shrink-0">
+                                                        {Array.from({ length: draftBestOfWins }).map((_, pi) => (
+                                                            <span
+                                                                key={pi}
+                                                                className={clsx(
+                                                                    'w-3 h-3 rounded-full border',
+                                                                    pi < won
+                                                                        ? 'bg-emerald-400 border-emerald-200 shadow-[0_0_8px_#34d399]'
+                                                                        : 'bg-slate-900 border-slate-600'
+                                                                )}
+                                                            />
+                                                        ))}
+                                                        <span className="font-mono font-black text-lg text-amber-300 ml-1">{won}</span>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+
+                                    {draftLegs.length > 0 && (
+                                        <div className="flex flex-wrap gap-1.5 text-[11px]">
+                                            {draftLegs.map(l => (
+                                                <span
+                                                    key={l.legNumber}
+                                                    className="px-2.5 py-0.5 rounded-lg bg-white/5 border border-white/10 text-slate-300 font-semibold"
+                                                >
+                                                    M{l.legNumber} : <strong className="text-emerald-300">{l.winnerId ? getName(l.winnerId) : '—'}</strong>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
+                                </div>
+                            )}
+
+                            {/* Rapid 2-Beep Start Horn (Bip 1 PRÊT -> Bip 2 PARTEZ + Handicap Countdown!) */}
+                            {!showMatchRosterEditor && draftParticipants.length >= 2 && (
+                                (() => {
+                                    const relH = getMatchRelativeHandicaps(
+                                        contest,
+                                        draftParticipants.map(p => p.competitorId)
+                                    );
+                                    return (
+                                        <ShootingStartBeeper
+                                            compact
+                                            title="Starter Duel / Triel (2 Bips Rapides)"
+                                            players={draftParticipants.map(p => ({
+                                                competitorId: p.competitorId,
+                                                name: getName(p.competitorId),
+                                                delaySec: relH[p.competitorId] || 0,
+                                            }))}
+                                        />
+                                    );
+                                })()
                             )}
 
                             {/* Quick Winner-only toggle (perfect for entering past contests!) */}
@@ -1734,7 +2093,11 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                     className="px-6 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:from-emerald-400 hover:to-cyan-400 disabled:opacity-40 text-slate-950 font-black text-sm shadow-lg inline-flex items-center gap-2 cursor-pointer"
                                 >
                                     <CheckCircle2 className="w-4 h-4" />
-                                    <span>Valider le match</span>
+                                    <span>
+                                        {koStages.includes(draftMatchStage) && draftBestOfWins > 1 && editingMatch.status !== 'finished' && contest.format !== 'relay'
+                                            ? `Valider la Manche ${draftLegs.length + 1}`
+                                            : 'Valider le match'}
+                                    </span>
                                 </button>
                             </div>
                         </div>
@@ -1979,6 +2342,113 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                         <option value={3}>3 (Triels)</option>
                                     </select>
                                 </div>
+                            </div>
+
+                            {/* Aller-Retour & Phase Finale BO3/BO5 */}
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2 border-t border-white/10">
+                                <label className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/70 border border-white/10 cursor-pointer">
+                                    <div>
+                                        <div className="text-xs font-black text-white">🔄 Poules / Championnat Aller-Retour</div>
+                                        <div className="text-[10px] text-slate-400">Pris en compte lors de la régénération des poules</div>
+                                    </div>
+                                    <input
+                                        type="checkbox"
+                                        checked={editDoubleRoundRobin}
+                                        onChange={e => setEditDoubleRoundRobin(e.target.checked)}
+                                        className="w-4 h-4 accent-cyan-400 cursor-pointer"
+                                    />
+                                </label>
+                                <div className="space-y-1">
+                                    <label className="text-[11px] font-bold uppercase text-slate-400">Phase Finale — Manches gagn.</label>
+                                    <select
+                                        value={editKnockoutWins}
+                                        onChange={e => setEditKnockoutWins(Number(e.target.value) as 1 | 2 | 3)}
+                                        className="w-full bg-slate-950 border border-white/15 rounded-xl px-3.5 py-2.5 text-sm text-white"
+                                    >
+                                        <option value={1}>1 manche sèche</option>
+                                        <option value={2}>2 manches gagnantes (BO3)</option>
+                                        <option value={3}>3 manches gagnantes (BO5)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            {/* Handicaps Editor */}
+                            <div className="space-y-2.5 pt-2 border-t border-white/10">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <label className="flex items-center gap-2.5 cursor-pointer">
+                                        <input
+                                            type="checkbox"
+                                            checked={editHandicapsEnabled}
+                                            onChange={e => {
+                                                const v = e.target.checked;
+                                                setEditHandicapsEnabled(v);
+                                                if (v && Object.keys(editHandicaps).length === 0) {
+                                                    setEditHandicaps(computeAutoShootingHandicaps(editParticipantIds, weaponEloMap, editShots));
+                                                }
+                                            }}
+                                            className="w-4 h-4 accent-amber-500 cursor-pointer"
+                                        />
+                                        <span className="text-xs font-black uppercase tracking-wider text-amber-300">
+                                            ⚖️ Handicaps de départ (secondes de retard)
+                                        </span>
+                                    </label>
+                                    {editHandicapsEnabled && (
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setEditHandicaps(computeAutoShootingHandicaps(editParticipantIds, weaponEloMap, editShots));
+                                                toast.success(`Handicaps recalculés pour ${editShots} tirs !`);
+                                            }}
+                                            className="px-3 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-[11px] font-black cursor-pointer"
+                                        >
+                                            ✨ Calcul auto ({editShots} tirs)
+                                        </button>
+                                    )}
+                                </div>
+                                {editHandicapsEnabled && (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 max-h-44 overflow-y-auto">
+                                        {editParticipantIds.map(cid => {
+                                            const delay = Math.max(0, Math.round(editHandicaps[cid] || 0));
+                                            return (
+                                                <div
+                                                    key={cid}
+                                                    className="p-2 rounded-xl bg-slate-950/80 border border-white/10 flex items-center justify-between gap-2"
+                                                >
+                                                    <span className="text-xs font-bold text-white truncate">{getName(cid)}</span>
+                                                    <div className="flex items-center gap-1 shrink-0">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setEditHandicaps(prev => ({
+                                                                    ...prev,
+                                                                    [cid]: Math.max(0, (prev[cid] || 0) - 1),
+                                                                }))
+                                                            }
+                                                            className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 text-xs font-black text-slate-300 cursor-pointer"
+                                                        >
+                                                            −
+                                                        </button>
+                                                        <span className="min-w-[36px] text-center font-mono text-xs font-black text-amber-300">
+                                                            {delay > 0 ? `+${delay}s` : '0s'}
+                                                        </span>
+                                                        <button
+                                                            type="button"
+                                                            onClick={() =>
+                                                                setEditHandicaps(prev => ({
+                                                                    ...prev,
+                                                                    [cid]: Math.min(15, (prev[cid] || 0) + 1),
+                                                                }))
+                                                            }
+                                                            className="w-6 h-6 rounded bg-white/5 hover:bg-white/15 text-xs font-black text-slate-300 cursor-pointer"
+                                                        >
+                                                            +
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+                                    </div>
+                                )}
                             </div>
 
                             {/* Participants Editor */}

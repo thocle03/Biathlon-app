@@ -12,6 +12,7 @@ import {
     SHOOTING_PRESTIGE_LEVELS,
     SHOOTING_WEAPON_META,
     buildGroupMatches,
+    computeAutoShootingHandicaps,
     computeShootingGlobalStats,
     createMatchParticipant,
     generateAllPoolMatches,
@@ -61,6 +62,10 @@ export const ShootingCreate = () => {
     const [prestige, setPrestige] = useState<number>(2);
     const [seedingMode, setSeedingMode] = useState<'seeded' | 'random'>('seeded');
     const [numPools, setNumPools] = useState<number>(2);
+    const [doubleRoundRobin, setDoubleRoundRobin] = useState<boolean>(false);
+    const [knockoutWinsRequired, setKnockoutWinsRequired] = useState<1 | 2 | 3>(1);
+    const [handicapsEnabled, setHandicapsEnabled] = useState<boolean>(false);
+    const [handicaps, setHandicaps] = useState<Record<number, number>>({});
     const [selectedIds, setSelectedIds] = useState<number[]>([]);
     const [newAthleteName, setNewAthleteName] = useState('');
 
@@ -153,6 +158,10 @@ export const ShootingCreate = () => {
             }
         }
 
+        const cleanedHandicaps: Record<number, number> | undefined = handicapsEnabled
+            ? Object.fromEntries(selectedIds.map(id => [id, Math.max(0, Math.round(handicaps[id] || 0))]))
+            : undefined;
+
         const contestId = Number(
             await db.shootingContests.add({
                 name: finalName,
@@ -168,20 +177,39 @@ export const ShootingCreate = () => {
                 poolAssignments,
                 teams,
                 seedingMode,
+                doubleRoundRobin: (format === 'poules_ko' || format === 'league') ? doubleRoundRobin : false,
+                knockoutWinsRequired: (format === 'poules_ko' || format === 'bracket') ? knockoutWinsRequired : 1,
+                handicapsEnabled,
+                handicaps: cleanedHandicaps,
             })
         );
 
         // Generate initial matches depending on format
         if (format === 'poules_ko' && poolAssignments) {
-            const poolMatches = generateAllPoolMatches(contestId, poolAssignments, shotsPerMatch, playersPerMatch);
+            const poolMatches = generateAllPoolMatches(
+                contestId,
+                poolAssignments,
+                shotsPerMatch,
+                playersPerMatch,
+                doubleRoundRobin
+            );
             if (poolMatches.length > 0) await db.shootingMatches.bulkAdd(poolMatches);
         } else if (format === 'bracket') {
             const seeded = orderBySeeding(selectedIds, seedingMode, eloMap);
-            const koMatches = generateBracketMatches(contestId, seeded, shotsPerMatch);
+            const koMatches = generateBracketMatches(contestId, seeded, shotsPerMatch, 1, knockoutWinsRequired);
             if (koMatches.length > 0) await db.shootingMatches.bulkAdd(koMatches);
         } else if (format === 'league') {
             const ordered = orderBySeeding(selectedIds, seedingMode, eloMap);
-            const leagueMatches = buildGroupMatches(contestId, ordered, shotsPerMatch, playersPerMatch, 'league');
+            const leagueMatches = buildGroupMatches(
+                contestId,
+                ordered,
+                shotsPerMatch,
+                playersPerMatch,
+                'league',
+                undefined,
+                1,
+                doubleRoundRobin
+            );
             if (leagueMatches.length > 0) await db.shootingMatches.bulkAdd(leagueMatches);
         } else if (format === 'duels') {
             // Generate 1 initial round of duels/triels; user can freely add more during the session!
@@ -486,6 +514,75 @@ export const ShootingCreate = () => {
                     </div>
                 </div>
 
+                {/* Aller-Retour (Poules / Championnat) & Manches Gagnantes (Phase Finale) */}
+                {(format === 'poules_ko' || format === 'league' || format === 'bracket') && (
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4 border-t border-white/10">
+                        {(format === 'poules_ko' || format === 'league') && (
+                            <div className="space-y-2.5">
+                                <div className="text-xs font-black uppercase tracking-wider text-slate-400">
+                                    Format des {format === 'poules_ko' ? 'Poules' : 'Rencontres'}
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                    <button
+                                        type="button"
+                                        onClick={() => setDoubleRoundRobin(false)}
+                                        className={clsx(
+                                            'p-2.5 rounded-xl text-xs font-black border transition-all cursor-pointer',
+                                            !doubleRoundRobin
+                                                ? 'bg-amber-500/20 text-amber-200 border-amber-400'
+                                                : 'bg-slate-900 text-slate-400 border-white/10 hover:text-white'
+                                        )}
+                                    >
+                                        ➡️ Aller simple
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => setDoubleRoundRobin(true)}
+                                        className={clsx(
+                                            'p-2.5 rounded-xl text-xs font-black border transition-all cursor-pointer',
+                                            doubleRoundRobin
+                                                ? 'bg-cyan-500/20 text-cyan-200 border-cyan-400'
+                                                : 'bg-slate-900 text-slate-400 border-white/10 hover:text-white'
+                                        )}
+                                    >
+                                        🔄 Aller-Retour (×2)
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {(format === 'poules_ko' || format === 'bracket') && (
+                            <div className="space-y-2.5">
+                                <div className="text-xs font-black uppercase tracking-wider text-slate-400">
+                                    Tableau Final — Manches gagnantes
+                                </div>
+                                <div className="grid grid-cols-3 gap-2">
+                                    {([
+                                        { v: 1 as const, label: '1 manche', sub: 'Sec' },
+                                        { v: 2 as const, label: '2 gagn.', sub: 'BO3' },
+                                        { v: 3 as const, label: '3 gagn.', sub: 'BO5' },
+                                    ]).map(opt => (
+                                        <button
+                                            key={opt.v}
+                                            type="button"
+                                            onClick={() => setKnockoutWinsRequired(opt.v)}
+                                            className={clsx(
+                                                'p-2 rounded-xl text-center border transition-all cursor-pointer',
+                                                knockoutWinsRequired === opt.v
+                                                    ? 'bg-rose-500/20 text-rose-200 border-rose-400'
+                                                    : 'bg-slate-900 text-slate-400 border-white/10 hover:text-white'
+                                            )}
+                                        >
+                                            <div className="text-xs font-black">{opt.label}</div>
+                                            <div className="text-[10px] opacity-75 font-mono">{opt.sub}</div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+
                 {/* Prestige */}
                 <div className="space-y-3 pt-4 border-t border-white/10">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -599,6 +696,104 @@ export const ShootingCreate = () => {
                         <Plus className="w-4 h-4" /> Ajouter
                     </button>
                 </div>
+
+                {/* Optional Level Handicaps (Start Delay in Seconds) */}
+                {format !== 'relay' && selectedIds.length >= 2 && (
+                    <div className="pt-4 border-t border-white/10 space-y-3">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                            <label className="flex items-center gap-3 cursor-pointer">
+                                <input
+                                    type="checkbox"
+                                    checked={handicapsEnabled}
+                                    onChange={e => {
+                                        const checked = e.target.checked;
+                                        setHandicapsEnabled(checked);
+                                        if (checked && Object.keys(handicaps).length === 0) {
+                                            setHandicaps(computeAutoShootingHandicaps(selectedIds, eloMap, shotsPerMatch));
+                                        }
+                                    }}
+                                    className="w-4 h-4 accent-amber-500 cursor-pointer"
+                                />
+                                <div>
+                                    <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+                                        ⚖️ Handicaps de niveau (retard au départ en secondes)
+                                    </div>
+                                    <div className="text-[11px] text-slate-400">
+                                        En cas de gros écart de niveau : les meilleurs partent avec +2s, +3s... de retard au bip (ajusté selon les {shotsPerMatch} tirs).
+                                    </div>
+                                </div>
+                            </label>
+                            {handicapsEnabled && (
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setHandicaps(computeAutoShootingHandicaps(selectedIds, eloMap, shotsPerMatch));
+                                        toast.success(`Handicaps recalculés pour ${shotsPerMatch} tirs !`);
+                                    }}
+                                    className="px-3.5 py-1.5 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                                >
+                                    <Sparkles className="w-3.5 h-3.5" /> Calcul auto (Elo + {shotsPerMatch} tirs)
+                                </button>
+                            )}
+                        </div>
+
+                        {handicapsEnabled && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                {selectedIds.map(cid => {
+                                    const c = competitors?.find(x => x.id === cid);
+                                    const delay = Math.max(0, Math.round(handicaps[cid] || 0));
+                                    return (
+                                        <div
+                                            key={cid}
+                                            className="p-2.5 rounded-xl bg-slate-900/80 border border-white/10 flex items-center justify-between gap-2"
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="font-bold text-xs text-white truncate">{getFirstName(c?.name)}</div>
+                                                <div className="text-[10px] font-mono text-slate-400">Elo {eloMap.get(cid) || 1000}</div>
+                                            </div>
+                                            <div className="flex items-center gap-1.5 shrink-0">
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setHandicaps(prev => ({
+                                                            ...prev,
+                                                            [cid]: Math.max(0, (prev[cid] || 0) - 1),
+                                                        }))
+                                                    }
+                                                    className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 font-black text-sm cursor-pointer"
+                                                >
+                                                    −
+                                                </button>
+                                                <span
+                                                    className={clsx(
+                                                        'min-w-[42px] text-center font-mono font-black text-xs px-1.5 py-1 rounded-lg border',
+                                                        delay > 0
+                                                            ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
+                                                            : 'bg-emerald-500/15 text-emerald-300 border-emerald-400/30'
+                                                    )}
+                                                >
+                                                    {delay > 0 ? `+${delay}s` : '0s'}
+                                                </span>
+                                                <button
+                                                    type="button"
+                                                    onClick={() =>
+                                                        setHandicaps(prev => ({
+                                                            ...prev,
+                                                            [cid]: Math.min(15, (prev[cid] || 0) + 1),
+                                                        }))
+                                                    }
+                                                    className="w-7 h-7 rounded-lg bg-white/5 hover:bg-white/15 text-slate-300 font-black text-sm cursor-pointer"
+                                                >
+                                                    +
+                                                </button>
+                                            </div>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        )}
+                    </div>
+                )}
 
                 {/* Relay Team Assignments */}
                 {format === 'relay' && selectedIds.length >= 2 && (

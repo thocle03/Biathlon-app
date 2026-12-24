@@ -135,6 +135,16 @@ export function playStartGo(): void {
     playLoudHorn(1396.9, 620, 1.0);
 }
 
+/** Concours de Tir — Bip 1 (PRÊT !) : bref, net, grave-médium */
+export function playShootingReadyBeep(): void {
+    playLoudHorn(784, 210, 0.95);
+}
+
+/** Concours de Tir — Bip 2 (PARTEZ !) : plus long et plus aigu pour lancer le duel/triel */
+export function playShootingGoBeep(): void {
+    playLoudHorn(1318.5, 680, 1.0);
+}
+
 export function playUndoBeep(): void {
     playTone(420, 110, 0.3, false, 'triangle');
 }

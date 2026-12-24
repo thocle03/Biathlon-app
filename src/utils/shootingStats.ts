@@ -934,7 +934,59 @@ export function splitIntoPools(
     return pools;
 }
 
-/** Generate balanced 2-player round-robin or 3-player heats for a group */
+/**
+ * Computes suggested start-delay handicaps (in seconds) based on Elo spread
+ * and number of shots per match (more shots => slightly larger delay spread).
+ * The weakest shooter in the selected field starts at 0s; stronger shooters receive
+ * a fair delay (e.g., 1s to 8s) so duels stay super exciting!
+ */
+export function computeAutoShootingHandicaps(
+    participantIds: number[],
+    eloMap: Map<number, number>,
+    shotsPerMatch: number
+): Record<number, number> {
+    if (participantIds.length < 2) return {};
+    const elos = participantIds.map(id => eloMap.get(id) ?? 1000);
+    const minElo = Math.min(...elos);
+    const maxElo = Math.max(...elos);
+    const spread = maxElo - minElo;
+    if (spread < 25) {
+        return Object.fromEntries(participantIds.map(id => [id, 0]));
+    }
+    // Scale roughly: 10 shots -> ~1s per 55 Elo gap; 20 shots -> ~2s per 55 Elo gap
+    const shotFactor = Math.max(0.5, shotsPerMatch / 10);
+    const maxCap = Math.min(12, Math.max(3, Math.round(4 * shotFactor)));
+    const result: Record<number, number> = {};
+    participantIds.forEach(id => {
+        const diff = (eloMap.get(id) ?? 1000) - minElo;
+        const rawSec = (diff / 55) * shotFactor;
+        result[id] = Math.min(maxCap, Math.max(0, Math.round(rawSec)));
+    });
+    return result;
+}
+
+/**
+ * Given a contest's handicap table and a specific match's participants, computes
+ * the RELATIVE start delay (in seconds) so the least-handicapped player in THAT match
+ * always starts immediately at 0s (GO!) and stronger players wait only the difference.
+ */
+export function getMatchRelativeHandicaps(
+    contest: ShootingContest | undefined,
+    participantIds: number[]
+): Record<number, number> {
+    if (!contest?.handicapsEnabled || !contest.handicaps || participantIds.length < 2) {
+        return {};
+    }
+    const raw = participantIds.map(id => Math.max(0, Math.round(contest.handicaps?.[id] || 0)));
+    const minDelay = Math.min(...raw);
+    const rel: Record<number, number> = {};
+    participantIds.forEach((id, idx) => {
+        rel[id] = Math.max(0, raw[idx] - minDelay);
+    });
+    return rel;
+}
+
+/** Generate balanced 2-player round-robin or 3-player heats for a group (with optional Aller-Retour) */
 export function buildGroupMatches(
     contestId: number,
     groupParticipants: number[],
@@ -942,87 +994,107 @@ export function buildGroupMatches(
     playersPerMatch: 2 | 3,
     stage: ShootingStage,
     groupName?: string,
-    startRound = 1
+    startRound = 1,
+    doubleRoundRobin = false
 ): Omit<ShootingMatch, 'id'>[] {
     const matches: Omit<ShootingMatch, 'id'>[] = [];
     let round = startRound;
+    const totalLegs = doubleRoundRobin ? 2 : 1;
 
     if (playersPerMatch === 2 || groupParticipants.length < 3) {
         // Circle-method round robin so players alternate cleanly without consecutive repeats
-        const list: (number | null)[] = [...groupParticipants];
-        if (list.length % 2 !== 0) list.push(null);
-        const n = list.length;
+        const baseList: (number | null)[] = [...groupParticipants];
+        if (baseList.length % 2 !== 0) baseList.push(null);
+        const n = baseList.length;
         const totalRounds = n - 1;
-        for (let r = 0; r < totalRounds; r++) {
-            for (let i = 0; i < n / 2; i++) {
-                const a = list[i];
-                const b = list[n - 1 - i];
-                if (a !== null && b !== null) {
-                    matches.push({
-                        contestId,
-                        stage,
-                        roundNumber: round,
-                        groupName,
-                        label: groupName ? `${groupName} • Duel ${round - startRound + 1}` : `Journée ${r + 1}`,
-                        status: 'pending',
-                        participants: [
-                            createMatchParticipant(a, shotsPerMatch),
-                            createMatchParticipant(b, shotsPerMatch),
-                        ],
-                    });
-                    round++;
+
+        for (let leg = 0; leg < totalLegs; leg++) {
+            const list: (number | null)[] = [...baseList];
+            const legTag = doubleRoundRobin ? (leg === 0 ? 'Aller' : 'Retour') : '';
+            for (let r = 0; r < totalRounds; r++) {
+                for (let i = 0; i < n / 2; i++) {
+                    const p1 = list[i];
+                    const p2 = list[n - 1 - i];
+                    if (p1 !== null && p2 !== null) {
+                        const a = leg === 0 ? p1 : p2;
+                        const b = leg === 0 ? p2 : p1;
+                        const idxInGroup = round - startRound + 1;
+                        matches.push({
+                            contestId,
+                            stage,
+                            roundNumber: round,
+                            groupName,
+                            label: groupName
+                                ? doubleRoundRobin
+                                    ? `${groupName} • ${legTag} ${idxInGroup}`
+                                    : `${groupName} • Duel ${idxInGroup}`
+                                : doubleRoundRobin
+                                    ? `Journée ${r + 1} (${legTag})`
+                                    : `Journée ${r + 1}`,
+                            status: 'pending',
+                            participants: [
+                                createMatchParticipant(a, shotsPerMatch),
+                                createMatchParticipant(b, shotsPerMatch),
+                            ],
+                        });
+                        round++;
+                    }
                 }
+                // Rotate all except index 0
+                const last = list.pop()!;
+                list.splice(1, 0, last);
             }
-            // Rotate all except index 0
-            const last = list.pop()!;
-            list.splice(1, 0, last);
         }
     } else {
         // Balanced 3-player heats (Triels)
         const n = groupParticipants.length;
-        const heats: number[][] = [];
+        const baseHeats: number[][] = [];
         if (n === 3) {
-            heats.push([groupParticipants[0], groupParticipants[1], groupParticipants[2]]);
+            baseHeats.push([groupParticipants[0], groupParticipants[1], groupParticipants[2]]);
         } else if (n === 4) {
-            // Every subset of 3 (4 heats -> each player plays 3 times)
             for (let skip = 0; skip < 4; skip++) {
-                heats.push(groupParticipants.filter((_, idx) => idx !== skip));
+                baseHeats.push(groupParticipants.filter((_, idx) => idx !== skip));
             }
         } else if (n === 5) {
-            // 5 rotating triples (each player plays 3 times)
             for (let i = 0; i < 5; i++) {
-                heats.push([groupParticipants[i], groupParticipants[(i + 1) % 5], groupParticipants[(i + 2) % 5]]);
+                baseHeats.push([groupParticipants[i], groupParticipants[(i + 1) % 5], groupParticipants[(i + 2) % 5]]);
             }
         } else {
-            // General N >= 6: 2 full rounds of shuffled triels (each player plays 2-3 heats)
             for (let pass = 0; pass < 2; pass++) {
                 const shifted = pass === 0 ? [...groupParticipants] : shuffleArr(groupParticipants);
                 for (let i = 0; i < shifted.length; i += 3) {
                     const chunk = shifted.slice(i, i + 3);
-                    if (chunk.length === 3) {
-                        heats.push(chunk);
-                    } else if (chunk.length === 2) {
-                        heats.push(chunk);
-                    } else if (chunk.length === 1 && heats.length > 0) {
-                        // Pair single leftover with 2 random others from pass
+                    if (chunk.length === 3 || chunk.length === 2) {
+                        baseHeats.push(chunk);
+                    } else if (chunk.length === 1 && baseHeats.length > 0) {
                         const extras = shifted.filter(id => id !== chunk[0]).slice(0, 2);
-                        heats.push([chunk[0], ...extras]);
+                        baseHeats.push([chunk[0], ...extras]);
                     }
                 }
             }
         }
 
-        heats.forEach((heat, idx) => {
-            matches.push({
-                contestId,
-                stage,
-                roundNumber: round++,
-                groupName,
-                label: groupName ? `${groupName} • Série ${idx + 1}` : `Série ${idx + 1}`,
-                status: 'pending',
-                participants: heat.map(cid => createMatchParticipant(cid, shotsPerMatch)),
+        for (let leg = 0; leg < totalLegs; leg++) {
+            const legTag = doubleRoundRobin ? (leg === 0 ? 'Aller' : 'Retour') : '';
+            baseHeats.forEach((heat, idx) => {
+                const orderedHeat = leg === 0 ? heat : [...heat].reverse();
+                matches.push({
+                    contestId,
+                    stage,
+                    roundNumber: round++,
+                    groupName,
+                    label: groupName
+                        ? doubleRoundRobin
+                            ? `${groupName} • ${legTag} ${idx + 1}`
+                            : `${groupName} • Série ${idx + 1}`
+                        : doubleRoundRobin
+                            ? `Série ${idx + 1} (${legTag})`
+                            : `Série ${idx + 1}`,
+                    status: 'pending',
+                    participants: orderedHeat.map(cid => createMatchParticipant(cid, shotsPerMatch)),
+                });
             });
-        });
+        }
     }
 
     return matches;
@@ -1032,12 +1104,13 @@ export function generateAllPoolMatches(
     contestId: number,
     poolAssignments: Record<string, number[]>,
     shotsPerMatch: number,
-    playersPerMatch: 2 | 3
+    playersPerMatch: 2 | 3,
+    doubleRoundRobin = false
 ): Omit<ShootingMatch, 'id'>[] {
     const all: Omit<ShootingMatch, 'id'>[] = [];
     let round = 1;
     Object.entries(poolAssignments).forEach(([groupName, ids]) => {
-        const gm = buildGroupMatches(contestId, ids, shotsPerMatch, playersPerMatch, 'pool', groupName, round);
+        const gm = buildGroupMatches(contestId, ids, shotsPerMatch, playersPerMatch, 'pool', groupName, round, doubleRoundRobin);
         all.push(...gm);
         round += gm.length;
     });
@@ -1062,7 +1135,8 @@ export function generateBracketMatches(
     contestId: number,
     seededIds: number[],
     shotsPerMatch: number,
-    startRoundNumber = 1
+    startRoundNumber = 1,
+    knockoutWinsRequired: 1 | 2 | 3 = 1
 ): Omit<ShootingMatch, 'id'>[] {
     const n = seededIds.length;
     if (n < 2) return [];
@@ -1099,6 +1173,7 @@ export function generateBracketMatches(
                 roundNumber: roundNum++,
                 label: stageLabel(firstStage, i),
                 status: 'pending',
+                bestOfWinsRequired: knockoutWinsRequired,
                 participants: [createMatchParticipant(cA, shotsPerMatch), createMatchParticipant(cB, shotsPerMatch)],
             });
         } else if (cA !== undefined || cB !== undefined) {
@@ -1111,6 +1186,7 @@ export function generateBracketMatches(
                 label: `${stageLabel(firstStage, i)} (Exempt)`,
                 status: 'finished',
                 winnerId: byeWinner,
+                bestOfWinsRequired: knockoutWinsRequired,
                 participants: [
                     { ...createMatchParticipant(byeWinner, shotsPerMatch), series: [], totalHits: 0, totalSpares: 0, rank: 1 },
                 ],
@@ -1142,6 +1218,7 @@ export function generateBracketMatches(
                 roundNumber: roundNum++,
                 label: stageLabel(stage, i),
                 status: 'pending',
+                bestOfWinsRequired: knockoutWinsRequired,
                 participants,
             });
         }
