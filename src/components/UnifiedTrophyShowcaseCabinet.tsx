@@ -1,0 +1,673 @@
+import { useEffect, useState } from 'react';
+import clsx from 'clsx';
+import { Crown, Sparkles } from 'lucide-react';
+import type { GlobeAward } from '../utils/globes';
+import type { CompetitorBibSummary } from '../utils/bibs';
+import {
+    CrystalGlobeSvg,
+    LocationVictoryTrophySvg,
+    PrestigeBiathlonBibSvg,
+    SpecialTrophySvg,
+    StandingPodiumMedalSvg,
+    type CrystalGlobeVariant,
+} from './TrophyArtworks';
+import type {
+    ShowcaseCleanShootItem,
+    ShowcaseMedalItem,
+    ShowcaseRecordItem,
+    ShowcaseVictoryCup,
+} from './CrystalGlobeShowcaseCabinet';
+
+export type InspectedBibKind = 'bib_yellow' | 'bib_violet' | 'bib_red';
+
+function getGlobeVariant(g: GlobeAward): CrystalGlobeVariant {
+    if (g.type === 'gros') return 'gros';
+    if (g.category === 'location') return 'location';
+    if (g.category === 'discipline') return 'discipline';
+    return 'cyan';
+}
+
+function useWideShelfCapacity(
+    wideDesktop: number,
+    desktop: number,
+    laptop: number,
+    tablet: number,
+    mobile: number
+): number {
+    const compute = () => {
+        if (typeof window === 'undefined') return desktop;
+        const w = window.innerWidth;
+        if (w < 640) return mobile;
+        if (w < 1024) return tablet;
+        if (w < 1280) return laptop;
+        if (w < 1536) return desktop;
+        return wideDesktop;
+    };
+    const [cap, setCap] = useState<number>(compute);
+
+    useEffect(() => {
+        const onResize = () => setCap(compute());
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [wideDesktop, desktop, laptop, tablet, mobile]);
+
+    return cap;
+}
+
+function chunkRows<T>(items: T[], perShelf: number): T[][] {
+    if (items.length === 0) return [];
+    const safePer = Math.max(1, perShelf);
+    const rows: T[][] = [];
+    for (let i = 0; i < items.length; i += safePer) {
+        rows.push(items.slice(i, i + safePer));
+    }
+    return rows;
+}
+
+/* ============================================================================
+ * FLUSH 3D GLASS SHELF — Every trophy base rests directly ON the glass surface
+ * ==========================================================================*/
+const FlushGlassShelf = ({
+    spotCount,
+    tone = 'crystal',
+    sectionTag,
+    children,
+}: {
+    spotCount: number;
+    tone?: 'gold' | 'crystal';
+    sectionTag?: string;
+    children: React.ReactNode;
+}) => (
+    <div className="relative pt-2.5 pb-3.5 px-2 sm:px-5">
+        {/* Ceiling Recessed Mini LED Spotlights */}
+        <div className="flex items-center justify-around px-6 sm:px-14 relative z-10">
+            {Array.from({ length: Math.min(8, Math.max(3, spotCount)) }).map((_, idx) => (
+                <div key={idx} className="flex flex-col items-center">
+                    <div className="w-6 h-1.5 rounded-b-full bg-slate-900 border-x border-b border-white/15 flex items-center justify-center shadow-md">
+                        <div
+                            className={clsx(
+                                'w-3.5 h-0.5 rounded-full',
+                                tone === 'gold'
+                                    ? 'bg-amber-200 shadow-[0_0_12px_3px_rgba(253,224,71,0.75)]'
+                                    : 'bg-cyan-100 shadow-[0_0_12px_3px_rgba(224,242,254,0.7)]'
+                            )}
+                        />
+                    </div>
+                </div>
+            ))}
+        </div>
+
+        {/* Ultra-Discreet Brass Engraved Wall Tag (Only on first shelf of a category) */}
+        {sectionTag && (
+            <div className="flex items-center justify-center gap-3 mt-1.5 mb-0.5 relative z-10 pointer-events-none select-none">
+                <div className="h-px flex-1 max-w-[120px] bg-gradient-to-r from-transparent to-amber-300/25" />
+                <span className="text-[9px] font-black uppercase tracking-[0.28em] text-amber-200/65 px-2.5 py-0.5 rounded-full bg-black/45 border border-amber-400/20">
+                    {sectionTag}
+                </span>
+                <div className="h-px flex-1 max-w-[120px] bg-gradient-to-l from-transparent to-amber-300/25" />
+            </div>
+        )}
+
+        {/* Single Horizontal Row of Trophies — Bases Sit Flush on the Glass Deck */}
+        <div className="relative z-10 flex flex-nowrap items-end justify-center gap-1 sm:gap-2.5 pt-2">
+            {children}
+        </div>
+
+        {/* 3D Perspective Beveled Glass Shelf Deck (Positioned Right Under Trophy Plinths!) */}
+        <div className="relative z-0 -mt-[22px] pointer-events-none select-none">
+            {/* Angled Top Glass Plane where trophies physically rest */}
+            <div
+                className={clsx(
+                    'mx-1.5 h-7 rounded-t-sm border-t border-x border-white/20 transform-gpu [clip-path:polygon(2%_0%,98%_0%,100%_100%,0%_100%)]',
+                    tone === 'gold'
+                        ? 'bg-gradient-to-b from-amber-100/[0.06] via-white/[0.09] to-amber-100/[0.17]'
+                        : 'bg-gradient-to-b from-white/[0.06] via-cyan-100/[0.10] to-white/[0.18]'
+                )}
+            />
+            {/* Thick Beveled Front Glass Lip */}
+            <div
+                className={clsx(
+                    'h-2.5 w-full rounded-b-md border-t border-b relative overflow-hidden shadow-[0_12px_24px_rgba(0,0,0,0.88)]',
+                    tone === 'gold'
+                        ? 'bg-gradient-to-r from-slate-800/85 via-amber-100/40 to-slate-800/85 border-t-amber-200/70 border-b-amber-500/35'
+                        : 'bg-gradient-to-r from-slate-800/85 via-cyan-100/40 to-slate-800/85 border-t-white/65 border-b-cyan-300/30'
+                )}
+            >
+                <div className="absolute inset-y-0 left-1/4 right-1/4 bg-gradient-to-r from-transparent via-white/50 to-transparent" />
+            </div>
+            {/* Brushed Metal Side Brackets */}
+            <div className="flex justify-between px-4 -mt-0.5">
+                <div className="w-5 h-2 rounded-b-md bg-gradient-to-b from-slate-400/50 to-slate-900 border-x border-b border-white/20" />
+                <div className="w-5 h-2 rounded-b-md bg-gradient-to-b from-slate-400/50 to-slate-900 border-x border-b border-white/20" />
+            </div>
+            {/* Soft Under-Shelf Ambient Glow */}
+            <div
+                className={clsx(
+                    'mx-auto w-3/4 h-3.5 -mt-1 blur-xl opacity-30',
+                    tone === 'gold' ? 'bg-amber-400/45' : 'bg-cyan-300/35'
+                )}
+            />
+        </div>
+    </div>
+);
+
+/* ============================================================================
+ * GENERIC FLUSH 3D TROPHY SLOT — Pure sculptural object, zero text clutter!
+ * Clickable to open full-detail enlarged inspector modal.
+ * ==========================================================================*/
+const FlushTrophySlot = ({
+    ariaLabel,
+    spotlightColor,
+    hoverGlow,
+    shadowWidth = 64,
+    maxWidth = 128,
+    onClick,
+    children,
+}: {
+    ariaLabel: string;
+    spotlightColor: string;
+    hoverGlow: string;
+    shadowWidth?: number;
+    maxWidth?: number;
+    onClick: () => void;
+    children: React.ReactNode;
+}) => {
+    const [tilt, setTilt] = useState({ rx: 0, ry: 0, hovering: false });
+
+    const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width;
+        const y = (e.clientY - rect.top) / rect.height;
+        setTilt({ rx: (0.5 - y) * 16, ry: (x - 0.5) * 26, hovering: true });
+    };
+
+    return (
+        <button
+            type="button"
+            onClick={onClick}
+            onMouseMove={handleMouseMove}
+            onMouseLeave={() => setTilt({ rx: 0, ry: 0, hovering: false })}
+            aria-label={ariaLabel}
+            title={ariaLabel}
+            style={{ perspective: '900px', maxWidth: `${maxWidth}px` }}
+            className="relative group flex flex-col items-center justify-end pt-2 pb-0 px-0.5 focus:outline-none cursor-pointer select-none flex-1 min-w-0"
+        >
+            {/* Volumetric Overhead Spotlight Beam */}
+            <div
+                className="pointer-events-none absolute -top-3 left-1/2 -translate-x-1/2 w-24 h-36 transition-opacity duration-300"
+                style={{
+                    background: `linear-gradient(180deg, ${spotlightColor} 0%, rgba(255,255,255,0.02) 68%, transparent 100%)`,
+                    clipPath: 'polygon(34% 0%, 66% 0%, 100% 100%, 0% 100%)',
+                    opacity: tilt.hovering ? 1 : 0.45,
+                    filter: 'blur(6px)',
+                }}
+            />
+
+            {/* 3D Tiltable Sculpted Trophy */}
+            <div
+                className="relative z-10 transition-transform duration-200 ease-out will-change-transform flex items-end justify-center"
+                style={{
+                    transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateY(${tilt.hovering ? -9 : 0}px) scale(${tilt.hovering ? 1.09 : 1})`,
+                    transformStyle: 'preserve-3d',
+                    filter: tilt.hovering
+                        ? `drop-shadow(0 16px 20px rgba(0,0,0,0.85)) drop-shadow(0 0 18px ${hoverGlow})`
+                        : 'drop-shadow(0 8px 10px rgba(0,0,0,0.78))',
+                }}
+            >
+                {children}
+            </div>
+
+            {/* Tight Grounding Contact Shadow Glued Right Under Plinth on the Glass */}
+            <div
+                className="pointer-events-none relative z-0 -mt-1.5 h-2 rounded-full transition-all duration-300"
+                style={{
+                    width: `${shadowWidth}px`,
+                    background:
+                        'radial-gradient(ellipse at center, rgba(0,0,0,0.94) 0%, rgba(0,0,0,0.45) 55%, transparent 80%)',
+                    transform: `scale(${tilt.hovering ? 0.8 : 1})`,
+                    opacity: tilt.hovering ? 0.55 : 0.98,
+                }}
+            />
+        </button>
+    );
+};
+
+/* ============================================================================
+ * ULTRA-STYLISH WALL-MOUNTED PRESTIGE BIB SLOT (Zero text clutter, click to inspect)
+ * ==========================================================================*/
+const PrestigeBibWallSlot = ({
+    kind,
+    count,
+    ariaLabel,
+    onInspect,
+}: {
+    kind: InspectedBibKind;
+    count: number;
+    ariaLabel: string;
+    onInspect: (k: InspectedBibKind) => void;
+}) => {
+    const [tilt, setTilt] = useState({ rx: 0, ry: 0, hovering: false });
+
+    const handleMouseMove = (e: React.MouseEvent<HTMLButtonElement>) => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        const x = (e.clientX - rect.left) / rect.width;
+        const y = (e.clientY - rect.top) / rect.height;
+        setTilt({ rx: (0.5 - y) * 14, ry: (x - 0.5) * 22, hovering: true });
+    };
+
+    const lightColor =
+        kind === 'bib_yellow'
+            ? 'rgba(250, 204, 21, 0.30)'
+            : kind === 'bib_violet'
+                ? 'rgba(168, 85, 247, 0.30)'
+                : 'rgba(244, 63, 94, 0.30)';
+
+    const glow =
+        kind === 'bib_yellow'
+            ? 'rgba(250, 204, 21, 0.42)'
+            : kind === 'bib_violet'
+                ? 'rgba(168, 85, 247, 0.42)'
+                : 'rgba(244, 63, 94, 0.42)';
+
+    return (
+        <button
+            type="button"
+            onClick={() => onInspect(kind)}
+            onMouseMove={handleMouseMove}
+            onMouseLeave={() => setTilt({ rx: 0, ry: 0, hovering: false })}
+            aria-label={ariaLabel}
+            title={ariaLabel}
+            style={{ perspective: '950px' }}
+            className="relative group flex flex-col items-center pt-2 pb-1 px-2 focus:outline-none cursor-pointer select-none"
+        >
+            {/* Gallery Brushed-Brass Picture Light Bar */}
+            <div className="w-16 h-2 rounded-full bg-gradient-to-r from-stone-800 via-amber-200/85 to-stone-800 border border-amber-200/35 shadow-[0_4px_18px_rgba(253,224,71,0.5)] mb-2 z-20" />
+
+            {/* Overhead Light Wash Cone */}
+            <div
+                className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 w-40 h-44 transition-opacity duration-300"
+                style={{
+                    background: `linear-gradient(180deg, ${lightColor} 0%, transparent 100%)`,
+                    clipPath: 'polygon(24% 0%, 76% 0%, 100% 100%, 0% 100%)',
+                    opacity: tilt.hovering ? 1 : 0.65,
+                    filter: 'blur(7px)',
+                }}
+            />
+
+            {/* 3D Tiltable Luxury Shadow-Box Framed Biathlon Bib */}
+            <div
+                className="relative z-10 transition-transform duration-200 ease-out will-change-transform"
+                style={{
+                    transform: `rotateX(${tilt.rx}deg) rotateY(${tilt.ry}deg) translateY(${tilt.hovering ? -6 : 0}px) scale(${tilt.hovering ? 1.07 : 1})`,
+                    transformStyle: 'preserve-3d',
+                    filter: tilt.hovering
+                        ? `drop-shadow(0 20px 24px rgba(0,0,0,0.9)) drop-shadow(0 0 22px ${glow})`
+                        : 'drop-shadow(0 14px 18px rgba(0,0,0,0.85))',
+                }}
+            >
+                <PrestigeBiathlonBibSvg kind={kind} countLabel={`${count}×`} size={126} />
+            </div>
+        </button>
+    );
+};
+
+/* ============================================================================
+ * GRAND UNIFIED MUSEUM TROPHY VITRINE (All Trophies in One Series of Shelves)
+ * ==========================================================================*/
+type StandingDistinctionEntry =
+    | { entryType: 'record'; key: string; data: ShowcaseRecordItem }
+    | { entryType: 'clean'; key: string; data: ShowcaseCleanShootItem };
+
+export const UnifiedTrophyShowcaseCabinet = ({
+    globes,
+    victories,
+    podiumMedals,
+    activeRecords,
+    cleanShoots,
+    bibTotals,
+    onInspectGlobe,
+    onInspectVictory,
+    onInspectMedal,
+    onInspectRecord,
+    onInspectCleanShoot,
+    onInspectBib,
+}: {
+    globes: GlobeAward[];
+    victories: ShowcaseVictoryCup[];
+    podiumMedals: ShowcaseMedalItem[]; // Silver (#2) & Bronze (#3) ONLY
+    activeRecords: ShowcaseRecordItem[];
+    cleanShoots: ShowcaseCleanShootItem[];
+    bibTotals?: CompetitorBibSummary | null;
+    onInspectGlobe: (g: GlobeAward) => void;
+    onInspectVictory: (v: ShowcaseVictoryCup) => void;
+    onInspectMedal: (m: ShowcaseMedalItem) => void;
+    onInspectRecord: (r: ShowcaseRecordItem) => void;
+    onInspectCleanShoot: (c: ShowcaseCleanShootItem) => void;
+    onInspectBib: (k: InspectedBibKind) => void;
+}) => {
+    const globesPerShelf = useWideShelfCapacity(9, 7, 6, 4, 3);
+    const cupsPerShelf = useWideShelfCapacity(10, 8, 7, 5, 3);
+    const medalsPerShelf = useWideShelfCapacity(11, 9, 7, 5, 4);
+    const distPerShelf = useWideShelfCapacity(10, 8, 7, 5, 3);
+
+    const hasYellow = Boolean(bibTotals && bibTotals.yellowBibRaces > 0);
+    const hasViolet = Boolean(bibTotals && bibTotals.violetBibRaces > 0);
+    const hasRed = Boolean(bibTotals && bibTotals.totalRedBibRaces > 0);
+    const bibCount = (hasYellow ? 1 : 0) + (hasViolet ? 1 : 0) + (hasRed ? 1 : 0);
+
+    // Exclude 1st place medals (already represented by the sculpted victory cups)
+    const silverAndBronze = podiumMedals.filter(m => m.rank === 2 || m.rank === 3);
+
+    const standingDistinctions: StandingDistinctionEntry[] = [
+        ...activeRecords.map(r => ({ entryType: 'record' as const, key: r.id, data: r })),
+        ...cleanShoots.map(c => ({ entryType: 'clean' as const, key: `cs-${c.raceId}`, data: c })),
+    ];
+
+    const globeShelves = chunkRows(globes, globesPerShelf);
+    const cupShelves = chunkRows(victories, cupsPerShelf);
+    const medalShelves = chunkRows(silverAndBronze, medalsPerShelf);
+    const distShelves = chunkRows(standingDistinctions, distPerShelf);
+
+    const totalExposed =
+        bibCount + globes.length + victories.length + silverAndBronze.length + standingDistinctions.length;
+
+    if (totalExposed === 0) return null;
+
+    return (
+        <section className="relative rounded-[30px] p-[6px] bg-gradient-to-b from-stone-600/85 via-stone-900 to-black shadow-[0_32px_80px_rgba(0,0,0,0.9)] border border-amber-500/30">
+            <div
+                className="relative overflow-hidden rounded-[24px] border border-white/10 shadow-[inset_0_0_70px_rgba(0,0,0,0.94)]"
+                style={{
+                    background:
+                        'radial-gradient(ellipse at 50% 0%, rgba(50,45,62,0.68) 0%, rgba(10,12,20,0.97) 52%, rgba(4,6,12,1) 100%)',
+                }}
+            >
+                {/* Fluted Architectural Museum Back-Wall Paneling */}
+                <div
+                    className="pointer-events-none absolute inset-0 opacity-[0.14]"
+                    style={{
+                        backgroundImage:
+                            'repeating-linear-gradient(90deg, rgba(255,255,255,0.09) 0px, rgba(255,255,255,0.09) 1px, transparent 1px, transparent 34px)',
+                    }}
+                />
+                {/* Recessed 3D Side Walls */}
+                <div className="pointer-events-none absolute inset-y-0 left-0 w-7 sm:w-12 bg-gradient-to-r from-black/80 via-black/35 to-transparent border-r border-white/[0.04]" />
+                <div className="pointer-events-none absolute inset-y-0 right-0 w-7 sm:w-12 bg-gradient-to-l from-black/80 via-black/35 to-transparent border-l border-white/[0.04]" />
+
+                {/* Single Unified Prestige Cornice Header */}
+                <div className="relative z-20 px-5 sm:px-7 py-4 bg-gradient-to-b from-black/92 via-stone-950/90 to-transparent border-b border-amber-400/20 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-300/30 to-amber-600/15 border border-amber-400/45 flex items-center justify-center shadow-lg shadow-amber-500/15">
+                            <Crown className="w-5 h-5 text-amber-300" />
+                        </div>
+                        <div>
+                            <h3 className="text-lg sm:text-xl font-black text-white tracking-tight flex items-center gap-2.5">
+                                <span>Grande Vitrine du Musée</span>
+                                <span className="text-xs font-mono px-2 py-0.5 rounded-md bg-amber-400/15 text-amber-300 border border-amber-400/30">
+                                    {totalExposed} pièces
+                                </span>
+                            </h3>
+                            <p className="text-[11px] text-slate-400 flex items-center gap-1.5 mt-0.5">
+                                <Sparkles className="w-3 h-3 text-amber-300 shrink-0" />
+                                <span>Clique sur n&apos;importe quel trophée, médaille ou dossard pour l&apos;observer en grand avec tous ses détails</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-3 text-[10px] font-bold text-slate-300 bg-black/55 px-3 py-1.5 rounded-xl border border-white/10">
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_#facc15]" />
+                            Globes ({globes.length})
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8]" />
+                            Coupes ({victories.length})
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-slate-300 shadow-[0_0_6px_#e2e8f0]" />
+                            Médailles 2e/3e ({silverAndBronze.length})
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                            <span className="w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_6px_#22d3ee]" />
+                            Exploits ({standingDistinctions.length})
+                        </span>
+                    </div>
+                </div>
+
+                {/* =================================================================
+                 * ALL SHELVES & WALL BAYS INSIDE ONE SINGLE CONTINUOUS CABINET
+                 * ===============================================================*/}
+                <div className="relative z-10 divide-y divide-white/[0.05]">
+                    {/* TIER 1 : UPPER GALLERY WALL — ULTRA-STYLISH FRAMED LEADER BIBS */}
+                    {bibCount > 0 && bibTotals && (
+                        <div className="relative py-4 px-4 sm:px-8">
+                            <div className="flex items-center justify-center gap-3 mb-2 pointer-events-none select-none">
+                                <div className="h-px flex-1 max-w-[120px] bg-gradient-to-r from-transparent to-amber-300/25" />
+                                <span className="text-[9px] font-black uppercase tracking-[0.28em] text-amber-200/65 px-2.5 py-0.5 rounded-full bg-black/45 border border-amber-400/20">
+                                    Dossards Distinctifs Encadrés
+                                </span>
+                                <div className="h-px flex-1 max-w-[120px] bg-gradient-to-l from-transparent to-amber-300/25" />
+                            </div>
+                            <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-10">
+                                {hasYellow && (
+                                    <PrestigeBibWallSlot
+                                        kind="bib_yellow"
+                                        count={bibTotals.yellowBibRaces}
+                                        ariaLabel={`Dossard Jaune — ${bibTotals.yellowBibRaces} courses (cliquer pour détails)`}
+                                        onInspect={onInspectBib}
+                                    />
+                                )}
+                                {hasViolet && (
+                                    <PrestigeBibWallSlot
+                                        kind="bib_violet"
+                                        count={bibTotals.violetBibRaces}
+                                        ariaLabel={`Dossard Violet — ${bibTotals.violetBibRaces} courses (cliquer pour détails)`}
+                                        onInspect={onInspectBib}
+                                    />
+                                )}
+                                {hasRed && (
+                                    <PrestigeBibWallSlot
+                                        kind="bib_red"
+                                        count={bibTotals.totalRedBibRaces}
+                                        ariaLabel={`Dossard Rouge — ${bibTotals.totalRedBibRaces} courses (cliquer pour détails)`}
+                                        onInspect={onInspectBib}
+                                    />
+                                )}
+                            </div>
+                        </div>
+                    )}
+
+                    {/* TIER 2 : GLOBES DE CRISTAL (Gros + Petits réunis, collés à l'étagère) */}
+                    {globeShelves.map((row, sIdx) => (
+                        <FlushGlassShelf
+                            key={`globe-shelf-${sIdx}`}
+                            spotCount={row.length}
+                            tone={row.some(g => g.type === 'gros') ? 'gold' : 'crystal'}
+                            sectionTag={sIdx === 0 ? 'Globes de Cristal' : undefined}
+                        >
+                            {row.map(g => {
+                                const variant = getGlobeVariant(g);
+                                const isBig = g.type === 'gros';
+                                const size = isBig ? 114 : 92;
+                                const spot = isBig
+                                    ? 'rgba(253,224,71,0.24)'
+                                    : variant === 'location'
+                                        ? 'rgba(216,180,254,0.18)'
+                                        : 'rgba(253,164,175,0.18)';
+                                const glow = isBig
+                                    ? 'rgba(250,204,21,0.38)'
+                                    : variant === 'location'
+                                        ? 'rgba(192,132,252,0.32)'
+                                        : 'rgba(251,113,133,0.32)';
+                                const globeTitle = isBig
+                                    ? `Gros Globe Général (${g.year})`
+                                    : g.category === 'location'
+                                        ? `Petit Globe ${g.location || ''} (${g.year})`
+                                        : `Petit Globe ${g.discipline || ''} · ${g.location || ''} (${g.year})`;
+                                return (
+                                    <FlushTrophySlot
+                                        key={g.id}
+                                        ariaLabel={globeTitle}
+                                        spotlightColor={spot}
+                                        hoverGlow={glow}
+                                        shadowWidth={isBig ? 76 : 62}
+                                        maxWidth={130}
+                                        onClick={() => onInspectGlobe(g)}
+                                    >
+                                        <CrystalGlobeSvg variant={variant} year={g.year} size={size} />
+                                    </FlushTrophySlot>
+                                );
+                            })}
+                        </FlushGlassShelf>
+                    ))}
+
+                    {/* TIER 3 : COUPES SCULPTÉES DES VICTOIRES (Méribel, Le Home, Feucherolles) */}
+                    {cupShelves.map((row, sIdx) => (
+                        <FlushGlassShelf
+                            key={`cup-shelf-${sIdx}`}
+                            spotCount={row.length}
+                            tone="gold"
+                            sectionTag={sIdx === 0 ? 'Coupes des Victoires' : undefined}
+                        >
+                            {row.map(v => {
+                                const locLow = (v.location || '').toLowerCase();
+                                const isMountain = locLow.includes('meribel') || locLow.includes('méribel');
+                                const isCoast = locLow.includes('home');
+                                const spot = isMountain
+                                    ? 'rgba(56,189,248,0.24)'
+                                    : isCoast
+                                        ? 'rgba(45,212,191,0.24)'
+                                        : 'rgba(250,204,21,0.22)';
+                                const glow = isMountain
+                                    ? 'rgba(56,189,248,0.38)'
+                                    : isCoast
+                                        ? 'rgba(45,212,191,0.38)'
+                                        : 'rgba(250,204,21,0.35)';
+                                const cupSize = v.discipline === 'individual' ? 102 : 94;
+                                return (
+                                    <FlushTrophySlot
+                                        key={v.raceId}
+                                        ariaLabel={`Victoire ${v.eventName} · ${v.location} (${v.year})`}
+                                        spotlightColor={spot}
+                                        hoverGlow={glow}
+                                        shadowWidth={64}
+                                        maxWidth={118}
+                                        onClick={() => onInspectVictory(v)}
+                                    >
+                                        <LocationVictoryTrophySvg
+                                            location={v.location}
+                                            discipline={v.discipline}
+                                            size={cupSize}
+                                        />
+                                    </FlushTrophySlot>
+                                );
+                            })}
+                        </FlushGlassShelf>
+                    ))}
+
+                    {/* TIER 4 : MÉDAILLES ARGENT (#2) & BRONZE (#3) SUR SOCLES DE PRÉSENTATION PAR LE BAS */}
+                    {medalShelves.map((row, sIdx) => (
+                        <FlushGlassShelf
+                            key={`medal-shelf-${sIdx}`}
+                            spotCount={row.length}
+                            tone="crystal"
+                            sectionTag={sIdx === 0 ? 'Médailles de Podium (Argent & Bronze)' : undefined}
+                        >
+                            {row.map(m => {
+                                const isSilver = m.rank === 2;
+                                return (
+                                    <FlushTrophySlot
+                                        key={m.raceId}
+                                        ariaLabel={`Médaille ${isSilver ? "d'Argent (#2)" : 'de Bronze (#3)'} · ${m.eventName} · ${m.location} (${m.year})`}
+                                        spotlightColor={
+                                            isSilver ? 'rgba(226,232,240,0.22)' : 'rgba(245,158,11,0.22)'
+                                        }
+                                        hoverGlow={
+                                            isSilver ? 'rgba(226,232,240,0.36)' : 'rgba(217,119,6,0.38)'
+                                        }
+                                        shadowWidth={60}
+                                        maxWidth={104}
+                                        onClick={() => onInspectMedal(m)}
+                                    >
+                                        <StandingPodiumMedalSvg
+                                            rank={m.rank}
+                                            location={m.location}
+                                            size={82}
+                                        />
+                                    </FlushTrophySlot>
+                                );
+                            })}
+                        </FlushGlassShelf>
+                    ))}
+
+                    {/* TIER 5 : RECORDS ABSOLUS ACTIFS & PLAQUES CIBLE D'OR SANS-FAUTE */}
+                    {distShelves.map((row, sIdx) => (
+                        <FlushGlassShelf
+                            key={`dist-shelf-${sIdx}`}
+                            spotCount={row.length}
+                            tone={row.some(x => x.entryType === 'record') ? 'crystal' : 'gold'}
+                            sectionTag={sIdx === 0 ? "Records Actifs & Cibles d'Or Sans-Faute" : undefined}
+                        >
+                            {row.map(entry => {
+                                const isRecord = entry.entryType === 'record';
+                                return (
+                                    <FlushTrophySlot
+                                        key={entry.key}
+                                        ariaLabel={
+                                            isRecord
+                                                ? `${entry.data.label} · ${entry.data.location} (${entry.data.year})`
+                                                : `Sans-Faute ${entry.data.totalShots}/${entry.data.totalShots} · ${entry.data.eventName} (${entry.data.year})`
+                                        }
+                                        spotlightColor={
+                                            isRecord ? 'rgba(34,211,238,0.24)' : 'rgba(250,204,21,0.24)'
+                                        }
+                                        hoverGlow={
+                                            isRecord ? 'rgba(34,211,238,0.40)' : 'rgba(250,204,21,0.36)'
+                                        }
+                                        shadowWidth={66}
+                                        maxWidth={116}
+                                        onClick={() =>
+                                            isRecord
+                                                ? onInspectRecord(entry.data)
+                                                : onInspectCleanShoot(entry.data)
+                                        }
+                                    >
+                                        {isRecord ? (
+                                            <SpecialTrophySvg
+                                                kind="site_record"
+                                                label={
+                                                    entry.data.kind === 'lap'
+                                                        ? 'TOUR'
+                                                        : entry.data.kind === 'ski'
+                                                            ? 'SKI'
+                                                            : 'SITE'
+                                                }
+                                                size={86}
+                                            />
+                                        ) : (
+                                            <SpecialTrophySvg
+                                                kind="clean_shoot"
+                                                label={`${entry.data.totalShots}/${entry.data.totalShots}`}
+                                                size={94}
+                                            />
+                                        )}
+                                    </FlushTrophySlot>
+                                );
+                            })}
+                        </FlushGlassShelf>
+                    ))}
+                </div>
+
+                {/* Subtle Front Display Glass Door Sheen */}
+                <div
+                    className="pointer-events-none absolute inset-0 z-30 opacity-[0.10]"
+                    style={{
+                        background:
+                            'linear-gradient(118deg, transparent 0%, transparent 26%, rgba(255,255,255,0.52) 31%, rgba(255,255,255,0.05) 36%, transparent 45%, transparent 72%, rgba(255,255,255,0.26) 76%, transparent 80%)',
+                    }}
+                />
+            </div>
+        </section>
+    );
+};

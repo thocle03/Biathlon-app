@@ -13,13 +13,22 @@ import type { BiathlonEvent, Race } from '../db/db';
 import type { CompetitorGlobeStats, GlobeAward } from '../utils/globes';
 import type { CompetitorBibSummary } from '../utils/bibs';
 import { getFirstName } from '../utils/formatName';
-import { LocationVictoryTrophySvg } from './TrophyArtworks';
+import {
+    LocationVictoryTrophySvg,
+    PrestigeBiathlonBibSvg,
+    SpecialTrophySvg,
+    StandingPodiumMedalSvg,
+} from './TrophyArtworks';
 import {
     CrystalGlobeShowcaseCabinet,
     VictoryTrophiesShowcaseCabinet,
     MedalsShowcaseCabinet,
     DistinctionsShowcaseCabinet,
 } from './CrystalGlobeShowcaseCabinet';
+import {
+    UnifiedTrophyShowcaseCabinet,
+    type InspectedBibKind,
+} from './UnifiedTrophyShowcaseCabinet';
 import { GlobeConquestModal } from '../pages/CrystalGlobes';
 
 interface CompetitorTrophyRoomProps {
@@ -157,10 +166,15 @@ export const CompetitorTrophyRoom = ({
     bibTotals,
     navigate,
 }: CompetitorTrophyRoomProps) => {
+    const isThomasUnifiedTest = compId === 1;
     const [siteFilter, setSiteFilter] = useState<string>('all');
     const [medalFilter, setMedalFilter] = useState<'all' | 1 | 2 | 3>('all');
     const [inspectedGlobe, setInspectedGlobe] = useState<GlobeAward | null>(null);
     const [inspectedVictory, setInspectedVictory] = useState<VictoryTrophyItem | null>(null);
+    const [inspectedMedal, setInspectedMedal] = useState<PodiumMedalItem | null>(null);
+    const [inspectedRecord, setInspectedRecord] = useState<ActiveSiteRecordItem | null>(null);
+    const [inspectedCleanShoot, setInspectedCleanShoot] = useState<CleanShootItem | null>(null);
+    const [inspectedBib, setInspectedBib] = useState<InspectedBibKind | null>(null);
 
     const {
         victories,
@@ -445,10 +459,16 @@ export const CompetitorTrophyRoom = ({
                         <div className="text-2xl font-black font-mono text-yellow-300 mt-0.5">{victories.length}</div>
                     </div>
                     <div className="p-3 rounded-2xl bg-slate-200/10 border border-white/15 text-center">
-                        <div className="text-[10px] uppercase font-bold text-slate-300">Médailles</div>
+                        <div className="text-[10px] uppercase font-bold text-slate-300">
+                            {isThomasUnifiedTest ? 'Médailles (2e / 3e)' : 'Médailles'}
+                        </div>
                         <div className="text-xl font-black font-mono text-white mt-0.5">
-                            <span className="text-yellow-300">{goldCount}</span>
-                            <span className="text-slate-500 mx-0.5">/</span>
+                            {!isThomasUnifiedTest && (
+                                <>
+                                    <span className="text-yellow-300">{goldCount}</span>
+                                    <span className="text-slate-500 mx-0.5">/</span>
+                                </>
+                            )}
                             <span className="text-slate-200">{silverCount}</span>
                             <span className="text-slate-500 mx-0.5">/</span>
                             <span className="text-amber-500">{bronzeCount}</span>
@@ -475,51 +495,86 @@ export const CompetitorTrophyRoom = ({
                 </div>
             )}
 
-            {/* =================================================================
-             * ÉTAGÈRE 1 : VITRINE 3D PRESTIGE — GLOBES DE CRISTAL
-             * ===============================================================*/}
-            {wonGlobes.length > 0 && (
-                <CrystalGlobeShowcaseCabinet
+            {isThomasUnifiedTest ? (
+                /* =================================================================
+                 * PROTOTYPE TEST THOMAS (ID=1) : GRANDE VITRINE UNIFIÉE SANS TEXTE
+                 * Tous les trophées collés aux étagères · Clic = Inspection en grand
+                 * ===============================================================*/
+                <UnifiedTrophyShowcaseCabinet
                     globes={wonGlobes}
-                    onInspectGlobe={setInspectedGlobe}
-                />
-            )}
-
-            {/* =================================================================
-             * ÉTAGÈRE 2 : VITRINE 3D DES VICTOIRES (Toutes coupes réunies sur étagères)
-             * ===============================================================*/}
-            {filteredVictories.length > 0 && (
-                <VictoryTrophiesShowcaseCabinet
                     victories={filteredVictories}
+                    podiumMedals={
+                        siteFilter === 'all'
+                            ? medals
+                            : medals.filter(m => m.location === siteFilter)
+                    }
+                    activeRecords={
+                        siteFilter === 'all'
+                            ? activeRecords
+                            : activeRecords.filter(r => r.location === siteFilter)
+                    }
+                    cleanShoots={
+                        siteFilter === 'all'
+                            ? cleanShoots
+                            : cleanShoots.filter(c => c.location === siteFilter)
+                    }
+                    bibTotals={bibTotals}
+                    onInspectGlobe={setInspectedGlobe}
                     onInspectVictory={setInspectedVictory}
+                    onInspectMedal={setInspectedMedal}
+                    onInspectRecord={setInspectedRecord}
+                    onInspectCleanShoot={setInspectedCleanShoot}
+                    onInspectBib={setInspectedBib}
                 />
-            )}
+            ) : (
+                <>
+                    {/* =================================================================
+                     * ÉTAGÈRE 1 : VITRINE 3D PRESTIGE — GLOBES DE CRISTAL
+                     * ===============================================================*/}
+                    {wonGlobes.length > 0 && (
+                        <CrystalGlobeShowcaseCabinet
+                            globes={wonGlobes}
+                            onInspectGlobe={setInspectedGlobe}
+                        />
+                    )}
 
-            {/* =================================================================
-             * ÉTAGÈRE 3 : VITRINE 3D DES MÉDAILLES (Rails en laiton brossé)
-             * ===============================================================*/}
-            {medals.length > 0 && (
-                <MedalsShowcaseCabinet
-                    medals={filteredMedals}
-                    allMedalsCount={medals.length}
-                    goldCount={goldCount}
-                    silverCount={silverCount}
-                    bronzeCount={bronzeCount}
-                    medalFilter={medalFilter}
-                    onChangeFilter={setMedalFilter}
-                    onOpenEvent={(eventId) => navigate(`/events/${eventId}`)}
-                />
-            )}
+                    {/* =================================================================
+                     * ÉTAGÈRE 2 : VITRINE 3D DES VICTOIRES (Toutes coupes réunies sur étagères)
+                     * ===============================================================*/}
+                    {filteredVictories.length > 0 && (
+                        <VictoryTrophiesShowcaseCabinet
+                            victories={filteredVictories}
+                            onInspectVictory={setInspectedVictory}
+                        />
+                    )}
 
-            {/* =================================================================
-             * ÉTAGÈRE 4 : VITRINE 3D DES DISTINCTIONS (Dossards encadrés + Records & Sans-Faute)
-             * ===============================================================*/}
-            <DistinctionsShowcaseCabinet
-                bibTotals={bibTotals}
-                activeRecords={activeRecords}
-                cleanShoots={cleanShoots}
-                onOpenEvent={(eventId) => navigate(`/events/${eventId}`)}
-            />
+                    {/* =================================================================
+                     * ÉTAGÈRE 3 : VITRINE 3D DES MÉDAILLES (Rails en laiton brossé)
+                     * ===============================================================*/}
+                    {medals.length > 0 && (
+                        <MedalsShowcaseCabinet
+                            medals={filteredMedals}
+                            allMedalsCount={medals.length}
+                            goldCount={goldCount}
+                            silverCount={silverCount}
+                            bronzeCount={bronzeCount}
+                            medalFilter={medalFilter}
+                            onChangeFilter={setMedalFilter}
+                            onOpenEvent={(eventId) => navigate(`/events/${eventId}`)}
+                        />
+                    )}
+
+                    {/* =================================================================
+                     * ÉTAGÈRE 4 : VITRINE 3D DES DISTINCTIONS (Dossards encadrés + Records & Sans-Faute)
+                     * ===============================================================*/}
+                    <DistinctionsShowcaseCabinet
+                        bibTotals={bibTotals}
+                        activeRecords={activeRecords}
+                        cleanShoots={cleanShoots}
+                        onOpenEvent={(eventId) => navigate(`/events/${eventId}`)}
+                    />
+                </>
+            )}
 
             {/* Globe Conquest Inspector Modal */}
             <AnimatePresence>
@@ -539,7 +594,7 @@ export const CompetitorTrophyRoom = ({
                 )}
             </AnimatePresence>
 
-            {/* Victory Trophy Inspector Modal */}
+            {/* Victory Trophy Inspector Modal (Enlarged 3D View) */}
             <AnimatePresence>
                 {inspectedVictory && (
                     <motion.div
@@ -565,11 +620,11 @@ export const CompetitorTrophyRoom = ({
                             </button>
 
                             <div className="flex flex-col items-center text-center pt-2">
-                                <div className="drop-shadow-[0_0_24px_rgba(250,204,21,0.35)]">
+                                <div className="drop-shadow-[0_0_28px_rgba(250,204,21,0.38)]">
                                     <LocationVictoryTrophySvg
                                         location={inspectedVictory.location}
                                         discipline={inspectedVictory.discipline}
-                                        size={112}
+                                        size={162}
                                     />
                                 </div>
                                 <span className="mt-2 px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/40">
@@ -617,6 +672,421 @@ export const CompetitorTrophyRoom = ({
                         </motion.div>
                     </motion.div>
                 )}
+            </AnimatePresence>
+
+            {/* Podium Medal Inspector Modal (Silver #2 / Bronze #3 Enlarged on 3D Stand) */}
+            <AnimatePresence>
+                {inspectedMedal && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setInspectedMedal(null)}
+                        className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.92, y: 16 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.94, y: 10 }}
+                            onClick={e => e.stopPropagation()}
+                            className={clsx(
+                                'w-full max-w-md rounded-3xl border bg-gradient-to-b from-slate-900 to-slate-950 p-6 shadow-2xl relative space-y-5',
+                                inspectedMedal.rank === 2 ? 'border-slate-300/45' : 'border-amber-600/50'
+                            )}
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setInspectedMedal(null)}
+                                className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+
+                            <div className="flex flex-col items-center text-center pt-2">
+                                <div
+                                    className={clsx(
+                                        inspectedMedal.rank === 2
+                                            ? 'drop-shadow-[0_0_26px_rgba(226,232,240,0.35)]'
+                                            : 'drop-shadow-[0_0_26px_rgba(217,119,6,0.40)]'
+                                    )}
+                                >
+                                    <StandingPodiumMedalSvg
+                                        rank={inspectedMedal.rank}
+                                        location={inspectedMedal.location}
+                                        size={150}
+                                    />
+                                </div>
+                                <span
+                                    className={clsx(
+                                        'mt-3 px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border',
+                                        inspectedMedal.rank === 2
+                                            ? 'bg-slate-200/15 text-slate-100 border-slate-300/40'
+                                            : 'bg-amber-700/20 text-amber-300 border-amber-500/40'
+                                    )}
+                                >
+                                    {inspectedMedal.rank === 2 ? "🥈 Médaille d'Argent · 2e place" : '🥉 Médaille de Bronze · 3e place'} · {DISC_LABELS[inspectedMedal.discipline] || inspectedMedal.discipline}
+                                </span>
+                                <h3 className="text-xl font-black text-white mt-2">{inspectedMedal.eventName}</h3>
+                                <div className="text-xs text-slate-400 flex items-center gap-2 mt-1">
+                                    <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-amber-400" /> {inspectedMedal.location}</span>
+                                    <span>•</span>
+                                    <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5 text-cyan-400" /> {inspectedMedal.date.toLocaleDateString('fr-FR')}</span>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2.5 text-center">
+                                <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                    <div className="text-[10px] uppercase font-bold text-slate-400">Classement</div>
+                                    <div className="text-base font-black font-mono text-white mt-0.5">#{inspectedMedal.rank}</div>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                    <div className="text-[10px] uppercase font-bold text-slate-400">Chrono</div>
+                                    <div className="text-base font-black font-mono text-amber-300 mt-0.5">{formatClock(inspectedMedal.totalTime)}</div>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                    <div className="text-[10px] uppercase font-bold text-slate-400">Tir</div>
+                                    <div className="text-base font-black font-mono text-emerald-300 mt-0.5">
+                                        {inspectedMedal.totalShots - inspectedMedal.errors}/{inspectedMedal.totalShots}
+                                    </div>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const eid = inspectedMedal.eventId;
+                                    setInspectedMedal(null);
+                                    navigate(`/events/${eid}`);
+                                }}
+                                className="w-full py-3 rounded-2xl bg-gradient-to-r from-slate-200 to-slate-300 hover:from-white hover:to-slate-200 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+                            >
+                                <span>Ouvrir la fiche de cette course</span>
+                                <ChevronRight className="w-4 h-4" />
+                            </button>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* Active Site Record Inspector Modal */}
+            <AnimatePresence>
+                {inspectedRecord && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setInspectedRecord(null)}
+                        className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.92, y: 16 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.94, y: 10 }}
+                            onClick={e => e.stopPropagation()}
+                            className="w-full max-w-md rounded-3xl border border-cyan-400/45 bg-gradient-to-b from-slate-900 to-slate-950 p-6 shadow-2xl relative space-y-5"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setInspectedRecord(null)}
+                                className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+
+                            <div className="flex flex-col items-center text-center pt-2">
+                                <div className="drop-shadow-[0_0_28px_rgba(34,211,238,0.42)]">
+                                    <SpecialTrophySvg
+                                        kind="site_record"
+                                        label={inspectedRecord.kind === 'lap' ? 'TOUR' : inspectedRecord.kind === 'ski' ? 'SKI' : 'SITE'}
+                                        size={146}
+                                    />
+                                </div>
+                                <span className="mt-3 px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-cyan-500/20 text-cyan-200 border border-cyan-400/40">
+                                    ⚡ Record Absolu Actif · {inspectedRecord.location}
+                                </span>
+                                <h3 className="text-xl font-black text-white mt-2">{inspectedRecord.label}</h3>
+                                <p className="text-xs text-slate-400 mt-1">
+                                    Établi lors de <span className="text-slate-200 font-semibold">{inspectedRecord.eventName}</span> (Saison {inspectedRecord.year})
+                                </p>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2.5 text-center">
+                                <div className="p-3 rounded-2xl bg-cyan-500/10 border border-cyan-400/25">
+                                    <div className="text-[10px] uppercase font-bold text-cyan-300/80">Chrono Record</div>
+                                    <div className="text-base font-black font-mono text-cyan-200 mt-0.5">{formatClock(inspectedRecord.timeMs)}</div>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                    <div className="text-[10px] uppercase font-bold text-slate-400">Site</div>
+                                    <div className="text-sm font-black text-white mt-1 truncate">{inspectedRecord.location}</div>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                    <div className="text-[10px] uppercase font-bold text-slate-400">Épreuve</div>
+                                    <div className="text-sm font-black text-white mt-1 truncate">{DISC_LABELS[inspectedRecord.discipline] || inspectedRecord.discipline}</div>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const eid = inspectedRecord.eventId;
+                                    setInspectedRecord(null);
+                                    navigate(`/events/${eid}`);
+                                }}
+                                className="w-full py-3 rounded-2xl bg-gradient-to-r from-cyan-400 to-sky-500 hover:from-cyan-300 hover:to-sky-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+                            >
+                                <span>Voir la course du record</span>
+                                <ChevronRight className="w-4 h-4" />
+                            </button>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* Clean Shoot (Cible d'Or Sans-Faute) Inspector Modal */}
+            <AnimatePresence>
+                {inspectedCleanShoot && (
+                    <motion.div
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        exit={{ opacity: 0 }}
+                        onClick={() => setInspectedCleanShoot(null)}
+                        className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+                    >
+                        <motion.div
+                            initial={{ opacity: 0, scale: 0.92, y: 16 }}
+                            animate={{ opacity: 1, scale: 1, y: 0 }}
+                            exit={{ opacity: 0, scale: 0.94, y: 10 }}
+                            onClick={e => e.stopPropagation()}
+                            className="w-full max-w-md rounded-3xl border border-amber-400/45 bg-gradient-to-b from-slate-900 to-slate-950 p-6 shadow-2xl relative space-y-5"
+                        >
+                            <button
+                                type="button"
+                                onClick={() => setInspectedCleanShoot(null)}
+                                className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+
+                            <div className="flex flex-col items-center text-center pt-2">
+                                <div className="drop-shadow-[0_0_28px_rgba(250,204,21,0.40)]">
+                                    <SpecialTrophySvg
+                                        kind="clean_shoot"
+                                        label={`${inspectedCleanShoot.totalShots}/${inspectedCleanShoot.totalShots}`}
+                                        size={156}
+                                    />
+                                </div>
+                                <span className="mt-3 px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/40">
+                                    🎯 Cible d&apos;Or · Tir Parfait {inspectedCleanShoot.totalShots}/{inspectedCleanShoot.totalShots}
+                                </span>
+                                <h3 className="text-xl font-black text-white mt-2">{inspectedCleanShoot.eventName}</h3>
+                                <div className="text-xs text-slate-400 flex items-center gap-2 mt-1">
+                                    <span className="inline-flex items-center gap-1"><MapPin className="w-3.5 h-3.5 text-amber-400" /> {inspectedCleanShoot.location}</span>
+                                    <span>•</span>
+                                    <span className="inline-flex items-center gap-1"><Calendar className="w-3.5 h-3.5 text-cyan-400" /> {inspectedCleanShoot.date.toLocaleDateString('fr-FR')}</span>
+                                </div>
+                            </div>
+
+                            <div className="grid grid-cols-3 gap-2.5 text-center">
+                                <div className="p-3 rounded-2xl bg-amber-500/10 border border-amber-400/25">
+                                    <div className="text-[10px] uppercase font-bold text-amber-300/80">Précision</div>
+                                    <div className="text-base font-black font-mono text-amber-300 mt-0.5">100%</div>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                    <div className="text-[10px] uppercase font-bold text-slate-400">Rang Final</div>
+                                    <div className="text-base font-black font-mono text-white mt-0.5">#{inspectedCleanShoot.rank}</div>
+                                </div>
+                                <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                    <div className="text-[10px] uppercase font-bold text-slate-400">Chrono</div>
+                                    <div className="text-base font-black font-mono text-emerald-300 mt-0.5">{formatClock(inspectedCleanShoot.totalTime)}</div>
+                                </div>
+                            </div>
+
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const eid = inspectedCleanShoot.eventId;
+                                    setInspectedCleanShoot(null);
+                                    navigate(`/events/${eid}`);
+                                }}
+                                className="w-full py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer"
+                            >
+                                <span>Ouvrir la fiche de cette course</span>
+                                <ChevronRight className="w-4 h-4" />
+                            </button>
+                        </motion.div>
+                    </motion.div>
+                )}
+            </AnimatePresence>
+
+            {/* Prestige Framed Distinctive Bib Inspector Modal */}
+            <AnimatePresence>
+                {inspectedBib && bibTotals && (() => {
+                    const isYellow = inspectedBib === 'bib_yellow';
+                    const isViolet = inspectedBib === 'bib_violet';
+                    const count = isYellow
+                        ? bibTotals.yellowBibRaces
+                        : isViolet
+                            ? bibTotals.violetBibRaces
+                            : bibTotals.totalRedBibRaces;
+                    const streak = isYellow
+                        ? bibTotals.maxYellowStreak
+                        : isViolet
+                            ? bibTotals.maxVioletStreak
+                            : bibTotals.maxRedStreak;
+                    const pct =
+                        bibTotals.totalRacesParticipated > 0
+                            ? Math.round((count / bibTotals.totalRacesParticipated) * 100)
+                            : 0;
+                    const title = isYellow
+                        ? 'Dossard Jaune'
+                        : isViolet
+                            ? 'Dossard Violet'
+                            : 'Dossard Rouge';
+                    const desc = isYellow
+                        ? 'Porté par le n°1 du Super Classement Général Mondial (toutes disciplines et tous sites confondus).'
+                        : isViolet
+                            ? 'Porté par le leader du Classement Général d’un site spécifique (Méribel, Le Home ou Feucherolles).'
+                            : 'Porté par le leader d’une spécialité (Sprint, Poursuite ou Individuel) sur un parcours donné.';
+                    const breakdownEntries = isViolet
+                        ? Object.entries(bibTotals.violetBibByLocation || {})
+                            .filter(([, n]) => n > 0)
+                            .sort((a, b) => b[1] - a[1])
+                        : !isYellow
+                            ? Object.entries(bibTotals.redBibByDiscipline || {})
+                                .filter(([, n]) => n > 0)
+                                .sort((a, b) => b[1] - a[1])
+                                .map(([d, n]) => [DISC_LABELS[d] || d, n] as [string, number])
+                            : [];
+
+                    return (
+                        <motion.div
+                            initial={{ opacity: 0 }}
+                            animate={{ opacity: 1 }}
+                            exit={{ opacity: 0 }}
+                            onClick={() => setInspectedBib(null)}
+                            className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+                        >
+                            <motion.div
+                                initial={{ opacity: 0, scale: 0.92, y: 16 }}
+                                animate={{ opacity: 1, scale: 1, y: 0 }}
+                                exit={{ opacity: 0, scale: 0.94, y: 10 }}
+                                onClick={e => e.stopPropagation()}
+                                className={clsx(
+                                    'w-full max-w-md rounded-3xl border bg-gradient-to-b from-slate-900 to-slate-950 p-6 shadow-2xl relative space-y-5',
+                                    isYellow
+                                        ? 'border-yellow-400/50'
+                                        : isViolet
+                                            ? 'border-violet-400/50'
+                                            : 'border-rose-400/50'
+                                )}
+                            >
+                                <button
+                                    type="button"
+                                    onClick={() => setInspectedBib(null)}
+                                    className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white cursor-pointer"
+                                >
+                                    <X className="w-5 h-5" />
+                                </button>
+
+                                <div className="flex flex-col items-center text-center pt-1">
+                                    <div
+                                        className={clsx(
+                                            isYellow
+                                                ? 'drop-shadow-[0_0_28px_rgba(250,204,21,0.40)]'
+                                                : isViolet
+                                                    ? 'drop-shadow-[0_0_28px_rgba(168,85,247,0.40)]'
+                                                    : 'drop-shadow-[0_0_28px_rgba(244,63,94,0.40)]'
+                                        )}
+                                    >
+                                        <PrestigeBiathlonBibSvg
+                                            kind={inspectedBib}
+                                            countLabel={`${count}×`}
+                                            size={168}
+                                        />
+                                    </div>
+                                    <h3
+                                        className={clsx(
+                                            'text-xl font-black mt-3',
+                                            isYellow
+                                                ? 'text-yellow-300'
+                                                : isViolet
+                                                    ? 'text-violet-300'
+                                                    : 'text-rose-300'
+                                        )}
+                                    >
+                                        {title}
+                                    </h3>
+                                    <p className="text-xs text-slate-400 mt-1 max-w-xs leading-relaxed">
+                                        {desc}
+                                    </p>
+                                </div>
+
+                                <div className="grid grid-cols-3 gap-2.5 text-center">
+                                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                        <div className="text-[10px] uppercase font-bold text-slate-400">Courses porté</div>
+                                        <div className="text-lg font-black font-mono text-white mt-0.5">{count}</div>
+                                    </div>
+                                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                        <div className="text-[10px] uppercase font-bold text-slate-400">Meilleure série</div>
+                                        <div className="text-lg font-black font-mono text-amber-300 mt-0.5">{streak}</div>
+                                    </div>
+                                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                                        <div className="text-[10px] uppercase font-bold text-slate-400">% Carrière</div>
+                                        <div className="text-lg font-black font-mono text-cyan-300 mt-0.5">{pct}%</div>
+                                    </div>
+                                </div>
+
+                                {isYellow && (bibTotals.doubleBibRaces > 0 || bibTotals.tripleBibRaces > 0) && (
+                                    <div className="flex items-center justify-center gap-3 text-[11px] bg-yellow-500/10 border border-yellow-400/25 rounded-2xl px-3.5 py-2.5 text-yellow-200">
+                                        {bibTotals.tripleBibRaces > 0 && (
+                                            <span className="font-bold">👑 {bibTotals.tripleBibRaces}× Triple Dossard (J+V+R)</span>
+                                        )}
+                                        {bibTotals.doubleBibRaces > 0 && (
+                                            <span className="font-semibold text-yellow-200/80">• {bibTotals.doubleBibRaces}× Multi-Dossard</span>
+                                        )}
+                                    </div>
+                                )}
+
+                                {breakdownEntries.length > 0 && (
+                                    <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-3 space-y-1.5">
+                                        <div className="text-[10px] uppercase font-black tracking-wider text-slate-400">
+                                            Répartition détaillée
+                                        </div>
+                                        <div className="flex flex-wrap gap-1.5">
+                                            {breakdownEntries.map(([label, n]) => (
+                                                <span
+                                                    key={label}
+                                                    className="px-2.5 py-1 rounded-lg bg-black/50 border border-white/10 text-xs font-bold text-slate-200"
+                                                >
+                                                    {label} : <span className="font-mono text-white">{n}×</span>
+                                                </span>
+                                            ))}
+                                        </div>
+                                    </div>
+                                )}
+
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setInspectedBib(null);
+                                        navigate('/globes');
+                                    }}
+                                    className={clsx(
+                                        'w-full py-3 rounded-2xl font-black text-sm flex items-center justify-center gap-2 shadow-lg cursor-pointer',
+                                        isYellow
+                                            ? 'bg-gradient-to-r from-yellow-400 to-amber-500 text-slate-950'
+                                            : isViolet
+                                                ? 'bg-gradient-to-r from-violet-500 to-purple-600 text-white'
+                                                : 'bg-gradient-to-r from-rose-500 to-red-600 text-white'
+                                    )}
+                                >
+                                    <span>Ouvrir le Tableau des Globes & Dossards</span>
+                                    <ChevronRight className="w-4 h-4" />
+                                </button>
+                            </motion.div>
+                        </motion.div>
+                    );
+                })()}
             </AnimatePresence>
         </div>
     );

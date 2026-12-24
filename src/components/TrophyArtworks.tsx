@@ -791,30 +791,58 @@ export const SpecialTrophySvg = ({
     const uid = useId().replace(/:/g, '');
 
     if (kind === 'clean_shoot') {
-        // Golden 5-Target Plaque (Sans-Faute 10/10 ou 20/20)
+        // 3D Sculpted Golden 5-Target Museum Plaque on Obsidian Beveled Plinth
         return (
-            <svg width={size} height={Math.round(size * 0.95)} viewBox="0 0 110 104" fill="none" className={className} aria-hidden="true">
+            <svg width={size} height={Math.round(size * 1.02)} viewBox="0 0 112 114" fill="none" className={className} aria-hidden="true">
                 <defs>
                     <linearGradient id={`cs-frame-${uid}`} x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#fef08a" />
-                        <stop offset="55%" stopColor="#f59e0b" />
-                        <stop offset="100%" stopColor="#92400e" />
+                        <stop offset="0%" stopColor="#fef9c3" />
+                        <stop offset="32%" stopColor="#facc15" />
+                        <stop offset="70%" stopColor="#d97706" />
+                        <stop offset="100%" stopColor="#78350f" />
                     </linearGradient>
+                    <linearGradient id={`cs-plate-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#1e293b" />
+                        <stop offset="55%" stopColor="#0f172a" />
+                        <stop offset="100%" stopColor="#020617" />
+                    </linearGradient>
+                    <linearGradient id={`cs-sheen-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.34" />
+                        <stop offset="45%" stopColor="#ffffff" stopOpacity="0.04" />
+                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                    </linearGradient>
+                    <radialGradient id={`cs-tgt-${uid}`} cx="38%" cy="32%" r="68%">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="65%" stopColor="#fef9c3" />
+                        <stop offset="100%" stopColor="#eab308" />
+                    </radialGradient>
                 </defs>
-                {/* Plaque */}
-                <rect x="8" y="14" width="94" height="54" rx="12" fill="#0f172a" stroke={`url(#cs-frame-${uid})`} strokeWidth="3" />
-                <rect x="14" y="20" width="82" height="42" rx="8" fill="#1e293b" stroke="#facc15" strokeOpacity="0.3" strokeWidth="1" />
-                {/* 5 Glowing White-Gold Targets */}
-                {[26, 40.5, 55, 69.5, 84].map((cx, i) => (
+                {/* 3D Side Thickness Shadow of Plaque */}
+                <rect x="9" y="13" width="96" height="58" rx="12" fill="#451a03" opacity="0.8" />
+                {/* Main Sculpted Gold Frame */}
+                <rect x="7" y="10" width="96" height="58" rx="12" fill={`url(#cs-plate-${uid})`} stroke={`url(#cs-frame-${uid})`} strokeWidth="3.2" />
+                <rect x="13" y="16" width="84" height="46" rx="8" fill="#090d16" stroke="#fde047" strokeOpacity="0.35" strokeWidth="1" />
+                {/* Top Crown Accent Bar */}
+                <line x1="26" y1="13" x2="84" y2="13" stroke="#fef9c3" strokeWidth="1.2" strokeLinecap="round" opacity="0.85" />
+                {/* 5 Glowing 3D Recessed White-Gold Targets */}
+                {[24, 39.5, 55, 70.5, 86].map((cx, i) => (
                     <g key={i}>
-                        <circle cx={cx} cy="41" r="6.2" fill="#ffffff" stroke="#facc15" strokeWidth="1.5" />
-                        <circle cx={cx} cy="41" r="2.2" fill="#fef08a" />
+                        <circle cx={cx} cy="39" r="7.2" fill="#020617" stroke="#b45309" strokeWidth="1" />
+                        <circle cx={cx} cy="39" r="5.8" fill={`url(#cs-tgt-${uid})`} stroke="#fef08a" strokeWidth="1.1" />
+                        <circle cx={cx - 1.5} cy="37" r="1.6" fill="#ffffff" opacity="0.95" />
                     </g>
                 ))}
-                {/* Stand */}
-                <path d="M42 68 L68 68 L74 86 L36 86 Z" fill={`url(#cs-frame-${uid})`} />
-                <rect x="26" y="85" width="58" height="9" rx="4" fill="#1c1917" stroke="#fbbf24" strokeWidth="1.2" />
-                <text x="55" y="92" textAnchor="middle" fill="#fde047" fontSize="7.5" fontWeight="900" fontFamily="ui-monospace, monospace">
+                {/* Diagonal Crystal Glass Sheen */}
+                <path d="M15 17 L64 17 L34 61 L15 61 Z" fill={`url(#cs-sheen-${uid})`} />
+                {/* Brushed Gold Support Neck */}
+                <path d="M44 68 L66 68 L71 84 L39 84 Z" fill={`url(#cs-frame-${uid})`} />
+                <path d="M47 68 L53 68 L51 84 L43 84 Z" fill="#fef9c3" opacity="0.35" />
+                {/* 3D Beveled Obsidian Museum Plinth */}
+                <polygon points="28,84 82,84 90,91 20,91" fill="#1e293b" />
+                <polygon points="20,91 90,91 95,110 15,110" fill="#090d16" stroke="#facc15" strokeOpacity="0.5" strokeWidth="1" />
+                <line x1="20" y1="91" x2="90" y2="91" stroke="#fde047" strokeWidth="1.5" />
+                <rect x="37" y="95" width="36" height="11" rx="2.5" fill="#1c1917" stroke="#fbbf24" strokeWidth="0.9" />
+                <text x="55" y="103" textAnchor="middle" fill="#fde047" fontSize="8" fontWeight="900" fontFamily="ui-monospace, monospace">
                     {label || '10/10'}
                 </text>
             </svg>
@@ -822,30 +850,56 @@ export const SpecialTrophySvg = ({
     }
 
     if (kind === 'site_record') {
-        // Electric Cyan Platinum Stopwatch Trophy
+        // 3D Platinum & Electric-Cyan Chronometer Trophy on Obsidian Beveled Plinth
         return (
-            <svg width={size} height={Math.round(size * 1.1)} viewBox="0 0 100 110" fill="none" className={className} aria-hidden="true">
+            <svg width={size} height={Math.round(size * 1.14)} viewBox="0 0 104 118" fill="none" className={className} aria-hidden="true">
                 <defs>
                     <linearGradient id={`sr-ring-${uid}`} x1="0" y1="0" x2="1" y2="1">
-                        <stop offset="0%" stopColor="#cffafe" />
-                        <stop offset="50%" stopColor="#06b6d4" />
-                        <stop offset="100%" stopColor="#1d4ed8" />
+                        <stop offset="0%" stopColor="#f0fdfa" />
+                        <stop offset="30%" stopColor="#67e8f9" />
+                        <stop offset="68%" stopColor="#0891b2" />
+                        <stop offset="100%" stopColor="#1e3a8a" />
+                    </linearGradient>
+                    <radialGradient id={`sr-dial-${uid}`} cx="38%" cy="32%" r="70%">
+                        <stop offset="0%" stopColor="#164e63" />
+                        <stop offset="55%" stopColor="#082f49" />
+                        <stop offset="100%" stopColor="#020617" />
+                    </radialGradient>
+                    <linearGradient id={`sr-bolt-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#fef9c3" />
+                        <stop offset="55%" stopColor="#facc15" />
+                        <stop offset="100%" stopColor="#d97706" />
                     </linearGradient>
                 </defs>
-                <circle cx="50" cy="54" r="38" fill="#06b6d4" fillOpacity="0.16" />
-                {/* Top Crown Button */}
-                <rect x="43" y="10" width="14" height="7" rx="3" fill="#67e8f9" />
-                <rect x="47" y="16" width="6" height="6" fill="#0891b2" />
-                {/* Side Pusher */}
-                <rect x="74" y="25" width="8" height="5" rx="2" transform="rotate(38 74 25)" fill="#67e8f9" />
-                {/* Stopwatch Body */}
-                <circle cx="50" cy="54" r="30" fill="#020617" stroke={`url(#sr-ring-${uid})`} strokeWidth="4" />
-                <circle cx="50" cy="54" r="24" fill="none" stroke="#22d3ee" strokeOpacity="0.35" strokeWidth="1" strokeDasharray="2 3" />
-                {/* Lightning bolt & needle */}
-                <path d="M52 36 L43 55 L51 55 L48 70 L59 51 L51 51 Z" fill="#facc15" />
-                {/* Pedestal */}
-                <path d="M32 86 L68 86 L74 100 L26 100 Z" fill="#0f172a" stroke="#22d3ee" strokeWidth="1.3" />
-                <text x="50" y="96" textAnchor="middle" fill="#67e8f9" fontSize="7.5" fontWeight="900" fontFamily="ui-monospace, monospace">
+                {/* Ambient Halo */}
+                <circle cx="52" cy="54" r="38" fill="#06b6d4" fillOpacity="0.14" />
+                {/* Crown & Stem */}
+                <rect x="44" y="8" width="16" height="7" rx="3" fill={`url(#sr-ring-${uid})`} stroke="#e0f2fe" strokeWidth="0.8" />
+                <rect x="48.5" y="15" width="7" height="7" fill="#0e7490" />
+                {/* Angled Side Pusher */}
+                <rect x="75" y="23" width="9" height="5.5" rx="2" transform="rotate(38 75 23)" fill={`url(#sr-ring-${uid})`} />
+                {/* 3D Outer Metallic Case Thickness */}
+                <circle cx="53.5" cy="55.5" r="31.5" fill="#0c4a6e" />
+                <circle cx="52" cy="54" r="31" fill={`url(#sr-dial-${uid})`} stroke={`url(#sr-ring-${uid})`} strokeWidth="4.4" />
+                {/* Inner Precision Tachymeter Ring */}
+                <circle cx="52" cy="54" r="24.5" fill="none" stroke="#67e8f9" strokeOpacity="0.45" strokeWidth="1.2" strokeDasharray="2 3.2" />
+                {/* Cardinal Tick Marks */}
+                <line x1="52" y1="30" x2="52" y2="34" stroke="#cffafe" strokeWidth="1.6" strokeLinecap="round" />
+                <line x1="52" y1="74" x2="52" y2="78" stroke="#cffafe" strokeWidth="1.6" strokeLinecap="round" />
+                <line x1="28" y1="54" x2="32" y2="54" stroke="#cffafe" strokeWidth="1.6" strokeLinecap="round" />
+                <line x1="72" y1="54" x2="76" y2="54" stroke="#cffafe" strokeWidth="1.6" strokeLinecap="round" />
+                {/* Glass Lens Specular Crescent */}
+                <path d="M32 42 Q44 28 65 34 Q48 36 35 49 Z" fill="#ffffff" opacity="0.22" />
+                {/* Sculpted Gold Speed Lightning */}
+                <path d="M55 34 L43 55 L52 55 L48 73 L63 50 L53 50 Z" fill={`url(#sr-bolt-${uid})`} stroke="#fef9c3" strokeWidth="0.7" strokeLinejoin="round" />
+                {/* Cradle Stem */}
+                <path d="M41 84 L63 84 L67 90 L37 90 Z" fill={`url(#sr-ring-${uid})`} />
+                {/* 3D Beveled Obsidian Museum Plinth */}
+                <polygon points="28,90 76,90 83,96 21,96" fill="#1e293b" />
+                <polygon points="21,96 83,96 88,114 16,114" fill="#090d16" stroke="#22d3ee" strokeOpacity="0.55" strokeWidth="1" />
+                <line x1="21" y1="96" x2="83" y2="96" stroke="#67e8f9" strokeWidth="1.5" />
+                <rect x="34" y="100" width="36" height="10" rx="2.5" fill="#0f172a" stroke="#22d3ee" strokeWidth="0.8" />
+                <text x="52" y="107.5" textAnchor="middle" fill="#67e8f9" fontSize="7.5" fontWeight="900" fontFamily="ui-monospace, monospace">
                     {label || 'RECORD'}
                 </text>
             </svg>
@@ -905,6 +959,527 @@ export const SpecialTrophySvg = ({
             <text x="50" y="73" textAnchor="middle" fill={bibFill.text} fillOpacity="0.75" fontSize="6.5" fontWeight="800" fontFamily="system-ui, sans-serif">
                 LEADER
             </text>
+        </svg>
+    );
+};
+
+/* ============================================================================
+ * 5. 3D STANDING PODIUM MEDAL ON REAL BOTTOM EASEL STAND (Silver #2 / Bronze #3)
+ *    Realistic museum display cradle gripping the medal from below + neatly folded
+ *    site-colored woven ribbon tucked behind on an obsidian-velvet weighted plinth.
+ * ==========================================================================*/
+export const StandingPodiumMedalSvg = ({
+    rank,
+    location = '',
+    size = 86,
+    className = '',
+}: {
+    rank: 1 | 2 | 3;
+    location?: string;
+    size?: number;
+    className?: string;
+}) => {
+    const uid = useId().replace(/:/g, '');
+    const metal =
+        rank === 1
+            ? {
+                hi: '#fefce8',
+                light: '#fde047',
+                mid: '#eab308',
+                deep: '#854d0e',
+                edge: '#713f12',
+                rim: '#fef08a',
+                text: '#422006',
+                claw: '#facc15',
+            }
+            : rank === 2
+                ? {
+                    hi: '#ffffff',
+                    light: '#f1f5f9',
+                    mid: '#cbd5e1',
+                    deep: '#64748b',
+                    edge: '#334155',
+                    rim: '#f8fafc',
+                    text: '#0f172a',
+                    claw: '#e2e8f0',
+                }
+                : {
+                    hi: '#ffedd5',
+                    light: '#fdba74',
+                    mid: '#d97706',
+                    deep: '#7c2d12',
+                    edge: '#431407',
+                    rim: '#fed7aa',
+                    text: '#431407',
+                    claw: '#f59e0b',
+                };
+
+    const locLow = location.toLowerCase();
+    const ribbon = locLow.includes('meribel') || locLow.includes('méribel')
+        ? { main: '#0369a1', dark: '#0c4a6e', stripe: '#7dd3fc', edge: '#e0f2fe' }
+        : locLow.includes('home')
+            ? { main: '#0f766e', dark: '#134e4a', stripe: '#fde68a', edge: '#ccfbf1' }
+            : { main: '#047857', dark: '#064e3b', stripe: '#facc15', edge: '#d1fae5' };
+
+    return (
+        <svg
+            width={size}
+            height={Math.round(size * 1.18)}
+            viewBox="0 0 100 118"
+            fill="none"
+            className={className}
+            aria-hidden="true"
+        >
+            <defs>
+                {/* Brushed Bullion Metal Face */}
+                <linearGradient id={`sm-face-${uid}`} x1="0.15" y1="0" x2="0.85" y2="1">
+                    <stop offset="0%" stopColor={metal.hi} />
+                    <stop offset="28%" stopColor={metal.light} />
+                    <stop offset="62%" stopColor={metal.mid} />
+                    <stop offset="100%" stopColor={metal.deep} />
+                </linearGradient>
+                {/* Recessed Inner Coin Dish */}
+                <radialGradient id={`sm-dish-${uid}`} cx="38%" cy="30%" r="68%">
+                    <stop offset="0%" stopColor={metal.hi} stopOpacity="0.95" />
+                    <stop offset="48%" stopColor={metal.mid} stopOpacity="0.95" />
+                    <stop offset="100%" stopColor={metal.deep} />
+                </radialGradient>
+                {/* 3D Easel Velvet Backplate */}
+                <linearGradient id={`sm-easel-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#1e293b" />
+                    <stop offset="50%" stopColor="#0f172a" />
+                    <stop offset="100%" stopColor="#020617" />
+                </linearGradient>
+                {/* Specular Coin Glare */}
+                <linearGradient id={`sm-glare-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.65" />
+                    <stop offset="40%" stopColor="#ffffff" stopOpacity="0.08" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                </linearGradient>
+                {/* Plinth Metal Trim */}
+                <linearGradient id={`sm-trim-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor={metal.deep} />
+                    <stop offset="50%" stopColor={metal.hi} />
+                    <stop offset="100%" stopColor={metal.deep} />
+                </linearGradient>
+            </defs>
+
+            {/* 1. Rear Angled Museum Velvet Easel Support (gives realistic standing depth) */}
+            <path
+                d="M36 22 L64 22 L73 96 L27 96 Z"
+                fill={`url(#sm-easel-${uid})`}
+                stroke="#334155"
+                strokeOpacity="0.6"
+                strokeWidth="1"
+            />
+            {/* Subtle Rear Easel Prop Leg Shadow */}
+            <path d="M46 18 L54 18 L57 96 L43 96 Z" fill="#020617" opacity="0.55" />
+
+            {/* 2. Neatly Folded Woven Site Ribbon Draped Behind Medal on the Stand */}
+            {/* Left Fold */}
+            <path d="M27 16 L45 14 L50 66 L26 60 Z" fill={ribbon.dark} />
+            <path d="M29 18 L43 16 L47 56 L29 52 Z" fill={ribbon.main} />
+            <path d="M35 17 L38.5 16.5 L42 54 L38.5 53 Z" fill={ribbon.stripe} opacity="0.9" />
+            {/* Right Fold */}
+            <path d="M73 16 L55 14 L50 66 L74 60 Z" fill={ribbon.main} />
+            <path d="M71 18 L57 16 L53 56 L71 52 Z" fill={ribbon.dark} opacity="0.5" />
+            <path d="M61.5 17 L65 16.5 L61.5 53 L58 54 Z" fill={ribbon.stripe} opacity="0.9" />
+            {/* Top Ribbon Fold Crease Highlight */}
+            <path d="M28 16 Q50 11 72 16" stroke={ribbon.edge} strokeOpacity="0.65" strokeWidth="1.2" strokeLinecap="round" />
+
+            {/* Metallic Ribbon Loop Bail at Top of Medal */}
+            <rect x="43" y="25" width="14" height="7" rx="2.5" fill={`url(#sm-face-${uid})`} stroke={metal.rim} strokeWidth="0.9" />
+
+            {/* 3. Struck 3D Bullion Medal Disc (with 3D coin thickness rim) */}
+            {/* 3D Side Thickness Cylinder */}
+            <ellipse cx="52" cy="61" rx="29" ry="29" fill={metal.edge} />
+            <ellipse cx="50.8" cy="60.4" rx="29" ry="29" fill={metal.deep} />
+            {/* Main Outer Bevel Coin Face */}
+            <circle cx="50" cy="59" r="28.5" fill={`url(#sm-face-${uid})`} stroke={metal.rim} strokeWidth="1.8" />
+            {/* Fluted Milled Inner Ring */}
+            <circle cx="50" cy="59" r="23.5" fill={`url(#sm-dish-${uid})`} stroke={metal.edge} strokeOpacity="0.55" strokeWidth="1.2" />
+            <circle cx="50" cy="59" r="21.5" fill="none" stroke={metal.hi} strokeOpacity="0.5" strokeWidth="0.8" strokeDasharray="2.5 2" />
+
+            {/* Sculpted Embossed Laurel Wreath Arcs */}
+            <path
+                d="M35 71 C29 63, 30 51, 37 44"
+                stroke={metal.deep}
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                opacity="0.55"
+            />
+            <path
+                d="M65 71 C71 63, 70 51, 63 44"
+                stroke={metal.deep}
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                opacity="0.55"
+            />
+            <path
+                d="M34.5 70 C29 62.5, 30 51, 36.5 44.5"
+                stroke={metal.hi}
+                strokeWidth="1.1"
+                strokeLinecap="round"
+                opacity="0.7"
+            />
+            <path
+                d="M65.5 70 C71 62.5, 70 51, 63.5 44.5"
+                stroke={metal.hi}
+                strokeWidth="1.1"
+                strokeLinecap="round"
+                opacity="0.7"
+            />
+            {/* Top Micro Star Crest */}
+            <polygon
+                points="50,37.5 51.3,40.3 54.4,40.7 52.1,42.7 52.7,45.7 50,44.2 47.3,45.7 47.9,42.7 45.6,40.7 48.7,40.3"
+                fill={metal.hi}
+                stroke={metal.deep}
+                strokeWidth="0.5"
+            />
+
+            {/* Diagonal Specular Metallic Glint */}
+            <path d="M28 46 Q42 30 67 39 Q46 43 31 58 Z" fill={`url(#sm-glare-${uid})`} />
+
+            {/* Bold 3D Embossed Rank Numeral */}
+            <text
+                x="50.8"
+                y="69.8"
+                textAnchor="middle"
+                fill={metal.hi}
+                fillOpacity="0.65"
+                fontSize="26"
+                fontWeight="900"
+                fontFamily="system-ui, sans-serif"
+            >
+                {rank}
+            </text>
+            <text
+                x="50"
+                y="69"
+                textAnchor="middle"
+                fill={metal.text}
+                fontSize="26"
+                fontWeight="900"
+                fontFamily="system-ui, sans-serif"
+            >
+                {rank}
+            </text>
+
+            {/* 4. REALISTIC 3D BOTTOM CRADLE STAND / PRONGS (Holding the Medal from Below) */}
+            {/* Curved Metal Cradle Arms Gripping Lower Rim of Coin */}
+            <path
+                d="M31 82 Q36 89 44 91 L44 96 Q33 93 28 84 Z"
+                fill={`url(#sm-trim-${uid})`}
+                stroke={metal.hi}
+                strokeOpacity="0.6"
+                strokeWidth="0.6"
+            />
+            <path
+                d="M69 82 Q64 89 56 91 L56 96 Q67 93 72 84 Z"
+                fill={`url(#sm-trim-${uid})`}
+                stroke={metal.hi}
+                strokeOpacity="0.6"
+                strokeWidth="0.6"
+            />
+            {/* Front Center Stabilizer Lip */}
+            <rect x="42" y="88" width="16" height="6" rx="2" fill={`url(#sm-face-${uid})`} stroke={metal.rim} strokeWidth="0.7" />
+
+            {/* 5. Weighted 3D Beveled Obsidian Museum Pedestal Plinth (Flush on Glass Shelf at y=114) */}
+            {/* Top Angled Deck */}
+            <polygon points="22,94 78,94 86,100 14,100" fill="#1e293b" />
+            <polygon points="26,95 74,95 80,99 20,99" fill="#0f172a" />
+            {/* Front Beveled Face */}
+            <polygon
+                points="14,100 86,100 90,114 10,114"
+                fill="#070a12"
+                stroke={metal.claw}
+                strokeOpacity="0.45"
+                strokeWidth="0.9"
+            />
+            {/* Razor Metallic Bevel Highlight Along Front Top Edge */}
+            <line x1="14" y1="100" x2="86" y2="100" stroke={`url(#sm-trim-${uid})`} strokeWidth="1.6" />
+            {/* Recessed Micro Location Color Accent Bar on Front Base */}
+            <rect x="35" y="104.5" width="30" height="5" rx="2" fill={ribbon.main} stroke={ribbon.stripe} strokeWidth="0.7" />
+        </svg>
+    );
+};
+
+/* ============================================================================
+ * 6. ULTRA-STYLISH 3D PRESTIGE BIATHLON LEADER BIB (Yellow · Violet · Red)
+ *    Museum-grade Coupe du Monde sleeveless race chasuble inside a dark beveled
+ *    shadow-box display frame with brushed brass corner pins, realistic fabric
+ *    drape folds, breathable micro-mesh, speed chevrons & chest number plate.
+ * ==========================================================================*/
+export const PrestigeBiathlonBibSvg = ({
+    kind,
+    countLabel = '1',
+    size = 124,
+    className = '',
+}: {
+    kind: 'bib_yellow' | 'bib_violet' | 'bib_red';
+    countLabel?: string;
+    size?: number;
+    className?: string;
+}) => {
+    const uid = useId().replace(/:/g, '');
+
+    const theme =
+        kind === 'bib_yellow'
+            ? {
+                fabricHi: '#fef08a',
+                fabricMid: '#facc15',
+                fabricDeep: '#ca8a04',
+                fabricFold: '#a16207',
+                chevron: '#fde047',
+                chevronAccent: '#0f172a',
+                collar: '#1e293b',
+                collarTrim: '#fef9c3',
+                frameRim: '#facc15',
+                frameGlow: '#fde047',
+                plateAccent: '#eab308',
+                plateText: '#0f172a',
+                emblemTitle: 'WORLD LEADER',
+            }
+            : kind === 'bib_violet'
+                ? {
+                    fabricHi: '#c084fc',
+                    fabricMid: '#9333ea',
+                    fabricDeep: '#581c87',
+                    fabricFold: '#3b0764',
+                    chevron: '#e9d5ff',
+                    chevronAccent: '#3b0764',
+                    collar: '#1e1b4b',
+                    collarTrim: '#e9d5ff',
+                    frameRim: '#a855f7',
+                    frameGlow: '#d8b4fe',
+                    plateAccent: '#9333ea',
+                    plateText: '#2e1065',
+                    emblemTitle: 'SITE LEADER',
+                }
+                : {
+                    fabricHi: '#fb7185',
+                    fabricMid: '#e11d48',
+                    fabricDeep: '#881337',
+                    fabricFold: '#4c0519',
+                    chevron: '#fecdd3',
+                    chevronAccent: '#4c0519',
+                    collar: '#1f0710',
+                    collarTrim: '#fecdd3',
+                    frameRim: '#f43f5e',
+                    frameGlow: '#fda4af',
+                    plateAccent: '#e11d48',
+                    plateText: '#4c0519',
+                    emblemTitle: 'DISC. LEADER',
+                };
+
+    return (
+        <svg
+            width={size}
+            height={Math.round(size * 1.18)}
+            viewBox="0 0 130 154"
+            fill="none"
+            className={className}
+            aria-hidden="true"
+        >
+            <defs>
+                {/* Brushed Dark Luxury Frame Bevel */}
+                <linearGradient id={`pb-frame-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#3f3f46" />
+                    <stop offset="30%" stopColor="#18181b" />
+                    <stop offset="70%" stopColor="#09090b" />
+                    <stop offset="100%" stopColor="#27272a" />
+                </linearGradient>
+                {/* Inner Recessed Museum Velvet Backing */}
+                <radialGradient id={`pb-velvet-${uid}`} cx="50%" cy="32%" r="72%">
+                    <stop offset="0%" stopColor="#1e293b" />
+                    <stop offset="60%" stopColor="#0b101d" />
+                    <stop offset="100%" stopColor="#020617" />
+                </radialGradient>
+                {/* 3D Draped Technical Fabric Gradient */}
+                <linearGradient id={`pb-fab-${uid}`} x1="0" y1="0" x2="1" y2="0.15">
+                    <stop offset="0%" stopColor={theme.fabricDeep} />
+                    <stop offset="18%" stopColor={theme.fabricMid} />
+                    <stop offset="38%" stopColor={theme.fabricHi} />
+                    <stop offset="56%" stopColor={theme.fabricMid} />
+                    <stop offset="82%" stopColor={theme.fabricDeep} />
+                    <stop offset="100%" stopColor={theme.fabricFold} />
+                </linearGradient>
+                {/* Vertical Drape Shading Overlay */}
+                <linearGradient id={`pb-vshade-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.18" />
+                    <stop offset="48%" stopColor="#000000" stopOpacity="0" />
+                    <stop offset="100%" stopColor="#000000" stopOpacity="0.32" />
+                </linearGradient>
+                {/* Diagonal Museum Glass Reflection */}
+                <linearGradient id={`pb-glass-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.22" />
+                    <stop offset="30%" stopColor="#ffffff" stopOpacity="0.06" />
+                    <stop offset="52%" stopColor="#ffffff" stopOpacity="0" />
+                    <stop offset="82%" stopColor="#ffffff" stopOpacity="0.09" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                </linearGradient>
+                {/* Breathable Sports Mesh Micro-Dot Pattern */}
+                <pattern id={`pb-mesh-${uid}`} width="4" height="4" patternUnits="userSpaceOnUse">
+                    <circle cx="1.5" cy="1.5" r="0.55" fill="#000000" fillOpacity="0.14" />
+                </pattern>
+                <clipPath id={`pb-bibclip-${uid}`}>
+                    <path d="M40 24 L51 24 C54 35, 76 35, 79 24 L90 24 L103 34 C96 44, 94 56, 97 68 L94 122 Q65 127 36 122 L33 68 C36 56, 34 44, 27 34 Z" />
+                </clipPath>
+            </defs>
+
+            {/* 1. 3D Luxury Shadow-Box Frame */}
+            {/* Outer Bevel Box */}
+            <rect x="6" y="6" width="118" height="142" rx="12" fill={`url(#pb-frame-${uid})`} stroke={theme.frameRim} strokeOpacity="0.65" strokeWidth="1.8" />
+            {/* Inner Gold/Accent Hairline Fillet */}
+            <rect x="12" y="12" width="106" height="130" rx="8" fill={`url(#pb-velvet-${uid})`} stroke={theme.frameGlow} strokeOpacity="0.35" strokeWidth="1" />
+            {/* 4 Corner Brushed-Metal Museum Pins */}
+            {[
+                [16, 16],
+                [114, 16],
+                [16, 138],
+                [114, 138],
+            ].map(([cx, cy], idx) => (
+                <circle key={idx} cx={cx} cy={cy} r="1.8" fill={theme.frameGlow} opacity="0.7" />
+            ))}
+
+            {/* Soft Overhead Gallery Spotlight Wash Inside Frame */}
+            <ellipse cx="65" cy="36" rx="44" ry="30" fill={theme.frameRim} opacity="0.16" />
+
+            {/* Drop Shadow Cast by Draped Jersey onto Velvet Backboard */}
+            <path
+                d="M42 28 L53 28 C56 39, 78 39, 81 28 L92 28 L105 38 C98 48, 96 60, 99 72 L96 125 Q67 130 38 125 L35 72 C38 60, 36 48, 29 38 Z"
+                fill="#000000"
+                opacity="0.6"
+            />
+
+            {/* Side Elastic Biathlon Bib Straps (Authentic Competition Detail!) */}
+            <rect x="27" y="79" width="10" height="4.5" rx="1.5" fill="#1e293b" stroke={theme.frameGlow} strokeOpacity="0.5" strokeWidth="0.6" />
+            <rect x="93" y="79" width="10" height="4.5" rx="1.5" fill="#1e293b" stroke={theme.frameGlow} strokeOpacity="0.5" strokeWidth="0.6" />
+            <rect x="28" y="96" width="9" height="4.5" rx="1.5" fill="#1e293b" stroke={theme.frameGlow} strokeOpacity="0.5" strokeWidth="0.6" />
+            <rect x="93" y="96" width="9" height="4.5" rx="1.5" fill="#1e293b" stroke={theme.frameGlow} strokeOpacity="0.5" strokeWidth="0.6" />
+
+            {/* 2. Authentic Sleeveless Biathlon Competition Bib */}
+            <g clipPath={`url(#pb-bibclip-${uid})`}>
+                {/* Main 3D Draped Fabric */}
+                <rect x="24" y="20" width="82" height="112" fill={`url(#pb-fab-${uid})`} />
+                {/* Dynamic World Cup Diagonal Speed Chevrons */}
+                <polygon points="24,102 65,86 106,102 106,112 65,96 24,112" fill={theme.chevronAccent} opacity="0.22" />
+                <polygon points="24,112 65,96 106,112 106,117 65,101 24,117" fill={theme.chevron} opacity="0.45" />
+                {/* Shoulder Accent Stripes */}
+                <path d="M35 23 L48 42 L43 44 L30 25 Z" fill={theme.chevron} opacity="0.45" />
+                <path d="M95 23 L82 42 L87 44 L100 25 Z" fill={theme.chevron} opacity="0.45" />
+                {/* Micro-Perforated Technical Mesh Texture */}
+                <rect x="24" y="20" width="82" height="112" fill={`url(#pb-mesh-${uid})`} />
+                {/* Soft Vertical Fabric Drape Creases */}
+                <path d="M46 32 Q44 76 47 124" stroke="#000000" strokeOpacity="0.16" strokeWidth="2.6" />
+                <path d="M84 32 Q86 76 83 124" stroke="#000000" strokeOpacity="0.18" strokeWidth="2.6" />
+                <path d="M58 34 Q57 74 59 124" stroke="#ffffff" strokeOpacity="0.16" strokeWidth="2" />
+                {/* Vertical Lighting Gradient */}
+                <rect x="24" y="20" width="82" height="112" fill={`url(#pb-vshade-${uid})`} />
+            </g>
+
+            {/* Crisp Stitched Bib Outline & Ribbed Collar Trim */}
+            <path
+                d="M40 24 L51 24 C54 35, 76 35, 79 24 L90 24 L103 34 C96 44, 94 56, 97 68 L94 122 Q65 127 36 122 L33 68 C36 56, 34 44, 27 34 Z"
+                fill="none"
+                stroke={theme.collarTrim}
+                strokeOpacity="0.7"
+                strokeWidth="1.2"
+                strokeLinejoin="round"
+            />
+            {/* Sculpted Dark Athletic Neckline Ribbing */}
+            <path
+                d="M50 24 C53 36.5, 77 36.5, 80 24"
+                fill="none"
+                stroke={theme.collar}
+                strokeWidth="3.6"
+                strokeLinecap="round"
+            />
+            <path
+                d="M51 24.2 C54 35.2, 76 35.2, 79 24.2"
+                fill="none"
+                stroke={theme.collarTrim}
+                strokeOpacity="0.8"
+                strokeWidth="0.9"
+            />
+
+            {/* 3. Crisp World Cup Chest Number Plate (Official Biathlon Panel) */}
+            <rect
+                x="41"
+                y="49"
+                width="48"
+                height="44"
+                rx="5"
+                fill="#ffffff"
+                fillOpacity="0.95"
+                stroke={theme.collar}
+                strokeOpacity="0.28"
+                strokeWidth="1"
+            />
+            {/* Top Header Band on Chest Plate with 5 Micro Targets */}
+            <rect x="41" y="49" width="48" height="10" rx="4" fill={theme.collar} />
+            <rect x="41" y="55" width="48" height="4" fill={theme.collar} />
+            {[51, 58, 65, 72, 79].map((cx, i) => (
+                <circle key={i} cx={cx} cy="54" r="1.8" fill={theme.frameGlow} />
+            ))}
+            {/* Bold Competition Count Numeral */}
+            <text
+                x="65"
+                y="80.5"
+                textAnchor="middle"
+                fill={theme.plateText}
+                fontSize={countLabel.length > 3 ? '18' : '22'}
+                fontWeight="900"
+                fontFamily="ui-monospace, system-ui, sans-serif"
+                letterSpacing="-0.5"
+            >
+                {countLabel}
+            </text>
+            {/* Tiny Leader Category Micro-Stripe */}
+            <rect x="46" y="85.5" width="38" height="4.5" rx="1.5" fill={theme.plateAccent} opacity="0.22" />
+            <text
+                x="65"
+                y="89"
+                textAnchor="middle"
+                fill={theme.plateText}
+                fontSize="4.6"
+                fontWeight="900"
+                letterSpacing="0.8"
+                fontFamily="system-ui, sans-serif"
+            >
+                {theme.emblemTitle}
+            </text>
+
+            {/* Top Center Prestige Micro-Emblem Above Plate */}
+            {kind === 'bib_yellow' && (
+                <path
+                    d="M59 44 L61 39.5 L65 42 L69 39.5 L71 44 Z"
+                    fill="#0f172a"
+                    stroke="#fef9c3"
+                    strokeWidth="0.6"
+                />
+            )}
+            {kind === 'bib_violet' && (
+                <polygon
+                    points="65,38.5 68.5,42 65,45.5 61.5,42"
+                    fill="#fef9c3"
+                    stroke="#2e1065"
+                    strokeWidth="0.7"
+                />
+            )}
+            {kind === 'bib_red' && (
+                <g>
+                    <circle cx="65" cy="42" r="3.4" fill="none" stroke="#ffffff" strokeWidth="0.9" />
+                    <circle cx="65" cy="42" r="1.2" fill="#fef08a" />
+                </g>
+            )}
+
+            {/* 4. Museum Glass Diagonal Glare Across Entire Frame */}
+            <path d="M13 13 L82 13 L35 141 L13 141 Z" fill={`url(#pb-glass-${uid})`} />
+
+            {/* 5. Bottom Recessed Engraved Brass Accent Bar on Frame Rim */}
+            <rect x="44" y="135" width="42" height="6" rx="2" fill="#09090b" stroke={theme.frameRim} strokeWidth="0.9" />
+            <line x1="50" y1="138" x2="80" y2="138" stroke={theme.frameGlow} strokeWidth="1.2" strokeLinecap="round" opacity="0.85" />
         </svg>
     );
 };

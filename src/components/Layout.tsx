@@ -313,7 +313,14 @@ export const Layout = () => {
 
             {/* Main Content */}
             <main className="relative z-10 flex-1 overflow-auto pt-20 md:pt-0">
-                <div className="container mx-auto p-4 sm:p-8 max-w-7xl">
+                <div
+                    className={clsx(
+                        'mx-auto',
+                        routeLocation.pathname === '/competitors/1'
+                            ? 'w-full max-w-[1680px] px-4 sm:px-6 lg:px-8 py-4 sm:py-8'
+                            : 'container p-4 sm:p-8 max-w-7xl'
+                    )}
+                >
                     <Outlet />
                 </div>
             </main>
