@@ -15,6 +15,7 @@ import {
     SHOOTING_PRESTIGE_LEVELS,
     SHOOTING_WEAPON_META,
     autoRankParticipants,
+    buildGroupMatches,
     buildKnockoutQualifiersFromPools,
     buildShootingWhatsAppRecap,
     computeAutoShootingHandicaps,
@@ -297,8 +298,88 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             participantIds: editParticipantIds,
             poolAssignments: nextPools,
         });
+
+        let extraMsg = '';
+
+        // Auto-update pending pool matches when Aller-Retour / shots / playersPerMatch / participants changed (or if Aller-Retour matches were missing)
+        if (editFormat === 'poules_ko' && nextPools) {
+            const expectedPoolMatches = generateAllPoolMatches(
+                contestId,
+                nextPools,
+                editShots,
+                editPlayersPerMatch,
+                editDoubleRoundRobin
+            );
+            const hasFinishedPools = poolMatches.some(m => m.status === 'finished');
+            const poolNeedsSync =
+                editDoubleRoundRobin !== Boolean(contest.doubleRoundRobin) ||
+                editPlayersPerMatch !== contest.playersPerMatch ||
+                editShots !== contest.shotsPerMatch ||
+                poolMatches.length !== expectedPoolMatches.length;
+
+            if (poolNeedsSync && !hasFinishedPools) {
+                const oldIds = poolMatches.map(m => m.id!).filter(Boolean);
+                if (oldIds.length > 0) await db.shootingMatches.bulkDelete(oldIds);
+                if (expectedPoolMatches.length > 0) await db.shootingMatches.bulkAdd(expectedPoolMatches);
+                extraMsg = editDoubleRoundRobin
+                    ? ' • Matchs de poules régénérés en Aller-Retour !'
+                    : ' • Matchs de poules mis à jour !';
+            } else if (
+                hasFinishedPools &&
+                editDoubleRoundRobin &&
+                poolMatches.length < expectedPoolMatches.length
+            ) {
+                // Append only the Retour leg without touching finished Aller matches
+                const existingMaxRound = Math.max(0, ...(matches || []).map(m => m.roundNumber || 0));
+                const retourOnly = expectedPoolMatches
+                    .filter(m => (m.label || '').includes('Retour'))
+                    .map((m, idx) => ({ ...m, roundNumber: existingMaxRound + idx + 1 }));
+                if (retourOnly.length > 0) {
+                    await db.shootingMatches.bulkAdd(retourOnly);
+                    extraMsg = ` • ${retourOnly.length} matchs Retour ajoutés !`;
+                }
+            }
+        } else if (editFormat === 'league') {
+            const leagueMatches = (matches || []).filter(m => m.stage === 'league');
+            const expectedLeague = buildGroupMatches(
+                contestId,
+                editParticipantIds,
+                editShots,
+                editPlayersPerMatch,
+                'league',
+                undefined,
+                1,
+                editDoubleRoundRobin
+            );
+            const hasFinishedLeague = leagueMatches.some(m => m.status === 'finished');
+            const leagueNeedsSync =
+                editDoubleRoundRobin !== Boolean(contest.doubleRoundRobin) ||
+                editPlayersPerMatch !== contest.playersPerMatch ||
+                editShots !== contest.shotsPerMatch ||
+                leagueMatches.length !== expectedLeague.length;
+
+            if (leagueNeedsSync && !hasFinishedLeague) {
+                const oldIds = leagueMatches.map(m => m.id!).filter(Boolean);
+                if (oldIds.length > 0) await db.shootingMatches.bulkDelete(oldIds);
+                if (expectedLeague.length > 0) await db.shootingMatches.bulkAdd(expectedLeague);
+                extraMsg = editDoubleRoundRobin
+                    ? ' • Championnat régénéré en Aller-Retour !'
+                    : ' • Matchs du championnat mis à jour !';
+            }
+        }
+
+        // Sync knockout best-of setting on all pending KO matches
+        const pendingKo = koMatches.filter(m => m.status === 'pending' && (m.legs?.length || 0) === 0);
+        if (pendingKo.length > 0) {
+            await Promise.all(
+                pendingKo
+                    .filter(m => m.id !== undefined)
+                    .map(m => db.shootingMatches.update(m.id!, { bestOfWinsRequired: editKnockoutWins }))
+            );
+        }
+
         setShowEditContest(false);
-        toast.success('Paramètres du concours mis à jour !');
+        toast.success(`Paramètres du concours mis à jour${extraMsg}`);
     };
 
     // -------------------------------------------------------------------------
@@ -2349,7 +2430,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                 <label className="flex items-center justify-between gap-2 p-3 rounded-xl bg-slate-950/70 border border-white/10 cursor-pointer">
                                     <div>
                                         <div className="text-xs font-black text-white">🔄 Poules / Championnat Aller-Retour</div>
-                                        <div className="text-[10px] text-slate-400">Pris en compte lors de la régénération des poules</div>
+                                        <div className="text-[10px] text-slate-400">Régénère automatiquement les matchs non joués (ou ajoute les Retours)</div>
                                     </div>
                                     <input
                                         type="checkbox"
