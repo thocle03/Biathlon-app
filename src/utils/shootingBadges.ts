@@ -88,27 +88,27 @@ export const SNIPER_BADGE_DEFS: SniperBadgeDef[] = [
         ],
     },
     {
-        id: 'zero_spares',
-        title: 'Mains de Glace',
-        emoji: '❄️',
-        description: 'Remporter un duel/triel sans utiliser une seule balle de pioche (0 pioche).',
-        category: 'clutch',
+        id: 'podium_hunter',
+        title: 'Habitué du Podium',
+        emoji: '🥉',
+        description: 'Monter sur le podium (Top 3) des concours de tir.',
+        category: 'domination',
         tiers: [
-            { tier: 'bronze', threshold: 1, label: '1 victoire à 0 pioche' },
-            { tier: 'gold', threshold: 4, label: '4 victoires à 0 pioche' },
-            { tier: 'legend', threshold: 10, label: '10 victoires à 0 pioche' },
+            { tier: 'bronze', threshold: 2, label: '2 podiums en concours de tir' },
+            { tier: 'gold', threshold: 5, label: '5 podiums en concours de tir' },
+            { tier: 'legend', threshold: 10, label: '10 podiums en concours de tir' },
         ],
     },
     {
-        id: 'clutch_spares',
-        title: 'Clutch sur Pioches',
+        id: 'ten_shots_ace',
+        title: 'Spécialiste 10 Tirs',
         emoji: '⚡',
-        description: 'Gagner un match tendu grâce aux balles de pioche (≥ 1 pioche utilisée).',
+        description: 'Enchaîner les victoires sur le format rapide 10 tirs.',
         category: 'clutch',
         tiers: [
-            { tier: 'bronze', threshold: 2, label: '2 victoires clutch sur pioches' },
-            { tier: 'gold', threshold: 7, label: '7 victoires clutch sur pioches' },
-            { tier: 'legend', threshold: 15, label: '15 victoires clutch sur pioches' },
+            { tier: 'bronze', threshold: 3, label: '3 victoires en 10 tirs' },
+            { tier: 'gold', threshold: 10, label: '10 victoires en 10 tirs' },
+            { tier: 'legend', threshold: 25, label: '25 victoires en 10 tirs' },
         ],
     },
     {
@@ -130,21 +130,21 @@ export const SNIPER_BADGE_DEFS: SniperBadgeDef[] = [
         description: 'Atteindre les sommets du classement Elo Sniper.',
         category: 'domination',
         tiers: [
-            { tier: 'bronze', threshold: 1040, label: 'Elo Sniper ≥ 1040' },
-            { tier: 'gold', threshold: 1100, label: 'Elo Sniper ≥ 1100' },
-            { tier: 'legend', threshold: 1180, label: 'Elo Sniper ≥ 1180' },
+            { tier: 'bronze', threshold: 1080, label: 'Elo Sniper ≥ 1080' },
+            { tier: 'gold', threshold: 1180, label: 'Elo Sniper ≥ 1180' },
+            { tier: 'legend', threshold: 1300, label: 'Elo Sniper ≥ 1300' },
         ],
     },
     {
-        id: 'target_crusher',
-        title: 'Machine à Cibles',
+        id: 'duel_killer',
+        title: 'Machine à Victoires',
         emoji: '💥',
-        description: 'Cumuler un maximum de cibles blanchies en concours de tir.',
+        description: 'Cumuler un maximum de victoires en duels et triels.',
         category: 'endurance',
         tiers: [
-            { tier: 'bronze', threshold: 30, label: '30 cibles blanchies' },
-            { tier: 'gold', threshold: 100, label: '100 cibles blanchies' },
-            { tier: 'legend', threshold: 250, label: '250 cibles blanchies' },
+            { tier: 'bronze', threshold: 5, label: '5 victoires en match' },
+            { tier: 'gold', threshold: 15, label: '15 victoires en match' },
+            { tier: 'legend', threshold: 35, label: '35 victoires en match' },
         ],
     },
     {
@@ -300,20 +300,23 @@ export function computeShootingBadges(
         const ct = getC(cid);
 
         const titles = st?.titles || 0;
-        const elo = Math.round(st?.elo || 1000);
-        const totalHits = Math.max(ct.totalHits, st?.totalHits || 0);
+        const podiums = st?.podiums || 0;
+        const tenWins = st?.byShots[10]?.wins || 0;
+        const elo = st ? Math.round(st.elo) : 0;
+        const totalWins = st?.matchWins || 0;
         const matchesPlayed = Math.max(ct.matchesPlayed, st?.matchesPlayed || 0);
+        const bestStreak = Math.max(ct.bestStreak, st?.bestWinStreak || 0);
 
         const badges: AthleteSniperBadge[] = [
-            evaluateTier(SNIPER_BADGE_DEFS[0], ct.rifleWins, `${ct.rifleWins} V Carabine`),
-            evaluateTier(SNIPER_BADGE_DEFS[1], ct.pistolWins, `${ct.pistolWins} V Pistolet`),
+            evaluateTier(SNIPER_BADGE_DEFS[0], st?.rifleWins ?? ct.rifleWins, `${st?.rifleWins ?? ct.rifleWins} V Carabine`),
+            evaluateTier(SNIPER_BADGE_DEFS[1], st?.pistolWins ?? ct.pistolWins, `${st?.pistolWins ?? ct.pistolWins} V Pistolet`),
             evaluateTier(SNIPER_BADGE_DEFS[2], titles, `${titles} titre${titles > 1 ? 's' : ''}`),
-            evaluateTier(SNIPER_BADGE_DEFS[3], ct.koWins, `${ct.koWins} V en KO`),
-            evaluateTier(SNIPER_BADGE_DEFS[4], ct.zeroSpareWins, `${ct.zeroSpareWins} sans pioche`),
-            evaluateTier(SNIPER_BADGE_DEFS[5], ct.clutchSpareWins, `${ct.clutchSpareWins} clutch`),
-            evaluateTier(SNIPER_BADGE_DEFS[6], ct.bestStreak, `Série max ${ct.bestStreak}`),
-            evaluateTier(SNIPER_BADGE_DEFS[7], elo, `Elo ${elo}`),
-            evaluateTier(SNIPER_BADGE_DEFS[8], totalHits, `${totalHits} cibles`),
+            evaluateTier(SNIPER_BADGE_DEFS[3], st?.koWins ?? ct.koWins, `${st?.koWins ?? ct.koWins} V en KO`),
+            evaluateTier(SNIPER_BADGE_DEFS[4], podiums, `${podiums} podium${podiums > 1 ? 's' : ''}`),
+            evaluateTier(SNIPER_BADGE_DEFS[5], tenWins, `${tenWins} V en 10 tirs`),
+            evaluateTier(SNIPER_BADGE_DEFS[6], bestStreak, `Série max ${bestStreak}`),
+            evaluateTier(SNIPER_BADGE_DEFS[7], elo, elo > 0 ? `Elo ${elo}` : 'Non classé'),
+            evaluateTier(SNIPER_BADGE_DEFS[8], totalWins, `${totalWins} victoire${totalWins > 1 ? 's' : ''}`),
             evaluateTier(SNIPER_BADGE_DEFS[9], matchesPlayed, `${matchesPlayed} matchs`),
         ];
 
@@ -337,3 +340,4 @@ export function computeShootingBadges(
 
     return profiles.sort((a, b) => b.score - a.score || b.unlockedCount - a.unlockedCount || a.firstName.localeCompare(b.firstName));
 }
+

@@ -17,6 +17,7 @@ import {
     createMatchParticipant,
     generateAllPoolMatches,
     generateBracketMatches,
+    getPrestigeEloMultiplier,
     orderBySeeding,
     splitIntoPools,
 } from '../utils/shootingStats';
@@ -80,7 +81,16 @@ export const ShootingCreate = () => {
     const sortedCompetitors = useMemo(() => {
         return [...(competitors || [])]
             .filter(c => c.id !== undefined)
-            .sort((a, b) => (eloMap.get(b.id!) || 1000) - (eloMap.get(a.id!) || 1000) || a.name.localeCompare(b.name));
+            .sort((a, b) => {
+                const hasA = eloMap.has(a.id!);
+                const hasB = eloMap.has(b.id!);
+                if (hasA !== hasB) return hasB ? 1 : -1;
+                if (hasA && hasB) {
+                    const diff = (eloMap.get(b.id!) || 0) - (eloMap.get(a.id!) || 0);
+                    if (diff !== 0) return diff;
+                }
+                return a.name.localeCompare(b.name);
+            });
     }, [competitors, eloMap]);
 
     const toggleParticipant = (cid: number) => {
@@ -249,7 +259,7 @@ export const ShootingCreate = () => {
         navigate(`/shooting/${contestId}`);
     };
 
-    const prestigeInfo = SHOOTING_PRESTIGE_LEVELS.find(p => p.level === prestige) || SHOOTING_PRESTIGE_LEVELS[0];
+    const prestigeEloMult = getPrestigeEloMultiplier(prestige);
 
     return (
         <form onSubmit={handleSubmit} className="max-w-5xl mx-auto space-y-7 pb-16">
@@ -429,7 +439,7 @@ export const ShootingCreate = () => {
                             ))}
                         </div>
                         <div className="text-xs text-slate-400">
-                            = <span className="text-white font-bold">{Math.round(shotsPerMatch / 5)} série{shotsPerMatch > 5 ? 's' : ''} de 5 cibles</span> (+ balles de pioche)
+                            = <span className="text-white font-bold">{Math.round(shotsPerMatch / 5)} série{shotsPerMatch > 5 ? 's' : ''} de 5 cibles</span> par manche
                         </div>
                     </div>
 
@@ -587,17 +597,16 @@ export const ShootingCreate = () => {
                 <div className="space-y-3 pt-4 border-t border-white/10">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-xs font-black uppercase tracking-wider text-slate-400">
-                            Prestige de la compétition (Points au Classement Tir)
+                            Prestige de la compétition (Coefficient Elo)
                         </span>
-                        <span className="text-xs text-amber-300 font-mono">
-                            {prestigeInfo.points.length > 0
-                                ? `Barème : ${prestigeInfo.points.slice(0, 5).join(' / ')} pts`
-                                : '0 pt (Mode Amical — stats & Elo uniquement)'}
+                        <span className="text-xs text-amber-300 font-mono font-bold">
+                            Impact Elo : ×{prestigeEloMult.toFixed(2)} par duel / manche
                         </span>
                     </div>
                     <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
                         {SHOOTING_PRESTIGE_LEVELS.map(p => {
                             const active = prestige === p.level;
+                            const mult = getPrestigeEloMultiplier(p.level);
                             return (
                                 <button
                                     key={p.level}
@@ -613,7 +622,7 @@ export const ShootingCreate = () => {
                                     <div className="text-sm font-black text-amber-300">{p.stars}</div>
                                     <div className="text-[11px] font-bold text-white mt-0.5 truncate">{p.label}</div>
                                     <div className="text-[10px] text-slate-400 font-mono mt-0.5">
-                                        {p.points[0] ? `1er : ${p.points[0]} pts` : '0 pt'}
+                                        Elo ×{mult.toFixed(2)}
                                     </div>
                                 </button>
                             );
@@ -650,7 +659,7 @@ export const ShootingCreate = () => {
                 <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5">
                     {sortedCompetitors.map(c => {
                         const active = selectedIds.includes(c.id!);
-                        const elo = eloMap.get(c.id!) || 1000;
+                        const elo = eloMap.get(c.id!);
                         return (
                             <button
                                 key={c.id}
@@ -665,7 +674,9 @@ export const ShootingCreate = () => {
                             >
                                 <div className="min-w-0">
                                     <div className="font-bold text-sm truncate">{getFirstName(c.name)}</div>
-                                    <div className="text-[10px] font-mono text-slate-400">Elo {elo}</div>
+                                    <div className="text-[10px] font-mono text-slate-400">
+                                        {elo !== undefined ? `Elo ${elo}` : 'Non classé'}
+                                    </div>
                                 </div>
                                 {active && <Check className="w-4 h-4 text-amber-300 shrink-0" />}
                             </button>
@@ -749,7 +760,9 @@ export const ShootingCreate = () => {
                                         >
                                             <div className="min-w-0">
                                                 <div className="font-bold text-xs text-white truncate">{getFirstName(c?.name)}</div>
-                                                <div className="text-[10px] font-mono text-slate-400">Elo {eloMap.get(cid) || 1000}</div>
+                                                <div className="text-[10px] font-mono text-slate-400">
+                                                    {eloMap.has(cid) ? `Elo ${eloMap.get(cid)}` : 'Non classé (départ 1000)'}
+                                                </div>
                                             </div>
                                             <div className="flex items-center gap-1.5 shrink-0">
                                                 <button

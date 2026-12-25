@@ -39,7 +39,7 @@ import { motion } from 'framer-motion';
 import { AnimatedNumber } from '../components/AnimatedNumber';
 
 type HubTab = 'overview' | 'contests' | 'rankings' | 'stats' | 'h2h' | 'badges';
-type RankSort = 'points' | 'elo' | 'winRate' | 'accuracy' | 'titles';
+type RankSort = 'elo' | 'winRate' | 'titles' | 'matches';
 
 const SNIPER_TIER_STYLES: Record<SniperBadgeTier, { label: string; border: string; bg: string; pill: string; bar: string }> = {
     legend: {
@@ -81,8 +81,9 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
     const [activeTab, setActiveTab] = useState<HubTab>('overview');
     const [weaponFilter, setWeaponFilter] = useState<'all' | ShootingWeapon>('all');
     const [yearFilter, setYearFilter] = useState<'all' | number>('all');
+    const [shotsFilter, setShotsFilter] = useState<'all' | number>('all');
     const [formatFilter, setFormatFilter] = useState<'all' | ShootingFormat>('all');
-    const [rankSort, setRankSort] = useState<RankSort>('points');
+    const [rankSort, setRankSort] = useState<RankSort>('elo');
 
     // H2H selectors
     const [h2hA, setH2hA] = useState<number | ''>('');
@@ -105,17 +106,17 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
         return computeShootingGlobalStats(competitors || [], contests || [], matches || [], {
             weapon: weaponFilter,
             year: yearFilter,
+            shots: shotsFilter,
         });
-    }, [competitors, contests, matches, weaponFilter, yearFilter]);
+    }, [competitors, contests, matches, weaponFilter, yearFilter, shotsFilter]);
 
     const sortedRankings = useMemo(() => {
         const list = [...analytics.rankings];
         list.sort((a, b) => {
-            if (rankSort === 'elo') return b.elo - a.elo || b.totalPoints - a.totalPoints;
-            if (rankSort === 'winRate') return b.winRate - a.winRate || b.matchWins - a.matchWins;
-            if (rankSort === 'accuracy') return b.accuracy - a.accuracy || a.avgSparesPerSeries - b.avgSparesPerSeries;
-            if (rankSort === 'titles') return b.titles - a.titles || b.podiums - a.podiums || b.totalPoints - a.totalPoints;
-            return b.totalPoints - a.totalPoints || b.titles - a.titles || b.elo - a.elo;
+            if (rankSort === 'winRate') return b.winRate - a.winRate || b.matchWins - a.matchWins || b.elo - a.elo;
+            if (rankSort === 'titles') return b.titles - a.titles || b.podiums - a.podiums || b.elo - a.elo;
+            if (rankSort === 'matches') return b.matchesPlayed - a.matchesPlayed || b.matchWins - a.matchWins;
+            return b.elo - a.elo || b.winRate - a.winRate || b.titles - a.titles;
         });
         return list;
     }, [analytics.rankings, rankSort]);
@@ -125,11 +126,12 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
             .filter(c => {
                 if (weaponFilter !== 'all' && c.weapon !== weaponFilter) return false;
                 if (yearFilter !== 'all' && new Date(c.date).getFullYear() !== yearFilter) return false;
+                if (shotsFilter !== 'all' && c.shotsPerMatch !== shotsFilter) return false;
                 if (formatFilter !== 'all' && c.format !== formatFilter) return false;
                 return true;
             })
             .sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
-    }, [contests, weaponFilter, yearFilter, formatFilter]);
+    }, [contests, weaponFilter, yearFilter, shotsFilter, formatFilter]);
 
     const matchesByContest = useMemo(() => {
         const m = new Map<number, typeof matches>();
@@ -208,7 +210,7 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                 Concours de Tir
                             </h1>
                             <p className="text-slate-300 text-sm sm:text-base mt-1.5 max-w-2xl">
-                                Poules, phases finales, duels, triels et relais avec gestion des séries de 5 cibles, balles de pioche et cote Elo Sniper.
+                                Poules, phases finales, duels, triels et relais avec classement Elo haute amplitude, confrontations directes et suivi des carabines #1, #2 et #3.
                             </p>
                         </div>
 
@@ -261,6 +263,21 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                     ))}
                                 </select>
                             )}
+
+                            {analytics.availableShotCounts.length > 0 && (
+                                <select
+                                    value={shotsFilter === 'all' ? 'all' : String(shotsFilter)}
+                                    onChange={e => setShotsFilter(e.target.value === 'all' ? 'all' : Number(e.target.value))}
+                                    className="bg-slate-900/90 border border-white/15 rounded-xl px-3 py-1.5 text-xs font-bold text-slate-200 focus:outline-none focus:border-amber-400"
+                                >
+                                    <option value="all">Tous formats (tirs)</option>
+                                    {analytics.availableShotCounts.map(s => (
+                                        <option key={s} value={s}>
+                                            🎯 {s} tirs
+                                        </option>
+                                    ))}
+                                </select>
+                            )}
                         </div>
 
                         <div className="flex flex-wrap items-center gap-3 text-xs">
@@ -273,12 +290,8 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                 <AnimatedNumber value={analytics.totalFinishedMatches} className="font-black text-amber-300 font-mono" />
                             </div>
                             <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
-                                <span className="text-slate-400">Cibles : </span>
-                                <AnimatedNumber value={analytics.totalTargetsCleared} className="font-black text-emerald-300 font-mono" />
-                            </div>
-                            <div className="px-3 py-1.5 rounded-xl bg-slate-950/60 border border-white/10">
-                                <span className="text-slate-400">5/5 Parfaits : </span>
-                                <AnimatedNumber value={analytics.totalPerfectSeries} className="font-black text-cyan-300 font-mono" />
+                                <span className="text-slate-400">Classés Elo : </span>
+                                <AnimatedNumber value={analytics.rankings.length} className="font-black text-cyan-300 font-mono" />
                             </div>
                         </div>
                     </div>
@@ -381,22 +394,29 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                         >
                                             <div className="flex items-center justify-between">
                                                 <span className="text-2xl">{medals[idx]}</span>
-                                                <span className="px-2.5 py-1 rounded-full text-xs font-black font-mono bg-amber-500/20 text-amber-300 border border-amber-400/30">
-                                                    Elo {row.elo}
+                                                <span
+                                                    className={clsx(
+                                                        'px-2.5 py-1 rounded-full text-xs font-black font-mono border',
+                                                        row.eloDeltaFromStart >= 0
+                                                            ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/35'
+                                                            : 'bg-rose-500/20 text-rose-300 border-rose-400/35'
+                                                    )}
+                                                >
+                                                    {row.eloDeltaFromStart >= 0 ? `+${row.eloDeltaFromStart}` : row.eloDeltaFromStart} vs 1000
                                                 </span>
                                             </div>
                                             <div>
                                                 <div className="text-2xl font-black text-white">{row.firstName}</div>
                                                 <div className="text-xs text-slate-400 mt-0.5">
-                                                    {row.titles} titre{row.titles > 1 ? 's' : ''} • {row.podiums} podium{row.podiums > 1 ? 's' : ''} • {row.matchWins}V/{row.matchesPlayed}
+                                                    {row.titles} titre{row.titles > 1 ? 's' : ''} • {row.podiums} podium{row.podiums > 1 ? 's' : ''} • {row.matchWins}V-{row.matchLosses}D
                                                 </div>
                                             </div>
                                             <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
-                                                <span className="font-black text-yellow-300 text-base font-mono">
-                                                    {row.totalPoints} pts
+                                                <span className="font-black text-amber-300 text-lg font-mono">
+                                                    Elo {row.elo}
                                                 </span>
-                                                <span className="text-emerald-300 font-bold">
-                                                    🎯 {row.accuracy.toFixed(1)}% ({row.avgSparesPerSeries.toFixed(1)} pioche/s)
+                                                <span className="text-emerald-300 font-black font-mono">
+                                                    {row.winRate.toFixed(0)}% victoires
                                                 </span>
                                             </div>
                                         </div>
@@ -621,7 +641,7 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                             {podium.map((p, idx) => (
                                                 <span key={p.competitorId} className="px-2.5 py-1 rounded-lg bg-white/5 font-bold text-slate-200">
                                                     {idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'} {compNameMap.get(p.competitorId)}
-                                                    {p.prestigePoints > 0 && <span className="text-yellow-300 ml-1">+{p.prestigePoints}</span>}
+                                                    <span className="text-slate-400 font-mono ml-1.5">{p.wins}V-{p.losses}D</span>
                                                 </span>
                                             ))}
                                         </div>
@@ -641,21 +661,25 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
             )}
 
             {/* ================================================================= */}
-            {/* TAB 3: GLOBAL SHOOTING RANKINGS                                   */}
+            {/* TAB 3: GLOBAL SHOOTING RANKINGS (PURE ELO)                        */}
             {/* ================================================================= */}
             {activeTab === 'rankings' && sortedRankings.length > 0 && (
                 <div className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                        <h2 className="text-xl font-black text-white">Classement Général — Concours de Tir</h2>
+                        <div>
+                            <h2 className="text-xl font-black text-white">Classement Elo — Concours de Tir</h2>
+                            <p className="text-xs text-slate-400">
+                                Départ à 1000 dès la première manche jouée • Seuls les tireurs ayant joué apparaissent ici.
+                            </p>
+                        </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
                             <span className="text-slate-400 mr-1">Trier par :</span>
                             {(
                                 [
-                                    { id: 'points', label: 'Points Prestige' },
-                                    { id: 'elo', label: 'Elo Sniper' },
-                                    { id: 'titles', label: 'Titres' },
+                                    { id: 'elo', label: 'Elo' },
                                     { id: 'winRate', label: '% Victoires' },
-                                    { id: 'accuracy', label: 'Précision' },
+                                    { id: 'titles', label: 'Titres' },
+                                    { id: 'matches', label: 'Matchs' },
                                 ] as const
                             ).map(s => (
                                 <button
@@ -681,13 +705,13 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                 <tr>
                                     <th className="p-4">#</th>
                                     <th className="p-4">Tireur</th>
-                                    <th className="p-4 text-right">Points</th>
-                                    <th className="p-4 text-right">Elo Sniper</th>
+                                    <th className="p-4 text-right">Elo</th>
+                                    <th className="p-4 text-right">Évol. (vs 1000)</th>
+                                    <th className="p-4 text-center">Bilan (V-D)</th>
+                                    <th className="p-4 text-right">Ratio</th>
                                     <th className="p-4 text-center">Titres / Pod.</th>
-                                    <th className="p-4 text-center">Duels (V-D)</th>
-                                    <th className="p-4 text-right">Précision</th>
-                                    <th className="p-4 text-right">Pioches/Série</th>
-                                    <th className="p-4 text-right">Séries 5/5</th>
+                                    <th className="p-4 text-center">Phase KO</th>
+                                    <th className="p-4 text-right">Série Max</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-white/5 text-sm">
@@ -706,50 +730,46 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                                 )}
                                             </div>
                                             <div className="text-[11px] text-slate-500">
-                                                {r.contestsPlayed} tournoi{r.contestsPlayed > 1 ? 's' : ''}
+                                                {r.contestsPlayed} tournoi{r.contestsPlayed > 1 ? 's' : ''} • {r.matchesPlayed} manche{r.matchesPlayed > 1 ? 's' : ''}
                                             </div>
-                                        </td>
-                                        <td className="p-4 text-right font-mono font-black text-yellow-300 text-base">
-                                            {r.totalPoints}
                                         </td>
                                         <td className="p-4 text-right">
                                             <span
                                                 className={clsx(
-                                                    'px-2.5 py-1 rounded-lg font-mono font-black text-xs border',
-                                                    r.elo >= 1060
+                                                    'px-2.5 py-1 rounded-lg font-mono font-black text-sm border',
+                                                    r.elo >= 1100
                                                         ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
                                                         : r.elo >= 1000
                                                             ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                                            : 'bg-slate-800 text-slate-300 border-white/10'
+                                                            : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
                                                 )}
                                             >
                                                 {r.elo}
                                             </span>
+                                        </td>
+                                        <td className="p-4 text-right font-mono font-black text-xs">
+                                            <span className={r.eloDeltaFromStart >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                                                {r.eloDeltaFromStart >= 0 ? `+${r.eloDeltaFromStart}` : r.eloDeltaFromStart}
+                                            </span>
+                                        </td>
+                                        <td className="p-4 text-center font-mono">
+                                            <span className="text-emerald-400 font-bold">{r.matchWins}V</span>
+                                            <span className="text-slate-500">-</span>
+                                            <span className="text-rose-400 font-bold">{r.matchLosses}D</span>
+                                        </td>
+                                        <td className="p-4 text-right font-mono font-black text-cyan-300">
+                                            {r.winRate.toFixed(0)}%
                                         </td>
                                         <td className="p-4 text-center font-mono">
                                             <span className="text-yellow-300 font-bold">{r.titles}</span>
                                             <span className="text-slate-500"> / </span>
                                             <span className="text-slate-200 font-bold">{r.podiums}</span>
                                         </td>
-                                        <td className="p-4 text-center font-mono">
-                                            <span className="text-emerald-400 font-bold">{r.matchWins}V</span>
-                                            <span className="text-slate-500">-</span>
-                                            <span className="text-rose-400 font-bold">{r.matchLosses}D</span>
-                                            <span className="text-xs text-slate-400 ml-1.5">({r.winRate.toFixed(0)}%)</span>
+                                        <td className="p-4 text-center font-mono text-purple-300">
+                                            {r.koPlayed > 0 ? `${r.koWins}V/${r.koPlayed}` : '—'}
                                         </td>
-                                        <td className="p-4 text-right font-mono font-bold text-emerald-300">
-                                            {r.seriesCount > 0 ? `${r.accuracy.toFixed(1)}%` : '-'}
-                                        </td>
-                                        <td className="p-4 text-right font-mono text-slate-200">
-                                            {r.seriesCount > 0 ? r.avgSparesPerSeries.toFixed(2) : '-'}
-                                        </td>
-                                        <td className="p-4 text-right font-mono text-cyan-300 font-bold">
-                                            {r.perfectSeries}
-                                            {r.seriesCount > 0 && (
-                                                <span className="text-slate-500 text-xs font-normal ml-1">
-                                                    ({r.perfectSeriesRate.toFixed(0)}%)
-                                                </span>
-                                            )}
+                                        <td className="p-4 text-right font-mono text-orange-300 font-bold">
+                                            {r.bestWinStreak > 0 ? `🔥 ${r.bestWinStreak}` : '—'}
                                         </td>
                                     </tr>
                                 ))}
@@ -779,6 +799,154 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                 <div className="text-xs text-slate-300">{rec.subtitle}</div>
                             </div>
                         ))}
+                    </div>
+
+                    {/* Breakdown by Shot Count (10 tirs, 20 tirs, etc.) */}
+                    {analytics.availableShotCounts.length > 0 && analytics.rankings.length > 0 && (
+                        <div className="glass-panel p-6 rounded-3xl border border-white/10 space-y-4">
+                            <h3 className="text-lg font-black text-white flex items-center gap-2">
+                                <BarChart3 className="w-5 h-5 text-cyan-400" />
+                                <span>Ratio de Victoires selon le Nombre de Tirs</span>
+                            </h3>
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse text-sm">
+                                    <thead className="bg-white/5 text-[11px] uppercase tracking-wider text-slate-400">
+                                        <tr>
+                                            <th className="p-3.5">Tireur</th>
+                                            <th className="p-3.5 text-center">Global</th>
+                                            {analytics.availableShotCounts.map(sc => (
+                                                <th key={sc} className="p-3.5 text-center">
+                                                    🎯 {sc} tirs
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-white/5">
+                                        {analytics.rankings.map(r => (
+                                            <tr key={r.competitorId} className="hover:bg-white/5">
+                                                <td className="p-3.5 font-bold text-white">{r.firstName}</td>
+                                                <td className="p-3.5 text-center font-mono text-amber-300 font-bold">
+                                                    {r.matchWins}V/{r.matchesPlayed} ({r.winRate.toFixed(0)}%)
+                                                </td>
+                                                {analytics.availableShotCounts.map(sc => {
+                                                    const st = r.byShots[sc];
+                                                    return (
+                                                        <td key={sc} className="p-3.5 text-center font-mono">
+                                                            {st && st.played > 0 ? (
+                                                                <span className={clsx('font-bold', st.winRate >= 50 ? 'text-emerald-300' : 'text-slate-300')}>
+                                                                    {st.wins}V/{st.played}{' '}
+                                                                    <span className="text-xs text-slate-400">({st.winRate.toFixed(0)}%)</span>
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-slate-600">—</span>
+                                                            )}
+                                                        </td>
+                                                    );
+                                                })}
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    )}
+
+                    {/* Stats by Gun Number (#1, #2, #3) */}
+                    <div className="glass-panel p-6 rounded-3xl border border-white/10 space-y-5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-lg font-black text-white flex items-center gap-2">
+                                <Crosshair className="w-5 h-5 text-cyan-400" />
+                                <span>Statistiques des Carabines / Pistolets (#1 · #2 · #3)</span>
+                            </h3>
+                            <span className="text-xs text-slate-400">
+                                Quelle arme gagne le plus souvent ?
+                            </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                            {analytics.gunStats.map(g => {
+                                const bestShooter = [...analytics.rankings]
+                                    .filter(r => r.byGun[g.gunNumber].played > 0)
+                                    .sort((a, b) => {
+                                        const ga = a.byGun[g.gunNumber];
+                                        const gb = b.byGun[g.gunNumber];
+                                        return gb.wins / gb.played - ga.wins / ga.played || gb.wins - ga.wins;
+                                    })[0];
+                                return (
+                                    <div
+                                        key={g.gunNumber}
+                                        className="p-4 rounded-2xl bg-slate-950/70 border border-cyan-500/25 space-y-2"
+                                    >
+                                        <div className="flex items-center justify-between">
+                                            <span className="text-sm font-black text-cyan-300">
+                                                🎯 Arme #{g.gunNumber}
+                                            </span>
+                                            <span className="font-mono text-xs text-slate-400">
+                                                {g.played} utilisation{g.played > 1 ? 's' : ''}
+                                            </span>
+                                        </div>
+                                        <div className="flex items-baseline justify-between">
+                                            <span className="text-3xl font-black font-mono text-white">
+                                                {g.played > 0 ? `${g.winRate.toFixed(0)}%` : '—'}
+                                            </span>
+                                            <span className="text-xs font-mono text-emerald-300 font-bold">
+                                                {g.wins}V / {g.played}
+                                            </span>
+                                        </div>
+                                        <div className="text-xs text-slate-400 pt-1 border-t border-white/10">
+                                            {bestShooter ? (
+                                                <span>
+                                                    Meilleur avec #{g.gunNumber} :{' '}
+                                                    <strong className="text-white">{bestShooter.firstName}</strong> (
+                                                    {bestShooter.byGun[g.gunNumber].wins}V/{bestShooter.byGun[g.gunNumber].played})
+                                                </span>
+                                            ) : (
+                                                <span className="italic">Sélectionne #1, #2 ou #3 lors des prochains matchs</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        {analytics.gunStats.some(g => g.played > 0) && (
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left border-collapse text-sm">
+                                    <thead className="bg-white/5 text-[11px] uppercase tracking-wider text-slate-400">
+                                        <tr>
+                                            <th className="p-3">Tireur</th>
+                                            <th className="p-3 text-center">Arme #1</th>
+                                            <th className="p-3 text-center">Arme #2</th>
+                                            <th className="p-3 text-center">Arme #3</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-white/5">
+                                        {analytics.rankings
+                                            .filter(r => r.byGun[1].played + r.byGun[2].played + r.byGun[3].played > 0)
+                                            .map(r => (
+                                                <tr key={r.competitorId} className="hover:bg-white/5">
+                                                    <td className="p-3 font-bold text-white">{r.firstName}</td>
+                                                    {([1, 2, 3] as const).map(num => {
+                                                        const g = r.byGun[num];
+                                                        const pct = g.played > 0 ? Math.round((g.wins / g.played) * 100) : 0;
+                                                        return (
+                                                            <td key={num} className="p-3 text-center font-mono">
+                                                                {g.played > 0 ? (
+                                                                    <span className={pct >= 50 ? 'text-cyan-300 font-bold' : 'text-slate-300'}>
+                                                                        {g.wins}V/{g.played} ({pct}%)
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="text-slate-600">—</span>
+                                                                )}
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                            ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        )}
                     </div>
 
                     {/* Rifle vs Pistol Breakdown per Athlete */}
@@ -891,8 +1059,8 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                             <div className="text-4xl sm:text-5xl font-black font-mono text-white mt-1">
                                                 {h2hData.winsA}
                                             </div>
-                                            <div className="text-xs text-slate-400 mt-1">
-                                                🎯 {h2hData.accuracyA.toFixed(1)}% • {h2hData.avgSparesA.toFixed(1)} pioche/s
+                                            <div className="text-xs font-mono font-bold text-cyan-200 mt-1">
+                                                {Math.round((h2hData.winsA / Math.max(1, h2hData.totalMatches)) * 100)}% victoires
                                             </div>
                                         </div>
 
@@ -919,11 +1087,34 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                             <div className="text-4xl sm:text-5xl font-black font-mono text-white mt-1">
                                                 {h2hData.winsB}
                                             </div>
-                                            <div className="text-xs text-slate-400 mt-1">
-                                                🎯 {h2hData.accuracyB.toFixed(1)}% • {h2hData.avgSparesB.toFixed(1)} pioche/s
+                                            <div className="text-xs font-mono font-bold text-amber-200 mt-1">
+                                                {Math.round((h2hData.winsB / Math.max(1, h2hData.totalMatches)) * 100)}% victoires
                                             </div>
                                         </div>
                                     </div>
+
+                                    {/* Breakdown by Shots (10 tirs, 20 tirs, ...) */}
+                                    {Object.keys(h2hData.byShots).length > 0 && (
+                                        <div className="flex flex-wrap gap-2">
+                                            {Object.entries(h2hData.byShots)
+                                                .sort((a, b) => Number(a[0]) - Number(b[0]))
+                                                .map(([shotsStr, st]) => (
+                                                    <div
+                                                        key={shotsStr}
+                                                        className="px-3.5 py-2 rounded-xl bg-slate-900/80 border border-white/10 text-xs font-mono flex items-center gap-2.5"
+                                                    >
+                                                        <span className="font-black text-slate-300">🎯 {shotsStr} tirs :</span>
+                                                        <span className="font-black text-cyan-300">
+                                                            {compNameMap.get(Number(effectiveA))} {st.winsA}
+                                                        </span>
+                                                        <span className="text-slate-600">—</span>
+                                                        <span className="font-black text-amber-300">
+                                                            {st.winsB} {compNameMap.get(Number(effectiveB))}
+                                                        </span>
+                                                    </div>
+                                                ))}
+                                        </div>
+                                    )}
 
                                     {/* Duel History */}
                                     <div className="space-y-2">
@@ -937,20 +1128,27 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                                 className="p-3.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/5 flex flex-wrap items-center justify-between gap-3 text-sm cursor-pointer transition-colors"
                                             >
                                                 <div>
-                                                    <div className="font-bold text-white">
-                                                        {SHOOTING_WEAPON_META[h.weapon].emoji} {h.contestName}{' '}
+                                                    <div className="font-bold text-white flex flex-wrap items-center gap-1.5">
+                                                        <span>{SHOOTING_WEAPON_META[h.weapon].emoji} {h.contestName}</span>
                                                         <span className="text-slate-400 font-normal">• {h.label}</span>
+                                                        <span className="px-1.5 py-0.5 rounded bg-white/10 text-[10px] font-mono text-slate-300">
+                                                            {h.shotsPerMatch} tirs
+                                                        </span>
                                                     </div>
                                                     <div className="text-xs text-slate-500">
                                                         {h.date.toLocaleDateString('fr-FR')}
                                                     </div>
                                                 </div>
-                                                <div className="flex items-center gap-3 font-mono text-xs">
-                                                    <span className={clsx('px-2.5 py-1 rounded-lg font-bold', h.winnerId === Number(effectiveA) ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40' : 'bg-slate-800 text-slate-400')}>
-                                                        {compNameMap.get(Number(effectiveA))}: {h.pA.totalHits} ({h.pA.totalSpares}p)
+                                                <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
+                                                    <span className={clsx('px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1', h.winnerId === Number(effectiveA) ? 'bg-cyan-500/20 text-cyan-300 border border-cyan-400/40' : 'bg-slate-800 text-slate-400')}>
+                                                        {h.winnerId === Number(effectiveA) ? '🏆 ' : ''}
+                                                        {compNameMap.get(Number(effectiveA))}
+                                                        {h.weaponNumberA ? ` (#${h.weaponNumberA})` : ''}
                                                     </span>
-                                                    <span className={clsx('px-2.5 py-1 rounded-lg font-bold', h.winnerId === Number(effectiveB) ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40' : 'bg-slate-800 text-slate-400')}>
-                                                        {compNameMap.get(Number(effectiveB))}: {h.pB.totalHits} ({h.pB.totalSpares}p)
+                                                    <span className={clsx('px-2.5 py-1 rounded-lg font-bold inline-flex items-center gap-1', h.winnerId === Number(effectiveB) ? 'bg-amber-500/20 text-amber-300 border border-amber-400/40' : 'bg-slate-800 text-slate-400')}>
+                                                        {h.winnerId === Number(effectiveB) ? '🏆 ' : ''}
+                                                        {compNameMap.get(Number(effectiveB))}
+                                                        {h.weaponNumberB ? ` (#${h.weaponNumberB})` : ''}
                                                     </span>
                                                 </div>
                                             </div>
@@ -1184,11 +1382,11 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                 <div className="flex flex-wrap items-center justify-center gap-4 text-xs text-slate-500 pt-2">
                     <span className="inline-flex items-center gap-1.5">
                         <Award className="w-3.5 h-3.5 text-amber-400" />
-                        Elo Sniper : départ 1000, évolue à chaque duel/triel
+                        Elo Tir : départ à 1000 dès la 1re manche • Gains/pertes amplifiés selon prestige &amp; phase finale
                     </span>
                     <span className="inline-flex items-center gap-1.5">
                         <Flame className="w-3.5 h-3.5 text-orange-400" />
-                        Précision = Cibles blanchies / (Cibles + Balles de pioche)
+                        Égalité de victoires : confrontation directe puis résultat du dernier match
                     </span>
                 </div>
             )}

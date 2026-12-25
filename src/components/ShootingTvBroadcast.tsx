@@ -22,9 +22,9 @@ import {
     SHOOTING_FORMAT_META,
     SHOOTING_WEAPON_META,
     computePoolStandings,
-    computeShotAccuracy,
     getMatchRelativeHandicaps,
     getPrestigeMeta,
+    type ContestCompetitorEloDelta,
     type ContestStandingRow,
 } from '../utils/shootingStats';
 import { ShootingStartBeeper } from './ShootingStartBeeper';
@@ -37,6 +37,8 @@ interface ShootingTvBroadcastProps {
     contest: ShootingContest;
     matches: ShootingMatch[];
     standings: ContestStandingRow[];
+    eloDeltas?: Map<number, ContestCompetitorEloDelta>;
+    matchEloDeltas?: Map<number, Record<number, number>>;
     getName: (cid: number) => string;
     readOnly?: boolean;
     onOpenMatch?: (m: ShootingMatch) => void;
@@ -47,6 +49,8 @@ export const ShootingTvBroadcast = ({
     contest,
     matches,
     standings,
+    eloDeltas,
+    matchEloDeltas,
     getName,
     readOnly = false,
     onOpenMatch,
@@ -108,20 +112,16 @@ export const ShootingTvBroadcast = ({
         return map;
     }, [standings]);
 
-    // Tournament-wide TV KPIs
+    // Tournament-wide TV KPIs (Pure Elo + Win Ratio)
     const tvKpis = useMemo(() => {
-        let totalTargets = 0;
-        let totalPerfect = 0;
-        finishedMatches.forEach(m => {
-            m.participants.forEach(p => {
-                totalTargets += p.totalHits;
-                totalPerfect += (p.series || []).filter(s => s.hits === 5 && s.spares === 0).length;
-            });
-        });
-        const bestAcc = [...standings].filter(s => s.accuracy > 0).sort((a, b) => b.accuracy - a.accuracy)[0] || null;
-        const bestPerfect = [...standings].filter(s => s.perfectSeries > 0).sort((a, b) => b.perfectSeries - a.perfectSeries)[0] || null;
-        return { totalTargets, totalPerfect, bestAcc, bestPerfect };
-    }, [finishedMatches, standings]);
+        const deltaList = eloDeltas ? Array.from(eloDeltas.values()) : [];
+        const bestGainer = [...deltaList].filter(d => d.delta > 0).sort((a, b) => b.delta - a.delta)[0] || null;
+        const eloLeader = [...deltaList].sort((a, b) => b.eloAfter - a.eloAfter)[0] || null;
+        const bestRatio = [...standings]
+            .filter(s => s.played >= 1)
+            .sort((a, b) => b.wins / b.played - a.wins / a.played || b.wins - a.wins)[0] || null;
+        return { bestGainer, eloLeader, bestRatio };
+    }, [eloDeltas, standings]);
 
     // Voice Announcer (Web Speech API fr-FR)
     const handleVoiceAnnounce = () => {
@@ -174,15 +174,20 @@ export const ShootingTvBroadcast = ({
             items.push(`🎯 À SUIVRE : ${featuredMatch.label || 'Prochain Match'} — ${vs}`);
         }
         if (standings[0]) {
+            const ed = eloDeltas?.get(standings[0].competitorId);
+            const eloStr = ed ? ` · Elo ${ed.eloAfter} (${ed.delta >= 0 ? `+${ed.delta}` : ed.delta})` : '';
             items.push(
-                `👑 LEADER ACTUEL : ${getName(standings[0].competitorId)} (${standings[0].wins}V/${standings[0].played}${standings[0].accuracy > 0 ? ` · ${standings[0].accuracy.toFixed(0)}%` : ''})`
+                `👑 LEADER ACTUEL : ${getName(standings[0].competitorId)} (${standings[0].wins}V/${standings[0].played}${eloStr})`
             );
         }
-        if (tvKpis.bestAcc) {
-            items.push(`🎯 MEILLEURE PRÉCISION : ${getName(tvKpis.bestAcc.competitorId)} (${tvKpis.bestAcc.accuracy.toFixed(1)}%)`);
+        if (tvKpis.bestGainer) {
+            items.push(
+                `📈 PLUS GROSSE HAUSSE ELO : ${getName(tvKpis.bestGainer.competitorId)} (+${tvKpis.bestGainer.delta} Elo → ${tvKpis.bestGainer.eloAfter})`
+            );
         }
-        if (tvKpis.bestPerfect) {
-            items.push(`⚡ ROI DU 5/5 : ${getName(tvKpis.bestPerfect.competitorId)} (${tvKpis.bestPerfect.perfectSeries} série${tvKpis.bestPerfect.perfectSeries > 1 ? 's' : ''} parfaite${tvKpis.bestPerfect.perfectSeries > 1 ? 's' : ''})`);
+        if (tvKpis.bestRatio) {
+            const pct = Math.round((tvKpis.bestRatio.wins / tvKpis.bestRatio.played) * 100);
+            items.push(`🔥 MEILLEUR RATIO : ${getName(tvKpis.bestRatio.competitorId)} (${tvKpis.bestRatio.wins}V/${tvKpis.bestRatio.played} · ${pct}%)`);
         }
         const recent = [...finishedMatches].slice(-3).reverse();
         recent.forEach(m => {
@@ -191,14 +196,16 @@ export const ShootingTvBroadcast = ({
                     .filter(p => p.competitorId !== m.winnerId)
                     .map(p => getName(p.competitorId))
                     .join(' & ');
-                items.push(`✅ RÉSULTAT (${m.label || 'Match'}) : ${getName(m.winnerId)} bat ${others}`);
+                const mDelta = m.id !== undefined ? matchEloDeltas?.get(m.id)?.[m.winnerId] : undefined;
+                const dTxt = mDelta !== undefined ? ` (+${mDelta} Elo)` : '';
+                items.push(`✅ RÉSULTAT (${m.label || 'Match'}) : ${getName(m.winnerId)} bat ${others}${dTxt}`);
             }
         });
         if (items.length === 0) {
             items.push(`🎯 ${contest.name} — ${contest.participantIds.length} tireurs en lice · ${contest.shotsPerMatch} tirs/duel`);
         }
         return items;
-    }, [featuredMatch, standings, tvKpis, finishedMatches, contest, getName]);
+    }, [featuredMatch, standings, tvKpis, finishedMatches, contest, getName, eloDeltas, matchEloDeltas]);
 
     return (
         <div className="fixed inset-0 z-[190] bg-gradient-to-b from-slate-950 via-[#070b18] to-black text-white flex flex-col overflow-hidden">
@@ -428,22 +435,36 @@ export const ShootingTvBroadcast = ({
                                                                     </div>
                                                                 )}
 
-                                                                {/* Live Stats */}
+                                                                {/* Live Stats & Elo */}
                                                                 <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono">
                                                                     {st ? (
-                                                                        <>
-                                                                            <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-200">
-                                                                                {st.wins}V - {st.losses}D
-                                                                            </span>
-                                                                            {st.accuracy > 0 && (
-                                                                                <span className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/30 text-emerald-300 font-bold">
-                                                                                    🎯 {st.accuracy.toFixed(0)}%
-                                                                                </span>
-                                                                            )}
-                                                                        </>
+                                                                        <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-slate-200">
+                                                                            {st.wins}V - {st.losses}D
+                                                                        </span>
                                                                     ) : (
                                                                         <span className="px-2.5 py-1 rounded-lg bg-white/5 text-slate-400">
                                                                             Entrée en lice
+                                                                        </span>
+                                                                    )}
+                                                                    {(() => {
+                                                                        const ed = eloDeltas?.get(p.competitorId);
+                                                                        if (!ed) return null;
+                                                                        return (
+                                                                            <span
+                                                                                className={clsx(
+                                                                                    'px-2.5 py-1 rounded-lg border font-black',
+                                                                                    ed.delta >= 0
+                                                                                        ? 'bg-emerald-500/15 border-emerald-400/35 text-emerald-300'
+                                                                                        : 'bg-rose-500/15 border-rose-400/35 text-rose-300'
+                                                                                )}
+                                                                            >
+                                                                                Elo {ed.eloAfter} ({ed.delta >= 0 ? `+${ed.delta}` : ed.delta})
+                                                                            </span>
+                                                                        );
+                                                                    })()}
+                                                                    {p.weaponNumber && (
+                                                                        <span className="px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-400/35 text-cyan-200 font-black">
+                                                                            {contest.weapon === 'pistol' ? '🔫' : '🎯'} #{p.weaponNumber}
                                                                         </span>
                                                                     )}
                                                                 </div>
@@ -539,7 +560,12 @@ export const ShootingTvBroadcast = ({
                                         </h2>
                                         <p className="text-lg text-amber-200 font-bold">
                                             Vainqueur • {standings[0].wins}V / {standings[0].played} matchs
-                                            {standings[0].accuracy > 0 ? ` • ${standings[0].accuracy.toFixed(1)}% de précision` : ''}
+                                            {(() => {
+                                                const ed = eloDeltas?.get(standings[0].competitorId);
+                                                return ed
+                                                    ? ` • Elo ${ed.eloAfter} (${ed.delta >= 0 ? `+${ed.delta}` : ed.delta})`
+                                                    : '';
+                                            })()}
                                         </p>
                                     </>
                                 )}
@@ -584,25 +610,38 @@ export const ShootingTvBroadcast = ({
                                                         <th className="py-2">#</th>
                                                         <th className="py-2">Tireur</th>
                                                         <th className="py-2 text-center">V-D</th>
-                                                        <th className="py-2 text-right">Pts</th>
-                                                        <th className="py-2 text-right">Préc.</th>
+                                                        <th className="py-2 text-right">Ratio</th>
+                                                        <th className="py-2 text-right">Elo (±)</th>
                                                     </tr>
                                                 </thead>
                                                 <tbody className="divide-y divide-white/5">
-                                                    {rows.map((r, idx) => (
-                                                        <tr key={r.competitorId} className={clsx(idx < 2 && 'bg-emerald-500/10')}>
-                                                            <td className="py-2.5 pl-2 font-mono font-black text-slate-400">{idx + 1}</td>
-                                                            <td className="py-2.5 font-black text-white">{getName(r.competitorId)}</td>
-                                                            <td className="py-2.5 text-center font-mono">
-                                                                <span className="text-emerald-400 font-bold">{r.wins}</span>-
-                                                                <span className="text-rose-400">{r.losses}</span>
-                                                            </td>
-                                                            <td className="py-2.5 text-right font-mono font-black text-amber-300 text-lg">{r.poolPoints}</td>
-                                                            <td className="py-2.5 pr-2 text-right font-mono text-emerald-300">
-                                                                {r.seriesCount > 0 ? `${r.accuracy.toFixed(0)}%` : '—'}
-                                                            </td>
-                                                        </tr>
-                                                    ))}
+                                                    {rows.map((r, idx) => {
+                                                        const ratio = r.played > 0 ? Math.round((r.wins / r.played) * 100) : 0;
+                                                        const ed = eloDeltas?.get(r.competitorId);
+                                                        return (
+                                                            <tr key={r.competitorId} className={clsx(idx < 2 && 'bg-emerald-500/10')}>
+                                                                <td className="py-2.5 pl-2 font-mono font-black text-slate-400">{idx + 1}</td>
+                                                                <td className="py-2.5 font-black text-white">{getName(r.competitorId)}</td>
+                                                                <td className="py-2.5 text-center font-mono">
+                                                                    <span className="text-emerald-400 font-bold">{r.wins}</span>-
+                                                                    <span className="text-rose-400">{r.losses}</span>
+                                                                </td>
+                                                                <td className="py-2.5 text-right font-mono font-bold text-slate-200">
+                                                                    {r.played > 0 ? `${ratio}%` : '—'}
+                                                                </td>
+                                                                <td className="py-2.5 pr-2 text-right font-mono">
+                                                                    {ed ? (
+                                                                        <span className={clsx('font-black', ed.delta >= 0 ? 'text-emerald-300' : 'text-rose-300')}>
+                                                                            {ed.eloAfter}{' '}
+                                                                            <span className="text-xs">({ed.delta >= 0 ? `+${ed.delta}` : ed.delta})</span>
+                                                                        </span>
+                                                                    ) : (
+                                                                        <span className="text-slate-500">—</span>
+                                                                    )}
+                                                                </td>
+                                                            </tr>
+                                                        );
+                                                    })}
                                                 </tbody>
                                             </table>
                                         </div>
@@ -641,8 +680,18 @@ export const ShootingTvBroadcast = ({
                                                 </div>
                                             </div>
                                             <div className="text-right font-mono shrink-0">
-                                                {s.accuracy > 0 && <div className="text-base font-black text-emerald-300">{s.accuracy.toFixed(1)}%</div>}
-                                                {s.prestigePoints > 0 && <div className="text-xs text-yellow-300 font-bold">+{s.prestigePoints} pts</div>}
+                                                {(() => {
+                                                    const ed = eloDeltas?.get(s.competitorId);
+                                                    if (!ed) return <span className="text-xs text-slate-500">—</span>;
+                                                    return (
+                                                        <>
+                                                            <div className="text-base font-black text-amber-300">Elo {ed.eloAfter}</div>
+                                                            <div className={clsx('text-xs font-black', ed.delta >= 0 ? 'text-emerald-400' : 'text-rose-400')}>
+                                                                {ed.delta >= 0 ? `+${ed.delta}` : ed.delta} Elo
+                                                            </div>
+                                                        </>
+                                                    );
+                                                })()}
                                             </div>
                                         </div>
                                     ))}
@@ -694,28 +743,42 @@ export const ShootingTvBroadcast = ({
                                                         <div className="space-y-1.5">
                                                             {m.participants.map(p => {
                                                                 const isW = isDone && (p.rank === 1 || m.winnerId === p.competitorId);
+                                                                const mDelta = m.id !== undefined ? matchEloDeltas?.get(m.id)?.[p.competitorId] : undefined;
                                                                 return (
                                                                     <div
                                                                         key={p.competitorId}
                                                                         className={clsx(
-                                                                            'px-3.5 py-2.5 rounded-xl flex items-center justify-between text-base border',
+                                                                            'px-3.5 py-2.5 rounded-xl flex items-center justify-between gap-2 text-base border',
                                                                             isW
                                                                                 ? 'bg-emerald-500/20 border-emerald-400/50 text-white font-black'
                                                                                 : 'bg-white/5 border-white/5 text-slate-300 font-bold'
                                                                         )}
                                                                     >
-                                                                        <span className="truncate">{getName(p.competitorId)}</span>
-                                                                        {winsReq > 1 ? (
-                                                                            <span className="font-mono font-black text-lg text-amber-300 ml-2">
-                                                                                {p.legsWon || 0}
-                                                                            </span>
-                                                                        ) : (
-                                                                            isDone && p.series.length > 0 && (
-                                                                                <span className="font-mono text-xs text-emerald-300 ml-2">
-                                                                                    {computeShotAccuracy(p.totalHits, p.totalSpares).toFixed(0)}%
+                                                                        <span className="truncate flex items-center gap-1.5">
+                                                                            <span>{getName(p.competitorId)}</span>
+                                                                            {p.weaponNumber && (
+                                                                                <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-cyan-200">
+                                                                                    #{p.weaponNumber}
                                                                                 </span>
-                                                                            )
-                                                                        )}
+                                                                            )}
+                                                                        </span>
+                                                                        <div className="flex items-center gap-2 shrink-0">
+                                                                            {mDelta !== undefined && (
+                                                                                <span
+                                                                                    className={clsx(
+                                                                                        'font-mono text-xs font-black',
+                                                                                        mDelta >= 0 ? 'text-emerald-300' : 'text-rose-400'
+                                                                                    )}
+                                                                                >
+                                                                                    {mDelta >= 0 ? `+${mDelta}` : mDelta}
+                                                                                </span>
+                                                                            )}
+                                                                            {winsReq > 1 && (
+                                                                                <span className="font-mono font-black text-lg text-amber-300">
+                                                                                    {p.legsWon || 0}
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
                                                                     </div>
                                                                 );
                                                             })}
@@ -745,28 +808,32 @@ export const ShootingTvBroadcast = ({
                                 <div className="text-xs text-slate-400 mt-0.5">Matchs terminés</div>
                             </div>
                             <div className="p-5 rounded-3xl bg-emerald-500/15 border border-emerald-400/35 text-center">
-                                <div className="text-xs font-black uppercase text-emerald-300">Cibles Abattues</div>
-                                <div className="text-4xl font-black font-mono text-emerald-300 mt-1">
-                                    {tvKpis.totalTargets}
+                                <div className="text-xs font-black uppercase text-emerald-300">Plus Grosse Hausse Elo</div>
+                                <div className="text-2xl font-black text-white mt-2 truncate">
+                                    {tvKpis.bestGainer ? getName(tvKpis.bestGainer.competitorId) : '—'}
                                 </div>
-                                <div className="text-xs text-slate-400 mt-0.5">{tvKpis.totalPerfect} séries 5/5 parfaites</div>
+                                <div className="text-sm font-mono font-black text-emerald-300">
+                                    {tvKpis.bestGainer ? `+${tvKpis.bestGainer.delta} Elo (→ ${tvKpis.bestGainer.eloAfter})` : 'En attente'}
+                                </div>
                             </div>
                             <div className="p-5 rounded-3xl bg-cyan-500/15 border border-cyan-400/35 text-center">
-                                <div className="text-xs font-black uppercase text-cyan-300">Sniper du Jour</div>
+                                <div className="text-xs font-black uppercase text-cyan-300">Meilleur Ratio</div>
                                 <div className="text-2xl font-black text-white mt-2 truncate">
-                                    {tvKpis.bestAcc ? getName(tvKpis.bestAcc.competitorId) : '—'}
+                                    {tvKpis.bestRatio ? getName(tvKpis.bestRatio.competitorId) : '—'}
                                 </div>
                                 <div className="text-sm font-mono font-black text-cyan-300">
-                                    {tvKpis.bestAcc ? `${tvKpis.bestAcc.accuracy.toFixed(1)}%` : 'En attente'}
+                                    {tvKpis.bestRatio
+                                        ? `${Math.round((tvKpis.bestRatio.wins / tvKpis.bestRatio.played) * 100)}% (${tvKpis.bestRatio.wins}V/${tvKpis.bestRatio.played})`
+                                        : 'En attente'}
                                 </div>
                             </div>
                             <div className="p-5 rounded-3xl bg-rose-500/15 border border-rose-400/35 text-center">
-                                <div className="text-xs font-black uppercase text-rose-300">Roi du Zéro Pioche</div>
+                                <div className="text-xs font-black uppercase text-rose-300">Leader Elo</div>
                                 <div className="text-2xl font-black text-white mt-2 truncate">
-                                    {tvKpis.bestPerfect ? getName(tvKpis.bestPerfect.competitorId) : '—'}
+                                    {tvKpis.eloLeader ? getName(tvKpis.eloLeader.competitorId) : '—'}
                                 </div>
                                 <div className="text-sm font-mono font-black text-rose-300">
-                                    {tvKpis.bestPerfect ? `${tvKpis.bestPerfect.perfectSeries} × 5/5` : 'En attente'}
+                                    {tvKpis.eloLeader ? `Elo ${tvKpis.eloLeader.eloAfter}` : 'En attente'}
                                 </div>
                             </div>
                         </div>
@@ -787,6 +854,7 @@ export const ShootingTvBroadcast = ({
                                             <div className="space-y-1">
                                                 {m.participants.map(p => {
                                                     const isW = p.rank === 1 || m.winnerId === p.competitorId;
+                                                    const mDelta = m.id !== undefined ? matchEloDeltas?.get(m.id)?.[p.competitorId] : undefined;
                                                     return (
                                                         <div
                                                             key={p.competitorId}
@@ -795,17 +863,25 @@ export const ShootingTvBroadcast = ({
                                                                 isW ? 'bg-emerald-500/20 text-white font-black' : 'text-slate-400'
                                                             )}
                                                         >
-                                                            <span>
-                                                                {isW ? '🏆 ' : ''}{getName(p.competitorId)}
+                                                            <span className="flex items-center gap-1.5">
+                                                                <span>{isW ? '🏆 ' : ''}{getName(p.competitorId)}</span>
+                                                                {p.weaponNumber && (
+                                                                    <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-white/10 text-cyan-200">
+                                                                        #{p.weaponNumber}
+                                                                    </span>
+                                                                )}
                                                             </span>
-                                                            <span className="font-mono text-xs">
-                                                                {p.legsWon !== undefined && (m.bestOfWinsRequired ?? 1) > 1
-                                                                    ? `${p.legsWon}m`
-                                                                    : p.series.length > 0
-                                                                        ? `${p.totalHits}/${p.series.length * 5} (+${p.totalSpares}p)`
-                                                                        : isW
-                                                                            ? 'Gagnant'
-                                                                            : ''}
+                                                            <span className="font-mono text-xs flex items-center gap-2">
+                                                                {p.legsWon !== undefined && (m.bestOfWinsRequired ?? 1) > 1 && (
+                                                                    <span className="text-amber-300 font-black">{p.legsWon}m</span>
+                                                                )}
+                                                                {mDelta !== undefined ? (
+                                                                    <span className={clsx('font-black', mDelta >= 0 ? 'text-emerald-300' : 'text-rose-400')}>
+                                                                        {mDelta >= 0 ? `+${mDelta}` : mDelta} Elo
+                                                                    </span>
+                                                                ) : (
+                                                                    isW && <span>Gagnant</span>
+                                                                )}
                                                             </span>
                                                         </div>
                                                     );

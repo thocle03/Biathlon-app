@@ -127,6 +127,7 @@ export interface ShootingMatchParticipant {
     rank?: number; // 1 = winner, 2 = 2nd, 3 = 3rd
     timeMs?: number; // Optional duration
     legsWon?: number; // Number of legs won in BO3 / BO5 knockout match
+    weaponNumber?: 1 | 2 | 3; // Numéro de la carabine / pistolet utilisé (1, 2 ou 3)
 }
 
 export interface ShootingMatchLeg {

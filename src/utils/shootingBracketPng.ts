@@ -3,6 +3,7 @@ import {
     SHOOTING_FORMAT_META,
     SHOOTING_WEAPON_META,
     getPrestigeMeta,
+    type ContestCompetitorEloDelta,
     type ContestStandingRow,
 } from './shootingStats';
 
@@ -34,7 +35,8 @@ export function downloadShootingBracketPng(
     contest: ShootingContest,
     matches: ShootingMatch[],
     standings: ContestStandingRow[],
-    compNameMap: Map<number, string>
+    compNameMap: Map<number, string>,
+    eloDeltas?: Map<number, ContestCompetitorEloDelta>
 ): void {
     const W = 1600;
     const H = 1080;
@@ -135,8 +137,10 @@ export function downloadShootingBracketPng(
 
             ctx.font = '700 14px system-ui, -apple-system, Segoe UI, sans-serif';
             ctx.fillStyle = '#94a3b8';
+            const ed = eloDeltas?.get(row.competitorId);
+            const eloTxt = ed ? ` · Elo ${ed.eloAfter} (${ed.delta >= 0 ? `+${ed.delta}` : ed.delta})` : '';
             ctx.fillText(
-                row.prestigePoints > 0 ? `+${row.prestigePoints} pts · ${row.wins}V` : `${row.wins}V - ${row.losses}D`,
+                `${row.wins}V - ${row.losses}D${eloTxt}`,
                 cx,
                 podY + 98
             );
@@ -245,16 +249,16 @@ export function downloadShootingBracketPng(
             const prefix = isWin ? (highlightGold ? '👑 ' : '✓ ') : '';
             ctx.fillText(truncateText(ctx, `${prefix}${pName}`, w - 115), x + 16, ry + rowH * 0.68);
 
-            // Score text
+            // Score text (winner/legs + gun number)
             ctx.textAlign = 'right';
             ctx.font = '800 14px ui-monospace, SFMono-Regular, Menlo, monospace';
             ctx.fillStyle = isWin ? '#ffffff' : '#94a3b8';
-            const hasSeriesScores = p.series.some(s => s.hits > 0 || s.spares > 0);
+            const gunTag = p.weaponNumber ? `#${p.weaponNumber} · ` : '';
             const scoreStr = m.status === 'finished'
-                ? hasSeriesScores
-                    ? `${p.totalHits} (${p.totalSpares}p)`
-                    : isWin ? 'GAGNÉ' : 'PERDU'
-                : '-';
+                ? (m.bestOfWinsRequired ?? 1) > 1 && p.legsWon !== undefined
+                    ? `${gunTag}${p.legsWon}m`
+                    : `${gunTag}${isWin ? 'GAGNÉ' : 'PERDU'}`
+                : p.weaponNumber ? `#${p.weaponNumber}` : '-';
             ctx.fillText(scoreStr, x + w - 16, ry + rowH * 0.68);
         });
     };
@@ -379,11 +383,17 @@ export function downloadShootingBracketPng(
             ctx.textAlign = 'right';
             ctx.fillStyle = '#cbd5e1';
             ctx.font = '700 17px ui-monospace, monospace';
-            ctx.fillText(`${s.wins}V - ${s.losses}D   •   ${s.accuracy.toFixed(0)}%`, leftX + leftW - 140, ry + (rowH - 8) * 0.64);
+            const ratio = s.played > 0 ? Math.round((s.wins / s.played) * 100) : 0;
+            ctx.fillText(`${s.wins}V - ${s.losses}D   •   ${ratio}%`, leftX + leftW - 180, ry + (rowH - 8) * 0.64);
 
-            ctx.fillStyle = '#fde047';
-            ctx.font = '900 19px ui-monospace, monospace';
-            ctx.fillText(s.prestigePoints > 0 ? `+${s.prestigePoints} pts` : `${s.totalHits} cibles`, leftX + leftW - 20, ry + (rowH - 8) * 0.64);
+            const ed = eloDeltas?.get(s.competitorId);
+            ctx.fillStyle = ed ? (ed.delta >= 0 ? '#34d399' : '#fb7185') : '#fde047';
+            ctx.font = '900 18px ui-monospace, monospace';
+            ctx.fillText(
+                ed ? `${ed.eloAfter} (${ed.delta >= 0 ? `+${ed.delta}` : ed.delta})` : s.stageReached,
+                leftX + leftW - 20,
+                ry + (rowH - 8) * 0.64
+            );
         });
 
         ctx.fillStyle = accentPrimary;

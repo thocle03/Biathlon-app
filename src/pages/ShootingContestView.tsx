@@ -14,22 +14,20 @@ import {
     SHOOTING_FORMAT_META,
     SHOOTING_PRESTIGE_LEVELS,
     SHOOTING_WEAPON_META,
-    autoRankParticipants,
     buildGroupMatches,
     buildKnockoutQualifiersFromPools,
     buildShootingWhatsAppRecap,
     computeAutoShootingHandicaps,
+    computeContestEloDeltas,
     computeContestStandings,
     computePoolStandings,
     computeShootingGlobalStats,
-    computeShotAccuracy,
-    createDefaultSeries,
     createMatchParticipant,
     generateAllPoolMatches,
     generateBracketMatches,
     getMatchRelativeHandicaps,
+    getPrestigeEloMultiplier,
     getPrestigeMeta,
-    recomputeParticipantTotals,
 } from '../utils/shootingStats';
 import { getFirstName } from '../utils/formatName';
 import { downloadShootingBracketPng } from '../utils/shootingBracketPng';
@@ -50,7 +48,6 @@ import {
     X,
     Sparkles,
     RotateCcw,
-    Zap,
     Settings2,
     Users,
     Pencil,
@@ -122,7 +119,6 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     const [draftMatchGroup, setDraftMatchGroup] = useState('');
     const [draftBestOfWins, setDraftBestOfWins] = useState<1 | 2 | 3>(1);
     const [draftLegs, setDraftLegs] = useState<ShootingMatchLeg[]>([]);
-    const [quickResultOnly, setQuickResultOnly] = useState(false);
     const [showMatchRosterEditor, setShowMatchRosterEditor] = useState(false);
 
     // Add custom match modal (works for pools, KO, league, duels)
@@ -183,6 +179,10 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             { weapon: contest.weapon }
         ).eloMap;
     }, [competitors, allShootingContests, allShootingMatches, contest]);
+
+    const contestElo = useMemo(() => {
+        return computeContestEloDeltas(contestId, allShootingContests || [], allShootingMatches || []);
+    }, [contestId, allShootingContests, allShootingMatches]);
 
     if (!contest) {
         return (
@@ -473,7 +473,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     };
 
     // -------------------------------------------------------------------------
-    // MATCH EDITING (PAS DE TIR INTERACTIF + ROSTER / STAGE / LABEL EDITOR)
+    // MATCH EDITING (PAS DE TIR SIMPLIFIÉ : VAINQUEUR + CARABINE #1/#2/#3)
     // -------------------------------------------------------------------------
     const openMatchModal = (match: ShootingMatch, startInRosterEditor = false) => {
         if (readOnly) return;
@@ -483,29 +483,29 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             : 1;
         const existingLegs = (match.legs || []).map(l => ({
             ...l,
-            participants: l.participants.map(p => ({ ...p, series: p.series.map(s => ({ ...s })) })),
+            participants: l.participants.map(p => ({ ...p, series: [] })),
         }));
-        const hasNoSeries = match.status === 'finished' && match.participants.every(p => !p.series || p.series.length === 0);
+        const lastLeg = existingLegs.length > 0 ? existingLegs[existingLegs.length - 1] : null;
+        const isStartingNewLeg = winsReq > 1 && match.status !== 'finished';
 
-        // When playing a multi-leg (BO3/BO5) match that is still in progress, start fresh targets for the next leg!
-        const cloned = match.participants.map(p => ({
-            ...p,
-            series:
-                winsReq > 1 && match.status !== 'finished'
-                    ? createDefaultSeries(contest.shotsPerMatch)
-                    : p.series && p.series.length > 0
-                        ? p.series.map(s => ({ ...s }))
-                        : createDefaultSeries(contest.shotsPerMatch),
-        }));
-        const ranked = match.status === 'finished' ? cloned : autoRankParticipants(cloned);
+        const cloned = match.participants.map(p => {
+            const lastLegP = lastLeg?.participants.find(lp => lp.competitorId === p.competitorId);
+            return {
+                ...p,
+                series: [],
+                totalHits: 0,
+                totalSpares: 0,
+                weaponNumber: p.weaponNumber ?? lastLegP?.weaponNumber,
+                rank: match.status === 'finished' && !isStartingNewLeg ? p.rank : undefined,
+            };
+        });
 
-        setDraftParticipants(ranked);
+        setDraftParticipants(cloned);
         setDraftMatchLabel(match.label || '');
         setDraftMatchStage(match.stage);
         setDraftMatchGroup(match.groupName || '');
         setDraftBestOfWins(winsReq);
         setDraftLegs(existingLegs);
-        setQuickResultOnly(hasNoSeries);
         setShowMatchRosterEditor(startInRosterEditor || isEmptyOrSingle);
         setEditingMatch(match);
     };
@@ -520,32 +520,66 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                 toast('Maximum 3 tireurs par match', { icon: 'ℹ️' });
                 return prev;
             }
-            const added = createMatchParticipant(cid, contest.shotsPerMatch);
-            return autoRankParticipants([...prev, added]);
+            const added: ShootingMatchParticipant = {
+                ...createMatchParticipant(cid, contest.shotsPerMatch),
+                series: [],
+                totalHits: 0,
+                totalSpares: 0,
+                rank: undefined,
+            };
+            return [...prev, added];
         });
     };
 
-    const updateSeries = (pIdx: number, sIdx: number, patch: Partial<{ hits: number; spares: number }>) => {
+    const setParticipantWeaponNumber = (pIdx: number, num: 1 | 2 | 3) => {
         setDraftParticipants(prev => {
-            const next = prev.map((p, i) => {
-                if (i !== pIdx) return p;
-                const series = p.series.map((s, j) => (j === sIdx ? { ...s, ...patch } : s));
-                return recomputeParticipantTotals({ ...p, series });
+            const oldNum = prev[pIdx]?.weaponNumber;
+            return prev.map((p, i) => {
+                if (i === pIdx) return { ...p, weaponNumber: num };
+                // Smart auto-swap if another shooter already holds this gun number
+                if (p.weaponNumber === num) return { ...p, weaponNumber: oldNum };
+                return p;
             });
-            return autoRankParticipants(next);
         });
     };
 
     const setManualRank = (pIdx: number, rank: number) => {
         setDraftParticipants(prev => {
-            const next = prev.map((p, i) => ({ ...p, rank: i === pIdx ? rank : p.rank }));
-            const targetOldRank = prev[pIdx].rank;
-            if (targetOldRank && targetOldRank !== rank) {
-                const otherIdx = prev.findIndex((p, i) => i !== pIdx && p.rank === rank);
-                if (otherIdx !== -1) next[otherIdx] = { ...next[otherIdx], rank: targetOldRank };
+            if (prev.length === 2) {
+                const otherRank = rank === 1 ? 2 : 1;
+                return prev.map((p, i) => ({ ...p, rank: i === pIdx ? rank : otherRank }));
+            }
+
+            const targetOldRank = prev[pIdx]?.rank;
+            const next = prev.map((p, i) => {
+                if (i === pIdx) return { ...p, rank };
+                if (p.rank === rank) return { ...p, rank: targetOldRank };
+                return p;
+            });
+
+            // For 3-player triels: if exactly 2 distinct ranks among {1,2,3} are set, auto-fill the 3rd!
+            if (next.length === 3) {
+                const assigned = next.filter(p => p.rank === 1 || p.rank === 2 || p.rank === 3);
+                const unassignedIdx = next.findIndex(p => !p.rank);
+                if (assigned.length === 2 && unassignedIdx !== -1) {
+                    const used = new Set(assigned.map(p => p.rank!));
+                    const missing = ([1, 2, 3] as const).find(r => !used.has(r));
+                    if (missing) {
+                        next[unassignedIdx] = { ...next[unassignedIdx], rank: missing };
+                    }
+                }
             }
             return next;
         });
+    };
+
+    const setRelayWinningTeam = (teamId: number) => {
+        setDraftParticipants(prev =>
+            prev.map(p => ({
+                ...p,
+                rank: p.teamId === teamId ? 1 : 2,
+            }))
+        );
     };
 
     const syncBracketFromDB = async (showToast = false) => {
@@ -623,35 +657,26 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         legs: ShootingMatchLeg[]
     ): ShootingMatchParticipant[] => {
         const legWinsMap = new Map<number, number>();
-        const allSeriesMap = new Map<number, { hits: number; spares: number }[]>();
+        const lastGunMap = new Map<number, 1 | 2 | 3>();
         legs.forEach(leg => {
             if (leg.winnerId !== undefined) {
                 legWinsMap.set(leg.winnerId, (legWinsMap.get(leg.winnerId) || 0) + 1);
             }
             leg.participants.forEach(lp => {
-                const cur = allSeriesMap.get(lp.competitorId) || [];
-                allSeriesMap.set(lp.competitorId, [...cur, ...(lp.series || [])]);
+                if (lp.weaponNumber) lastGunMap.set(lp.competitorId, lp.weaponNumber);
             });
         });
 
-        const merged = baseParticipants.map(bp => {
-            const series = allSeriesMap.get(bp.competitorId) || [];
-            const totalHits = series.reduce((acc, s) => acc + s.hits, 0);
-            const totalSpares = series.reduce((acc, s) => acc + s.spares, 0);
-            return {
-                ...bp,
-                series,
-                totalHits,
-                totalSpares,
-                legsWon: legWinsMap.get(bp.competitorId) || 0,
-            };
-        });
+        const merged = baseParticipants.map(bp => ({
+            ...bp,
+            series: [],
+            totalHits: 0,
+            totalSpares: 0,
+            weaponNumber: lastGunMap.get(bp.competitorId) ?? bp.weaponNumber,
+            legsWon: legWinsMap.get(bp.competitorId) || 0,
+        }));
 
-        const sorted = [...merged].sort((a, b) => {
-            if ((b.legsWon || 0) !== (a.legsWon || 0)) return (b.legsWon || 0) - (a.legsWon || 0);
-            if (b.totalHits !== a.totalHits) return b.totalHits - a.totalHits;
-            return a.totalSpares - b.totalSpares;
-        });
+        const sorted = [...merged].sort((a, b) => (b.legsWon || 0) - (a.legsWon || 0));
         const rankMap = new Map<number, number>();
         sorted.forEach((p, idx) => rankMap.set(p.competitorId, idx + 1));
 
@@ -670,7 +695,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         });
         setDraftLegs(remainingLegs);
         setDraftParticipants(
-            aggregated.map(p => ({ ...p, series: createDefaultSeries(contest.shotsPerMatch) }))
+            aggregated.map(p => ({ ...p, series: [], totalHits: 0, totalSpares: 0, rank: undefined }))
         );
         toast('Dernière manche annulée', { icon: '↩️' });
     };
@@ -682,14 +707,40 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             return;
         }
 
-        const normalizedLeg = quickResultOnly
-            ? draftParticipants.map(p => ({
-                  ...p,
-                  series: [],
-                  totalHits: 0,
-                  totalSpares: 0,
-              }))
-            : draftParticipants.map(recomputeParticipantTotals);
+        if (contest.format !== 'relay') {
+            const missingGun = draftParticipants.find(p => !p.weaponNumber);
+            if (missingGun) {
+                toast.error(
+                    `Choisissez le n° de ${contest.weapon === 'pistol' ? 'pistolet' : 'carabine'} (#1, #2 ou #3) pour ${getName(missingGun.competitorId)}`
+                );
+                return;
+            }
+            const hasWinner = draftParticipants.some(p => p.rank === 1);
+            if (!hasWinner) {
+                toast.error('Désignez le vainqueur du match avant de valider');
+                return;
+            }
+            if (draftParticipants.length === 3) {
+                const uniqueRanks = new Set(draftParticipants.map(p => p.rank).filter(Boolean));
+                if (uniqueRanks.size < 3) {
+                    toast.error('Attribuez l’ordre complet (1er, 2e et 3e) pour ce triel');
+                    return;
+                }
+            }
+        } else {
+            const hasWinningTeam = draftParticipants.some(p => p.rank === 1);
+            if (!hasWinningTeam) {
+                toast.error('Sélectionnez l’équipe gagnante');
+                return;
+            }
+        }
+
+        const normalizedLeg: ShootingMatchParticipant[] = draftParticipants.map(p => ({
+            ...p,
+            series: [],
+            totalHits: 0,
+            totalSpares: 0,
+        }));
 
         const isMultiLeg = koStages.includes(draftMatchStage) && draftBestOfWins > 1 && contest.format !== 'relay';
 
@@ -738,12 +789,13 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                 toast.success(`Manche ${newLeg.legNumber} gagnée par ${legWinnerId ? getName(legWinnerId) : ''} ! (${scoreStr})`, { icon: '🎯' });
                 setDraftLegs(nextLegs);
                 setDraftParticipants(
-                    autoRankParticipants(
-                        aggregatedParticipants.map(p => ({
-                            ...p,
-                            series: createDefaultSeries(contest.shotsPerMatch),
-                        }))
-                    )
+                    aggregatedParticipants.map(p => ({
+                        ...p,
+                        series: [],
+                        totalHits: 0,
+                        totalSpares: 0,
+                        rank: undefined,
+                    }))
                 );
             }
             return;
@@ -752,23 +804,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         let winnerId: number | undefined;
 
         if (contest.format === 'relay') {
-            const teamAgg = new Map<number, { hits: number; spares: number }>();
-            normalizedLeg.forEach(p => {
-                if (p.teamId === undefined) return;
-                const cur = teamAgg.get(p.teamId) || { hits: 0, spares: 0 };
-                cur.hits += p.totalHits;
-                cur.spares += p.totalSpares;
-                teamAgg.set(p.teamId, cur);
-            });
-            const sortedTeams = Array.from(teamAgg.entries()).sort((a, b) =>
-                b[1].hits !== a[1].hits ? b[1].hits - a[1].hits : a[1].spares - b[1].spares
-            );
-            winnerId = sortedTeams[0]?.[0];
-            const teamRankMap = new Map<number, number>();
-            sortedTeams.forEach(([tid], idx) => teamRankMap.set(tid, idx + 1));
-            normalizedLeg.forEach(p => {
-                if (p.teamId !== undefined) p.rank = teamRankMap.get(p.teamId);
-            });
+            const winningMember = normalizedLeg.find(p => p.rank === 1);
+            winnerId = winningMember?.teamId;
         } else {
             const sorted = [...normalizedLeg].sort((a, b) => (a.rank || 99) - (b.rank || 99));
             winnerId = sorted[0]?.competitorId;
@@ -943,7 +980,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
         await db.shootingContests.update(contestId, { status: next });
         if (next === 'finished') {
             confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
-            toast.success('Concours clôturé et points validés !', { icon: '🏆' });
+            toast.success('Concours clôturé et Elo validés !', { icon: '🏆' });
         } else {
             toast('Concours rouvert');
         }
@@ -958,7 +995,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
     };
 
     const handleCopyRecap = async () => {
-        const text = buildShootingWhatsAppRecap(contest, standings, compNameMap);
+        const text = buildShootingWhatsAppRecap(contest, standings, compNameMap, contestElo.byCompetitor);
         try {
             await navigator.clipboard.writeText(text);
             setCopied(true);
@@ -1055,9 +1092,6 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                 ) : contest.format === 'relay' && contest.teams ? (
                     <div className="space-y-2">
                         {contest.teams.map(team => {
-                            const members = m.participants.filter(p => p.teamId === team.id);
-                            const totalHits = members.reduce((s, p) => s + p.totalHits, 0);
-                            const totalSpares = members.reduce((s, p) => s + p.totalSpares, 0);
                             const isWinner = isDone && m.winnerId === team.id;
                             return (
                                 <div
@@ -1079,9 +1113,12 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                         </div>
                                     </div>
                                     {isDone && (
-                                        <div className="text-right font-mono text-xs">
-                                            <div className="font-black text-white">{totalHits} cibles</div>
-                                            <div className="text-amber-300">{totalSpares} pioche{totalSpares > 1 ? 's' : ''}</div>
+                                        <div className="text-right font-mono text-xs font-black">
+                                            {isWinner ? (
+                                                <span className="text-emerald-300">🏆 Vainqueur</span>
+                                            ) : (
+                                                <span className="text-slate-500">Défaite</span>
+                                            )}
                                         </div>
                                     )}
                                 </div>
@@ -1092,10 +1129,9 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                     <div className="space-y-1.5">
                         {m.participants.map(p => {
                             const isWinner = isDone && (p.rank === 1 || m.winnerId === p.competitorId);
-                            const hasSeries = p.series && p.series.length > 0;
-                            const acc = computeShotAccuracy(p.totalHits, p.totalSpares);
                             const hDelay = relHandicaps[p.competitorId] || 0;
                             const legsWon = p.legsWon || 0;
+                            const mDelta = m.id !== undefined ? contestElo.byMatchId.get(m.id)?.[p.competitorId] : undefined;
                             return (
                                 <div
                                     key={p.competitorId}
@@ -1113,6 +1149,14 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                             </span>
                                         )}
                                         <span className="truncate">{getName(p.competitorId)}</span>
+                                        {p.weaponNumber && (
+                                            <span
+                                                className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-400/30 shrink-0"
+                                                title={`${contest.weapon === 'pistol' ? 'Pistolet' : 'Carabine'} n°${p.weaponNumber}`}
+                                            >
+                                                #{p.weaponNumber}
+                                            </span>
+                                        )}
                                         {hDelay > 0 && !isDone && (
                                             <span className="text-[10px] font-mono font-black px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-400/35 shrink-0">
                                                 +{hDelay}s
@@ -1135,18 +1179,19 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                                 <span className="ml-0.5">{legsWon}</span>
                                             </span>
                                         )}
-                                        {isDone && !isBye && hasSeries && (
-                                            <>
-                                                <span className="text-emerald-300 font-bold">
-                                                    {p.totalHits}/{p.series.length * 5}
-                                                </span>
-                                                <span className="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 font-bold">
-                                                    +{p.totalSpares}p
-                                                </span>
-                                                <span className="text-slate-400 hidden sm:inline">{acc.toFixed(0)}%</span>
-                                            </>
+                                        {mDelta !== undefined && !isBye && (
+                                            <span
+                                                className={clsx(
+                                                    'px-1.5 py-0.5 rounded font-black text-[11px] border',
+                                                    mDelta >= 0
+                                                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-400/35'
+                                                        : 'bg-rose-500/15 text-rose-300 border-rose-400/35'
+                                                )}
+                                            >
+                                                {mDelta >= 0 ? `+${mDelta}` : mDelta} Elo
+                                            </span>
                                         )}
-                                        {isDone && !isBye && !hasSeries && winsReq === 1 && (
+                                        {isDone && !isBye && mDelta === undefined && winsReq === 1 && (
                                             <span className="text-[11px] font-bold text-slate-400">
                                                 {isWinner ? 'Vainqueur' : `${p.rank || 2}e`}
                                             </span>
@@ -1189,6 +1234,8 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                     contest={contest}
                     matches={matches || []}
                     standings={standings}
+                    eloDeltas={contestElo.byCompetitor}
+                    matchEloDeltas={contestElo.byMatchId}
                     getName={getName}
                     readOnly={readOnly}
                     onOpenMatch={m => {
@@ -1246,9 +1293,12 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                 {contest.location && <span>📍 {contest.location}</span>}
                                 <span>👥 {contest.participantIds.length} tireurs</span>
                                 <span>
-                                    🎯 {contest.shotsPerMatch} tirs ({Math.round(contest.shotsPerMatch / 5)} séries de 5 + pioches)
+                                    🎯 {contest.shotsPerMatch} tirs ({Math.round(contest.shotsPerMatch / 5)} séries de 5)
                                 </span>
                                 <span>⚔️ {contest.playersPerMatch} tireurs/série</span>
+                                <span className="px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-300 border border-amber-400/30 font-mono font-bold">
+                                    Elo ×{getPrestigeEloMultiplier(contest.prestige).toFixed(2)}
+                                </span>
                                 {contest.doubleRoundRobin && (
                                     <span className="px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-400/30 font-bold">
                                         🔄 Aller-Retour
@@ -1288,7 +1338,13 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                 <button
                                     type="button"
                                     onClick={() => {
-                                        downloadShootingBracketPng(contest, matches || [], standings, compNameMap);
+                                        downloadShootingBracketPng(
+                                            contest,
+                                            matches || [],
+                                            standings,
+                                            compNameMap,
+                                            contestElo.byCompetitor
+                                        );
                                         toast.success('Tableau PNG téléchargé !');
                                     }}
                                     className="px-3.5 py-2 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/35 text-xs font-black text-cyan-200 inline-flex items-center gap-1.5 cursor-pointer"
@@ -1356,41 +1412,54 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                 </div>
             </div>
 
-            {/* Podium Strip */}
+            {/* Podium Strip (with Live / Final Elo Delta) */}
             {standings.length > 0 && (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                    {standings.slice(0, 3).map((s, idx) => (
-                        <div
-                            key={`${s.competitorId}-${idx}`}
-                            className={clsx(
-                                'glass-panel p-4 rounded-2xl border flex items-center justify-between gap-3',
-                                idx === 0
-                                    ? 'border-yellow-400/50 bg-yellow-500/10'
-                                    : idx === 1
-                                        ? 'border-slate-400/40 bg-slate-500/10'
-                                        : 'border-orange-500/40 bg-orange-500/10'
-                            )}
-                        >
-                            <div className="flex items-center gap-3">
-                                <span className="text-2xl">{idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</span>
-                                <div>
-                                    <div className="font-black text-white text-lg">
-                                        {getName(s.competitorId)}
-                                        {s.teamName && <span className="text-xs text-slate-400 ml-1.5">({s.teamName})</span>}
-                                    </div>
-                                    <div className="text-xs text-slate-400">
-                                        {s.stageReached} • {s.wins}V/{s.played}
-                                        {s.accuracy > 0 && ` • 🎯 ${s.accuracy.toFixed(0)}%`}
+                    {standings.slice(0, 3).map((s, idx) => {
+                        const ed = contestElo.byCompetitor.get(s.competitorId);
+                        const ratio = s.played > 0 ? Math.round((s.wins / s.played) * 100) : 0;
+                        return (
+                            <div
+                                key={`${s.competitorId}-${idx}`}
+                                className={clsx(
+                                    'glass-panel p-4 rounded-2xl border flex items-center justify-between gap-3',
+                                    idx === 0
+                                        ? 'border-yellow-400/50 bg-yellow-500/10'
+                                        : idx === 1
+                                            ? 'border-slate-400/40 bg-slate-500/10'
+                                            : 'border-orange-500/40 bg-orange-500/10'
+                                )}
+                            >
+                                <div className="flex items-center gap-3 min-w-0">
+                                    <span className="text-2xl">{idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</span>
+                                    <div className="min-w-0">
+                                        <div className="font-black text-white text-lg truncate">
+                                            {getName(s.competitorId)}
+                                            {s.teamName && <span className="text-xs text-slate-400 ml-1.5">({s.teamName})</span>}
+                                        </div>
+                                        <div className="text-xs text-slate-400">
+                                            {s.stageReached} • {s.wins}V-{s.losses}D ({ratio}%)
+                                        </div>
                                     </div>
                                 </div>
+                                {ed && (
+                                    <div className="text-right font-mono shrink-0">
+                                        <div className="text-sm font-black text-amber-300">Elo {ed.eloAfter}</div>
+                                        <span
+                                            className={clsx(
+                                                'inline-block px-2 py-0.5 rounded-lg text-[11px] font-black border',
+                                                ed.delta >= 0
+                                                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                                                    : 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                                            )}
+                                        >
+                                            {ed.delta >= 0 ? `+${ed.delta}` : ed.delta} Elo
+                                        </span>
+                                    </div>
+                                )}
                             </div>
-                            {s.prestigePoints > 0 && (
-                                <span className="px-2.5 py-1 rounded-xl bg-yellow-500/20 border border-yellow-400/40 text-yellow-300 font-mono font-black text-xs shrink-0">
-                                    +{s.prestigePoints} pts
-                                </span>
-                            )}
-                        </div>
-                    ))}
+                        );
+                    })}
                 </div>
             )}
 
@@ -1517,37 +1586,54 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                                     <th className="p-2.5">Tireur</th>
                                                     <th className="p-2.5 text-center">J</th>
                                                     <th className="p-2.5 text-center">V-D</th>
-                                                    <th className="p-2.5 text-right">Pts</th>
-                                                    <th className="p-2.5 text-right">Préc.</th>
-                                                    <th className="p-2.5 text-right">Pioches/s</th>
+                                                    <th className="p-2.5 text-right">Ratio</th>
+                                                    <th className="p-2.5 text-right">Elo (±)</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-white/5">
-                                                {gStandings.map((row, idx) => (
-                                                    <tr
-                                                        key={row.competitorId}
-                                                        className={clsx(idx < 2 && 'bg-emerald-500/[0.06]')}
-                                                    >
-                                                        <td className="p-2.5 font-mono font-bold text-slate-400">{idx + 1}</td>
-                                                        <td className="p-2.5 font-bold text-white">{getName(row.competitorId)}</td>
-                                                        <td className="p-2.5 text-center font-mono text-slate-400">{row.played}</td>
-                                                        <td className="p-2.5 text-center font-mono">
-                                                            <span className="text-emerald-400 font-bold">{row.wins}</span>-
-                                                            <span className="text-rose-400">{row.losses}</span>
-                                                        </td>
-                                                        <td className="p-2.5 text-right font-mono font-black text-amber-300">
-                                                            {row.poolPoints}
-                                                        </td>
-                                                        <td className="p-2.5 text-right font-mono text-emerald-300">
-                                                            {row.seriesCount > 0 ? `${row.accuracy.toFixed(0)}%` : '-'}
-                                                        </td>
-                                                        <td className="p-2.5 text-right font-mono text-slate-300">
-                                                            {row.seriesCount > 0 ? row.avgSparesPerSeries.toFixed(1) : '-'}
-                                                        </td>
-                                                    </tr>
-                                                ))}
+                                                {gStandings.map((row, idx) => {
+                                                    const ratio = row.played > 0 ? Math.round((row.wins / row.played) * 100) : 0;
+                                                    const ed = contestElo.byCompetitor.get(row.competitorId);
+                                                    return (
+                                                        <tr
+                                                            key={row.competitorId}
+                                                            className={clsx(idx < 2 && 'bg-emerald-500/[0.06]')}
+                                                        >
+                                                            <td className="p-2.5 font-mono font-bold text-slate-400">{idx + 1}</td>
+                                                            <td className="p-2.5 font-bold text-white">{getName(row.competitorId)}</td>
+                                                            <td className="p-2.5 text-center font-mono text-slate-400">{row.played}</td>
+                                                            <td className="p-2.5 text-center font-mono">
+                                                                <span className="text-emerald-400 font-bold">{row.wins}</span>-
+                                                                <span className="text-rose-400">{row.losses}</span>
+                                                            </td>
+                                                            <td className="p-2.5 text-right font-mono font-bold text-slate-200">
+                                                                {row.played > 0 ? `${ratio}%` : '—'}
+                                                            </td>
+                                                            <td className="p-2.5 text-right font-mono">
+                                                                {ed ? (
+                                                                    <span className="inline-flex items-center gap-1">
+                                                                        <span className="font-bold text-amber-300">{ed.eloAfter}</span>
+                                                                        <span
+                                                                            className={clsx(
+                                                                                'font-black',
+                                                                                ed.delta >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                                                            )}
+                                                                        >
+                                                                            ({ed.delta >= 0 ? `+${ed.delta}` : ed.delta})
+                                                                        </span>
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="text-slate-500">—</span>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
                                             </tbody>
                                         </table>
+                                        <div className="px-3 py-1.5 text-[10px] text-slate-500 border-t border-white/5">
+                                            Égalité de victoires : confrontation directe, puis résultat du dernier match.
+                                        </div>
                                     </div>
 
                                     {/* Pool Match Cards */}
@@ -1663,7 +1749,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             )}
 
             {/* ================================================================= */}
-            {/* CONTEST STANDINGS TABLE                                           */}
+            {/* CONTEST STANDINGS TABLE (PURE ELO + LIVE DELTA)                   */}
             {/* ================================================================= */}
             {currentTab === 'standings' && (
                 <div className="glass-panel rounded-3xl border border-white/10 overflow-x-auto">
@@ -1672,50 +1758,86 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                             Aucun match terminé pour le moment.
                         </div>
                     ) : (
-                        <table className="w-full text-left border-collapse text-sm">
-                            <thead className="bg-white/5 text-[11px] uppercase tracking-wider text-slate-400">
-                                <tr>
-                                    <th className="p-4">#</th>
-                                    <th className="p-4">Tireur</th>
-                                    <th className="p-4">Parcours</th>
-                                    <th className="p-4 text-center">V - D</th>
-                                    <th className="p-4 text-right">Précision</th>
-                                    <th className="p-4 text-right">Pioches/Série</th>
-                                    <th className="p-4 text-right">5/5</th>
-                                    <th className="p-4 text-right">Pts Prestige</th>
-                                </tr>
-                            </thead>
-                            <tbody className="divide-y divide-white/5">
-                                {standings.map((row, idx) => (
-                                    <tr key={`${row.competitorId}-${idx}`} className="hover:bg-white/5">
-                                        <td className="p-4 font-mono font-black text-slate-400">
-                                            {row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : `#${row.rank}`}
-                                        </td>
-                                        <td className="p-4 font-black text-white">
-                                            {getName(row.competitorId)}
-                                            {row.teamName && <span className="text-xs text-slate-400 ml-2">({row.teamName})</span>}
-                                        </td>
-                                        <td className="p-4 text-xs font-bold text-amber-300">{row.stageReached}</td>
-                                        <td className="p-4 text-center font-mono">
-                                            <span className="text-emerald-400 font-bold">{row.wins}V</span>-
-                                            <span className="text-rose-400">{row.losses}D</span>
-                                        </td>
-                                        <td className="p-4 text-right font-mono font-bold text-emerald-300">
-                                            {row.accuracy > 0 ? `${row.accuracy.toFixed(1)}%` : '-'}
-                                        </td>
-                                        <td className="p-4 text-right font-mono text-slate-200">
-                                            {row.accuracy > 0 ? row.avgSparesPerSeries.toFixed(2) : '-'}
-                                        </td>
-                                        <td className="p-4 text-right font-mono text-cyan-300 font-bold">
-                                            {row.perfectSeries}
-                                        </td>
-                                        <td className="p-4 text-right font-mono font-black text-yellow-300">
-                                            {row.prestigePoints > 0 ? `+${row.prestigePoints}` : '0'}
-                                        </td>
+                        <>
+                            <table className="w-full text-left border-collapse text-sm">
+                                <thead className="bg-white/5 text-[11px] uppercase tracking-wider text-slate-400">
+                                    <tr>
+                                        <th className="p-4">#</th>
+                                        <th className="p-4">Tireur</th>
+                                        <th className="p-4">Parcours</th>
+                                        <th className="p-4 text-center">V - D</th>
+                                        <th className="p-4 text-right">Ratio</th>
+                                        <th className="p-4 text-right">Elo Avant → Après</th>
+                                        <th className="p-4 text-right">Gain / Perte Elo</th>
                                     </tr>
-                                ))}
-                            </tbody>
-                        </table>
+                                </thead>
+                                <tbody className="divide-y divide-white/5">
+                                    {standings.map((row, idx) => {
+                                        const ed = contestElo.byCompetitor.get(row.competitorId);
+                                        const ratio = row.played > 0 ? Math.round((row.wins / row.played) * 100) : 0;
+                                        return (
+                                            <tr key={`${row.competitorId}-${idx}`} className="hover:bg-white/5">
+                                                <td className="p-4 font-mono font-black text-slate-400">
+                                                    {row.rank === 1 ? '🥇' : row.rank === 2 ? '🥈' : row.rank === 3 ? '🥉' : `#${row.rank}`}
+                                                </td>
+                                                <td className="p-4 font-black text-white">
+                                                    <span>{getName(row.competitorId)}</span>
+                                                    {row.teamName && <span className="text-xs text-slate-400 ml-2">({row.teamName})</span>}
+                                                    {ed?.isDebut && (
+                                                        <span className="ml-2 px-1.5 py-0.5 rounded bg-cyan-500/15 border border-cyan-400/35 text-[10px] font-bold text-cyan-200">
+                                                            1re compète
+                                                        </span>
+                                                    )}
+                                                </td>
+                                                <td className="p-4 text-xs font-bold text-amber-300">{row.stageReached}</td>
+                                                <td className="p-4 text-center font-mono">
+                                                    <span className="text-emerald-400 font-bold">{row.wins}V</span>-
+                                                    <span className="text-rose-400">{row.losses}D</span>
+                                                </td>
+                                                <td className="p-4 text-right font-mono font-bold text-slate-200">
+                                                    {row.played > 0 ? `${ratio}%` : '—'}
+                                                </td>
+                                                <td className="p-4 text-right font-mono text-xs">
+                                                    {ed ? (
+                                                        <span>
+                                                            <span className="text-slate-400">{ed.eloBefore}</span>
+                                                            <span className="text-slate-600 mx-1.5">→</span>
+                                                            <span className="text-amber-300 font-black text-sm">{ed.eloAfter}</span>
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-slate-500">Non classé</span>
+                                                    )}
+                                                </td>
+                                                <td className="p-4 text-right font-mono">
+                                                    {ed ? (
+                                                        <span
+                                                            className={clsx(
+                                                                'inline-block px-2.5 py-1 rounded-xl font-black text-xs border',
+                                                                ed.delta > 0
+                                                                    ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-300'
+                                                                    : ed.delta < 0
+                                                                        ? 'bg-rose-500/20 border-rose-400/40 text-rose-300'
+                                                                        : 'bg-slate-800 border-white/10 text-slate-300'
+                                                            )}
+                                                        >
+                                                            {ed.delta > 0 ? `+${ed.delta}` : ed.delta} Elo
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-slate-500">—</span>
+                                                    )}
+                                                </td>
+                                            </tr>
+                                        );
+                                    })}
+                                </tbody>
+                            </table>
+                            <div className="px-4 py-2.5 text-xs text-slate-500 border-t border-white/10 flex flex-wrap items-center justify-between gap-2">
+                                <span>
+                                    Évolution Elo calculée en direct manche par manche (coeff. prestige ×{getPrestigeEloMultiplier(contest.prestige).toFixed(2)}).
+                                </span>
+                                <span>Égalité : confrontation directe → dernier match.</span>
+                            </div>
+                        </>
                     )}
                 </div>
             )}
@@ -1950,191 +2072,189 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                 })()
                             )}
 
-                            {/* Quick Winner-only toggle (perfect for entering past contests!) */}
-                            {!showMatchRosterEditor && contest.format !== 'relay' && draftParticipants.length >= 2 && (
-                                <label className="flex items-center justify-between gap-3 p-3 rounded-2xl bg-white/5 border border-white/10 cursor-pointer">
-                                    <div>
-                                        <div className="text-xs font-black text-white">
-                                            ⚡ Saisie rapide (vainqueur / ordre seul, sans détail cibles & pioches)
-                                        </div>
-                                        <div className="text-[11px] text-slate-400">
-                                            Idéal pour saisir un ancien tournoi dont tu connais les gagnants sans le détail exact des balles de pioche.
-                                        </div>
-                                    </div>
-                                    <input
-                                        type="checkbox"
-                                        checked={quickResultOnly}
-                                        onChange={e => setQuickResultOnly(e.target.checked)}
-                                        className="w-5 h-5 accent-amber-500 cursor-pointer"
-                                    />
-                                </label>
-                            )}
-
-                            {/* Participants & Target Scoring */}
+                            {/* Participants: Carabine #1/#2/#3 + Winner / Order Picker */}
                             {draftParticipants.length < 2 ? (
                                 <div className="p-6 text-center text-slate-400 text-sm bg-slate-950/40 rounded-2xl border border-white/5">
                                     Sélectionnez au moins 2 tireurs ci-dessus pour saisir ce match.
                                 </div>
+                            ) : contest.format === 'relay' && contest.teams ? (
+                                <div className="space-y-3">
+                                    <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+                                        🏆 Cliquez sur l&apos;équipe gagnante de cette manche :
+                                    </div>
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                        {contest.teams.map(team => {
+                                            const isTeamWin = draftParticipants.some(
+                                                p => p.teamId === team.id && p.rank === 1
+                                            );
+                                            return (
+                                                <button
+                                                    key={team.id}
+                                                    type="button"
+                                                    onClick={() => setRelayWinningTeam(team.id)}
+                                                    className={clsx(
+                                                        'p-5 rounded-2xl border text-left transition-all cursor-pointer space-y-2',
+                                                        isTeamWin
+                                                            ? 'bg-emerald-500/20 border-emerald-400 ring-2 ring-emerald-400/30'
+                                                            : 'bg-slate-950/70 border-white/10 hover:border-amber-400/50'
+                                                    )}
+                                                >
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="text-lg font-black text-white">{team.name}</span>
+                                                        {isTeamWin && (
+                                                            <span className="px-2.5 py-1 rounded-full bg-emerald-400 text-slate-950 text-xs font-black">
+                                                                🏆 VAINQUEUR
+                                                            </span>
+                                                        )}
+                                                    </div>
+                                                    <div className="text-xs text-slate-400">
+                                                        {team.memberIds.map(cid => getName(cid)).join(' • ')}
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
                             ) : (
-                                <div
-                                    className={clsx(
-                                        'grid gap-4',
-                                        draftParticipants.length === 2
-                                            ? 'grid-cols-1 md:grid-cols-2'
-                                            : 'grid-cols-1 md:grid-cols-3'
-                                    )}
-                                >
-                                    {draftParticipants.map((p, pIdx) => {
-                                        const acc = computeShotAccuracy(p.totalHits, p.totalSpares);
-                                        const team = contest.teams?.find(t => t.id === p.teamId);
+                                <div className="space-y-3">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                                        <span>
+                                            1. Choisis le n° de <strong className="text-cyan-300">{contest.weapon === 'pistol' ? 'pistolet' : 'carabine'} (#1, #2 ou #3)</strong> de chaque tireur
+                                        </span>
+                                        <span>
+                                            2. Désigne le <strong className="text-amber-300">{draftParticipants.length === 3 ? 'classement (1er / 2e / 3e)' : 'vainqueur'}</strong>
+                                        </span>
+                                    </div>
 
-                                        return (
-                                            <div
-                                                key={`${p.competitorId}-${pIdx}`}
-                                                className={clsx(
-                                                    'p-4 rounded-2xl border space-y-4',
-                                                    p.rank === 1
-                                                        ? 'bg-emerald-500/[0.08] border-emerald-400/40'
-                                                        : 'bg-slate-950/60 border-white/10'
-                                                )}
-                                            >
-                                                <div className="flex items-center justify-between gap-2">
-                                                    <div>
-                                                        <div className="font-black text-lg text-white flex items-center gap-2">
-                                                            <span>{getName(p.competitorId)}</span>
-                                                            {team && (
-                                                                <span className="text-[10px] px-2 py-0.5 rounded bg-purple-500/20 text-purple-300">
-                                                                    {team.name}
-                                                                </span>
-                                                            )}
-                                                        </div>
-                                                        {!quickResultOnly && (
-                                                            <div className="text-xs font-mono text-slate-400">
-                                                                {p.totalHits}/{p.series.length * 5} cibles • {p.totalSpares} pioche{p.totalSpares > 1 ? 's' : ''} • {acc.toFixed(0)}%
+                                    <div
+                                        className={clsx(
+                                            'grid gap-4',
+                                            draftParticipants.length === 2
+                                                ? 'grid-cols-1 md:grid-cols-2'
+                                                : 'grid-cols-1 md:grid-cols-3'
+                                        )}
+                                    >
+                                        {draftParticipants.map((p, pIdx) => {
+                                            const ed = contestElo.byCompetitor.get(p.competitorId);
+                                            const curElo = ed?.eloAfter ?? weaponEloMap.get(p.competitorId);
+                                            const isWin = p.rank === 1;
+
+                                            return (
+                                                <div
+                                                    key={`${p.competitorId}-${pIdx}`}
+                                                    className={clsx(
+                                                        'p-5 rounded-2xl border space-y-4 transition-all',
+                                                        isWin
+                                                            ? 'bg-emerald-500/[0.12] border-emerald-400/60 shadow-[0_0_24px_rgba(52,211,153,0.12)]'
+                                                            : 'bg-slate-950/70 border-white/10'
+                                                    )}
+                                                >
+                                                    {/* Shooter Name + Live Elo */}
+                                                    <div className="flex items-start justify-between gap-2">
+                                                        <div className="min-w-0">
+                                                            <div className="font-black text-xl text-white truncate">
+                                                                {getName(p.competitorId)}
                                                             </div>
+                                                            <div className="text-xs font-mono text-slate-400 mt-0.5">
+                                                                {curElo !== undefined ? `Elo ${curElo}` : 'Non classé (départ 1000)'}
+                                                                {ed && (
+                                                                    <span
+                                                                        className={clsx(
+                                                                            'ml-1.5 font-black',
+                                                                            ed.delta >= 0 ? 'text-emerald-400' : 'text-rose-400'
+                                                                        )}
+                                                                    >
+                                                                        ({ed.delta >= 0 ? `+${ed.delta}` : ed.delta})
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        {p.rank && (
+                                                            <span className="text-2xl shrink-0">
+                                                                {p.rank === 1 ? '🥇' : p.rank === 2 ? '🥈' : '🥉'}
+                                                            </span>
                                                         )}
                                                     </div>
 
-                                                    {contest.format !== 'relay' && (
-                                                        <div className="flex gap-1">
-                                                            {Array.from({ length: draftParticipants.length }, (_, rIdx) => rIdx + 1).map(r => (
-                                                                <button
-                                                                    key={r}
-                                                                    type="button"
-                                                                    onClick={() => setManualRank(pIdx, r)}
-                                                                    className={clsx(
-                                                                        'w-8 h-8 rounded-lg text-xs font-black border cursor-pointer transition-all',
-                                                                        p.rank === r
-                                                                            ? r === 1
-                                                                                ? 'bg-yellow-400 text-slate-950 border-yellow-300 scale-105'
-                                                                                : 'bg-slate-600 text-white border-slate-400'
-                                                                            : 'bg-slate-900 text-slate-500 border-white/10 hover:text-white'
-                                                                    )}
-                                                                    title={`Définir ${r}e place`}
-                                                                >
-                                                                    {r === 1 ? '🥇' : r === 2 ? '🥈' : '🥉'}
-                                                                </button>
-                                                            ))}
+                                                    {/* Mandatory Gun Selector (#1, #2, #3) */}
+                                                    <div className="space-y-1.5">
+                                                        <div className="flex items-center justify-between text-[11px]">
+                                                            <span className="font-black uppercase tracking-wider text-slate-400">
+                                                                {contest.weapon === 'pistol' ? '🔫 Pistolet utilisé' : '🎯 Carabine utilisée'}
+                                                            </span>
+                                                            {!p.weaponNumber && (
+                                                                <span className="text-rose-400 font-bold">Obligatoire</span>
+                                                            )}
+                                                        </div>
+                                                        <div className="grid grid-cols-3 gap-2">
+                                                            {([1, 2, 3] as const).map(num => {
+                                                                const selected = p.weaponNumber === num;
+                                                                return (
+                                                                    <button
+                                                                        key={num}
+                                                                        type="button"
+                                                                        onClick={() => setParticipantWeaponNumber(pIdx, num)}
+                                                                        className={clsx(
+                                                                            'py-2.5 rounded-xl font-mono font-black text-sm border transition-all cursor-pointer',
+                                                                            selected
+                                                                                ? 'bg-cyan-400 text-slate-950 border-cyan-200 shadow-lg shadow-cyan-500/20 scale-[1.03]'
+                                                                                : 'bg-slate-900 text-slate-300 border-white/10 hover:border-cyan-400/50 hover:text-white'
+                                                                        )}
+                                                                    >
+                                                                        #{num}
+                                                                    </button>
+                                                                );
+                                                            })}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Winner / Rank Selector */}
+                                                    {draftParticipants.length === 2 ? (
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => setManualRank(pIdx, 1)}
+                                                            className={clsx(
+                                                                'w-full py-3.5 rounded-xl font-black text-sm border transition-all cursor-pointer flex items-center justify-center gap-2',
+                                                                isWin
+                                                                    ? 'bg-gradient-to-r from-emerald-400 to-cyan-400 text-slate-950 border-emerald-200 shadow-lg'
+                                                                    : 'bg-white/5 hover:bg-emerald-500/15 text-slate-200 border-white/15 hover:border-emerald-400/50'
+                                                            )}
+                                                        >
+                                                            <Trophy className="w-4 h-4" />
+                                                            <span>{isWin ? 'VAINQUEUR ✓' : 'Désigner Vainqueur'}</span>
+                                                        </button>
+                                                    ) : (
+                                                        <div className="space-y-1.5">
+                                                            <div className="text-[11px] font-black uppercase tracking-wider text-slate-400">
+                                                                Classement du triel
+                                                            </div>
+                                                            <div className="grid grid-cols-3 gap-2">
+                                                                {([1, 2, 3] as const).map(r => (
+                                                                    <button
+                                                                        key={r}
+                                                                        type="button"
+                                                                        onClick={() => setManualRank(pIdx, r)}
+                                                                        className={clsx(
+                                                                            'py-2.5 rounded-xl text-xs font-black border cursor-pointer transition-all',
+                                                                            p.rank === r
+                                                                                ? r === 1
+                                                                                    ? 'bg-yellow-400 text-slate-950 border-yellow-200 scale-[1.03]'
+                                                                                    : r === 2
+                                                                                        ? 'bg-slate-300 text-slate-950 border-white'
+                                                                                        : 'bg-amber-600 text-white border-amber-400'
+                                                                                : 'bg-slate-900 text-slate-400 border-white/10 hover:text-white'
+                                                                        )}
+                                                                    >
+                                                                        {r === 1 ? '🥇 1er' : r === 2 ? '🥈 2e' : '🥉 3e'}
+                                                                    </button>
+                                                                ))}
+                                                            </div>
                                                         </div>
                                                     )}
                                                 </div>
-
-                                                {!quickResultOnly && (
-                                                    <div className="space-y-3">
-                                                        {p.series.map((s, sIdx) => (
-                                                            <div
-                                                                key={sIdx}
-                                                                className="p-3 rounded-xl bg-slate-900/90 border border-white/10 space-y-2.5"
-                                                            >
-                                                                <div className="flex items-center justify-between text-xs">
-                                                                    <span className="font-bold text-slate-400">
-                                                                        Série {sIdx + 1} (5 cibles)
-                                                                    </span>
-                                                                    <button
-                                                                        type="button"
-                                                                        onClick={() => updateSeries(pIdx, sIdx, { hits: 5, spares: 0 })}
-                                                                        className={clsx(
-                                                                            'px-2 py-0.5 rounded-md text-[10px] font-black inline-flex items-center gap-1 cursor-pointer',
-                                                                            s.hits === 5 && s.spares === 0
-                                                                                ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
-                                                                                : 'bg-white/5 text-slate-400 hover:text-white'
-                                                                        )}
-                                                                    >
-                                                                        <Zap className="w-3 h-3" /> 5/5 Parfait
-                                                                    </button>
-                                                                </div>
-
-                                                                <div className="flex items-center justify-between gap-2 px-1">
-                                                                    {[1, 2, 3, 4, 5].map(targetNum => {
-                                                                        const cleared = targetNum <= s.hits;
-                                                                        return (
-                                                                            <button
-                                                                                key={targetNum}
-                                                                                type="button"
-                                                                                onClick={() =>
-                                                                                    updateSeries(pIdx, sIdx, {
-                                                                                        hits: s.hits === targetNum ? targetNum - 1 : targetNum,
-                                                                                    })
-                                                                                }
-                                                                                className={clsx(
-                                                                                    'w-9 h-9 rounded-full border-2 flex items-center justify-center transition-all cursor-pointer',
-                                                                                    cleared
-                                                                                        ? 'bg-white border-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.45)] scale-105'
-                                                                                        : 'bg-slate-950 border-slate-600 hover:border-slate-400'
-                                                                                )}
-                                                                            >
-                                                                                <span
-                                                                                    className={clsx(
-                                                                                        'w-3 h-3 rounded-full',
-                                                                                        cleared ? 'bg-emerald-400' : 'bg-slate-800'
-                                                                                    )}
-                                                                                />
-                                                                            </button>
-                                                                        );
-                                                                    })}
-                                                                </div>
-
-                                                                <div className="flex items-center justify-between gap-2 pt-1">
-                                                                    <span className="text-[11px] font-bold text-amber-300">
-                                                                        Balles de pioche :
-                                                                    </span>
-                                                                    <div className="flex items-center gap-1">
-                                                                        {[0, 1, 2, 3].map(sp => (
-                                                                            <button
-                                                                                key={sp}
-                                                                                type="button"
-                                                                                onClick={() => updateSeries(pIdx, sIdx, { spares: sp })}
-                                                                                className={clsx(
-                                                                                    'w-7 h-7 rounded-lg text-xs font-mono font-black border cursor-pointer',
-                                                                                    s.spares === sp
-                                                                                        ? 'bg-amber-500 text-slate-950 border-amber-300'
-                                                                                        : 'bg-slate-800 text-slate-400 border-white/10 hover:text-white'
-                                                                                )}
-                                                                            >
-                                                                                {sp}
-                                                                            </button>
-                                                                        ))}
-                                                                        <button
-                                                                            type="button"
-                                                                            onClick={() => updateSeries(pIdx, sIdx, { spares: s.spares + 1 })}
-                                                                            className="px-2 h-7 rounded-lg text-xs font-mono font-black bg-white/10 hover:bg-white/15 text-amber-200 cursor-pointer"
-                                                                        >
-                                                                            +
-                                                                        </button>
-                                                                        {s.spares > 3 && (
-                                                                            <span className="text-xs font-mono font-black text-rose-300 ml-1">
-                                                                                ({s.spares})
-                                                                            </span>
-                                                                        )}
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        );
-                                    })}
+                                            );
+                                        })}
+                                    </div>
                                 </div>
                             )}
                         </div>

@@ -125,10 +125,24 @@ export function getPrestigeMeta(level: number) {
     return SHOOTING_PRESTIGE_LEVELS.find(p => p.level === level) || SHOOTING_PRESTIGE_LEVELS[0];
 }
 
-export function getShootingContestPoints(prestige: number, rank: number): number {
-    if (rank <= 0 || prestige <= 0) return 0;
-    const meta = getPrestigeMeta(prestige);
-    return meta.points[rank - 1] || 0;
+export function getPrestigeEloMultiplier(level: number): number {
+    if (level <= 0) return 0.8;
+    if (level === 1) return 1.0;
+    if (level === 2) return 1.15;
+    if (level === 3) return 1.3;
+    if (level === 4) return 1.45;
+    return 1.65;
+}
+
+export function getStageEloMultiplier(stage: ShootingStage): number {
+    if (stage === 'final') return 1.45;
+    if (stage === 'semi' || stage === 'third_place') return 1.25;
+    if (stage === 'quarter' || stage === 'round_of_16') return 1.15;
+    return 1.0;
+}
+
+export function getShootingContestPoints(_prestige: number, _rank: number): number {
+    return 0; // Pure Elo system — legacy prestige points disabled
 }
 
 // ============================================================================
@@ -252,14 +266,77 @@ export function computePoolStandings(
         accuracy: computeShotAccuracy(r.totalHits, r.totalSpares),
     }));
 
-    rows.sort((a, b) => {
-        if (b.poolPoints !== a.poolPoints) return b.poolPoints - a.poolPoints;
-        if (b.wins !== a.wins) return b.wins - a.wins;
-        if (a.played > 0 && b.played > 0 && Math.abs(a.avgSparesPerSeries - b.avgSparesPerSeries) > 0.001) {
-            return a.avgSparesPerSeries - b.avgSparesPerSeries;
+    // Chronologically ordered finished matches for direct Head-to-Head & Last-Match tie-breakers
+    const finishedChrono = matches
+        .filter(m => m.status === 'finished' && m.participants.length >= 2)
+        .sort((a, b) => (a.roundNumber - b.roundNumber) || ((a.id || 0) - (b.id || 0)));
+
+    const getDirectH2H = (idA: number, idB: number): { winsA: number; winsB: number; lastWinner: number | null } => {
+        let winsA = 0;
+        let winsB = 0;
+        let lastWinner: number | null = null;
+        for (const m of finishedChrono) {
+            const pA = m.participants.find(p => p.competitorId === idA);
+            const pB = m.participants.find(p => p.competitorId === idB);
+            if (!pA || !pB) continue;
+            const rA = pA.rank || (m.winnerId === idA ? 1 : m.participants.length);
+            const rB = pB.rank || (m.winnerId === idB ? 1 : m.participants.length);
+            if (rA < rB) {
+                winsA++;
+                lastWinner = idA;
+            } else if (rB < rA) {
+                winsB++;
+                lastWinner = idB;
+            }
         }
-        if (b.totalHits !== a.totalHits) return b.totalHits - a.totalHits;
-        return b.perfectSeries - a.perfectSeries;
+        return { winsA, winsB, lastWinner };
+    };
+
+    // Precompute mini-group H2H wins for multi-way ties (3+ players tied on same wins)
+    const winsGroupMap = new Map<number, number[]>();
+    rows.forEach(r => {
+        const arr = winsGroupMap.get(r.wins) || [];
+        arr.push(r.competitorId);
+        winsGroupMap.set(r.wins, arr);
+    });
+    const miniGroupWins = new Map<number, number>();
+    winsGroupMap.forEach(tiedIds => {
+        if (tiedIds.length >= 3) {
+            const tiedSet = new Set(tiedIds);
+            tiedIds.forEach(id => miniGroupWins.set(id, 0));
+            for (const m of finishedChrono) {
+                const involved = m.participants.filter(p => tiedSet.has(p.competitorId));
+                if (involved.length < 2) continue;
+                const sortedInv = [...involved].sort(
+                    (a, b) => (a.rank || (m.winnerId === a.competitorId ? 1 : 99)) - (b.rank || (m.winnerId === b.competitorId ? 1 : 99))
+                );
+                const best = sortedInv[0];
+                if (best) miniGroupWins.set(best.competitorId, (miniGroupWins.get(best.competitorId) || 0) + 1);
+            }
+        }
+    });
+
+    rows.sort((a, b) => {
+        // 1. Most wins first
+        if (b.wins !== a.wins) return b.wins - a.wins;
+        // 2. For 3-player triels, 2nd places break ties when wins are equal
+        if (b.poolPoints !== a.poolPoints) return b.poolPoints - a.poolPoints;
+        // 3. Direct Head-to-Head confrontation between the tied players
+        const h2h = getDirectH2H(a.competitorId, b.competitorId);
+        if (h2h.winsA !== h2h.winsB) return h2h.winsB - h2h.winsA;
+        // 4. If still tied in H2H wins (e.g. 1-1 in Aller-Retour), winner of the LAST direct match wins!
+        if (h2h.lastWinner !== null) {
+            return h2h.lastWinner === a.competitorId ? -1 : 1;
+        }
+        // 5. Multi-way tie mini-table H2H wins
+        const mgA = miniGroupWins.get(a.competitorId) || 0;
+        const mgB = miniGroupWins.get(b.competitorId) || 0;
+        if (mgA !== mgB) return mgB - mgA;
+        // 6. Better win ratio (fewer matches played for same wins)
+        const rateA = a.played > 0 ? a.wins / a.played : 0;
+        const rateB = b.played > 0 ? b.wins / b.played : 0;
+        if (Math.abs(rateB - rateA) > 0.0001) return rateB - rateA;
+        return a.competitorId - b.competitorId;
     });
 
     return rows;
@@ -466,8 +543,9 @@ export function computeContestStandings(
 export interface ShootingGlobalRow {
     competitorId: number;
     firstName: string;
-    totalPoints: number;
+    totalPoints: number; // Legacy field kept at 0 for backward compat
     elo: number;
+    eloDeltaFromStart: number; // elo - 1000
     contestsPlayed: number;
     titles: number;
     podiums: number;
@@ -492,6 +570,15 @@ export interface ShootingGlobalRow {
     riflePlayed: number;
     pistolWins: number;
     pistolPlayed: number;
+    byShots: Record<number, { played: number; wins: number; winRate: number }>;
+    byGun: Record<1 | 2 | 3, { played: number; wins: number }>;
+}
+
+export interface ShootingGunStatSummary {
+    gunNumber: 1 | 2 | 3;
+    played: number;
+    wins: number;
+    winRate: number;
 }
 
 export interface ShootingRecordItem {
@@ -512,16 +599,201 @@ export interface ShootingGlobalAnalytics {
     totalTargetsCleared: number;
     totalPerfectSeries: number;
     availableYears: number[];
-    eloMap: Map<number, number>;
+    availableShotCounts: number[];
+    gunStats: ShootingGunStatSummary[];
+    eloMap: Map<number, number>; // ONLY contains athletes with >= 1 played match/leg!
+}
+
+export interface ContestCompetitorEloDelta {
+    competitorId: number;
+    eloBefore: number;
+    eloAfter: number;
+    delta: number;
+    isDebut: boolean;
+    matchesCounted: number;
+}
+
+export interface ContestEloDeltaSummary {
+    byCompetitor: Map<number, ContestCompetitorEloDelta>;
+    byMatchId: Map<number, Record<number, number>>;
+}
+
+/**
+ * Helper: applies high-amplitude Elo update for a single ranked duel/triel or leg.
+ * Players with no prior Elo automatically initialize at 1000 right before their 1st match/leg.
+ */
+function applyEloStep(
+    eloStore: Map<number, number>,
+    participants: ShootingMatchParticipant[],
+    winnerId: number | undefined,
+    prestige: number,
+    stage: ShootingStage,
+    legScale = 1.0
+): Record<number, number> {
+    if (participants.length < 2) return {};
+    const sortedP = [...participants].sort((a, b) => {
+        const ra = a.rank || (winnerId === a.competitorId ? 1 : 99);
+        const rb = b.rank || (winnerId === b.competitorId ? 1 : 99);
+        return ra - rb;
+    });
+    const baseK = sortedP.length === 2 ? 52 : 34;
+    const kFactor = baseK * getPrestigeEloMultiplier(prestige) * getStageEloMultiplier(stage) * legScale;
+
+    // Ensure every participant entering this match has a starting Elo of 1000
+    sortedP.forEach(p => {
+        if (!eloStore.has(p.competitorId)) eloStore.set(p.competitorId, 1000);
+    });
+
+    const deltas: Record<number, number> = {};
+    for (let i = 0; i < sortedP.length; i++) {
+        for (let j = i + 1; j < sortedP.length; j++) {
+            const winId = sortedP[i].competitorId;
+            const loseId = sortedP[j].competitorId;
+            const rW = eloStore.get(winId) ?? 1000;
+            const rL = eloStore.get(loseId) ?? 1000;
+            const expectedW = 1 / (1 + Math.pow(10, (rL - rW) / 400));
+            const d = Math.max(1, Math.round(kFactor * (1 - expectedW)));
+            deltas[winId] = (deltas[winId] || 0) + d;
+            deltas[loseId] = (deltas[loseId] || 0) - d;
+        }
+    }
+
+    Object.entries(deltas).forEach(([cidStr, d]) => {
+        const cid = Number(cidStr);
+        eloStore.set(cid, Math.max(500, (eloStore.get(cid) ?? 1000) + d));
+    });
+
+    return deltas;
+}
+
+/**
+ * Replays all shooting contests chronologically (scoped by the target contest's weapon or all)
+ * to compute exact live & final Elo gain/loss for every athlete in `targetContestId`,
+ * plus the exact Elo delta for every finished match / in-progress BO3-BO5 match!
+ */
+export function computeContestEloDeltas(
+    targetContestId: number,
+    allContests: ShootingContest[],
+    allMatches: ShootingMatch[]
+): ContestEloDeltaSummary {
+    const byCompetitor = new Map<number, ContestCompetitorEloDelta>();
+    const byMatchId = new Map<number, Record<number, number>>();
+
+    const sortedContests = [...allContests]
+        .filter(c => c.id !== undefined)
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || (a.id! - b.id!));
+
+    const matchesByContest = new Map<number, ShootingMatch[]>();
+    allMatches.forEach(m => {
+        const arr = matchesByContest.get(m.contestId) || [];
+        arr.push(m);
+        matchesByContest.set(m.contestId, arr);
+    });
+
+    const eloStore = new Map<number, number>();
+
+    for (const contest of sortedContests) {
+        const isTarget = contest.id === targetContestId;
+        const cMatches = (matchesByContest.get(contest.id!) || [])
+            .slice()
+            .sort((a, b) => a.roundNumber - b.roundNumber || ((a.id || 0) - (b.id || 0)));
+
+        const beforeSnapshot = new Map<number, { elo: number; isDebut: boolean }>();
+        const contestMatchCounts = new Map<number, number>();
+
+        if (isTarget) {
+            contest.participantIds.forEach(cid => {
+                const hadElo = eloStore.has(cid);
+                beforeSnapshot.set(cid, { elo: eloStore.get(cid) ?? 1000, isDebut: !hadElo });
+            });
+        }
+
+        if (contest.format !== 'relay') {
+            for (const m of cMatches) {
+                const hasLegs = m.legs && m.legs.length > 0;
+                if (!hasLegs && m.status !== 'finished') continue;
+                if (m.participants.length < 2) continue;
+
+                const matchAggDelta: Record<number, number> = {};
+
+                if (hasLegs && m.legs) {
+                    const legScale = m.legs.length > 1 || (m.bestOfWinsRequired ?? 1) > 1 ? 0.7 : 1.0;
+                    for (const leg of m.legs) {
+                        const legDeltas = applyEloStep(
+                            eloStore,
+                            leg.participants,
+                            leg.winnerId,
+                            contest.prestige,
+                            m.stage,
+                            legScale
+                        );
+                        Object.entries(legDeltas).forEach(([cidStr, d]) => {
+                            const cid = Number(cidStr);
+                            matchAggDelta[cid] = (matchAggDelta[cid] || 0) + d;
+                        });
+                    }
+                    if (isTarget) {
+                        m.participants.forEach(p => {
+                            if (!beforeSnapshot.has(p.competitorId)) {
+                                beforeSnapshot.set(p.competitorId, { elo: 1000, isDebut: true });
+                            }
+                            contestMatchCounts.set(p.competitorId, (contestMatchCounts.get(p.competitorId) || 0) + m.legs!.length);
+                        });
+                    }
+                } else {
+                    const d = applyEloStep(
+                        eloStore,
+                        m.participants,
+                        m.winnerId,
+                        contest.prestige,
+                        m.stage,
+                        1.0
+                    );
+                    Object.assign(matchAggDelta, d);
+                    if (isTarget) {
+                        m.participants.forEach(p => {
+                            if (!beforeSnapshot.has(p.competitorId)) {
+                                beforeSnapshot.set(p.competitorId, { elo: 1000, isDebut: true });
+                            }
+                            contestMatchCounts.set(p.competitorId, (contestMatchCounts.get(p.competitorId) || 0) + 1);
+                        });
+                    }
+                }
+
+                if (isTarget && m.id !== undefined && Object.keys(matchAggDelta).length > 0) {
+                    byMatchId.set(m.id, matchAggDelta);
+                }
+            }
+        }
+
+        if (isTarget) {
+            contestMatchCounts.forEach((cnt, cid) => {
+                if (cnt <= 0) return;
+                const snap = beforeSnapshot.get(cid) || { elo: 1000, isDebut: true };
+                const eloAfter = eloStore.get(cid) ?? 1000;
+                byCompetitor.set(cid, {
+                    competitorId: cid,
+                    eloBefore: snap.elo,
+                    eloAfter,
+                    delta: eloAfter - snap.elo,
+                    isDebut: snap.isDebut,
+                    matchesCounted: cnt,
+                });
+            });
+            break;
+        }
+    }
+
+    return { byCompetitor, byMatchId };
 }
 
 export function computeShootingGlobalStats(
     competitors: Competitor[],
     contests: ShootingContest[],
     matches: ShootingMatch[],
-    options: { weapon?: 'all' | ShootingWeapon; year?: 'all' | number } = {}
+    options: { weapon?: 'all' | ShootingWeapon; year?: 'all' | number; shots?: 'all' | number } = {}
 ): ShootingGlobalAnalytics {
-    const { weapon = 'all', year = 'all' } = options;
+    const { weapon = 'all', year = 'all', shots = 'all' } = options;
 
     const compMap = new Map<number, string>();
     competitors.forEach(c => {
@@ -532,13 +804,18 @@ export function computeShootingGlobalStats(
         new Set(contests.map(c => new Date(c.date).getFullYear()).filter(y => !isNaN(y)))
     ).sort((a, b) => b - a);
 
+    const availableShotCounts = Array.from(
+        new Set(contests.map(c => c.shotsPerMatch).filter(s => s > 0))
+    ).sort((a, b) => a - b);
+
     const filteredContests = contests
         .filter(c => {
             if (weapon !== 'all' && c.weapon !== weapon) return false;
             if (year !== 'all' && new Date(c.date).getFullYear() !== year) return false;
+            if (shots !== 'all' && c.shotsPerMatch !== shots) return false;
             return true;
         })
-        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+        .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime() || ((a.id || 0) - (b.id || 0)));
 
     const contestMap = new Map<number, ShootingContest>();
     filteredContests.forEach(c => {
@@ -554,6 +831,13 @@ export function computeShootingGlobalStats(
     });
 
     const rowsMap = new Map<number, ShootingGlobalRow>();
+    const eloStore = new Map<number, number>();
+    const globalGunAgg: Record<1 | 2 | 3, { played: number; wins: number }> = {
+        1: { played: 0, wins: 0 },
+        2: { played: 0, wins: 0 },
+        3: { played: 0, wins: 0 },
+    };
+
     const ensureRow = (cid: number): ShootingGlobalRow => {
         let r = rowsMap.get(cid);
         if (!r) {
@@ -562,6 +846,7 @@ export function computeShootingGlobalStats(
                 firstName: compMap.get(cid) || 'Inconnu',
                 totalPoints: 0,
                 elo: 1000,
+                eloDeltaFromStart: 0,
                 contestsPlayed: 0,
                 titles: 0,
                 podiums: 0,
@@ -586,6 +871,12 @@ export function computeShootingGlobalStats(
                 riflePlayed: 0,
                 pistolWins: 0,
                 pistolPlayed: 0,
+                byShots: {},
+                byGun: {
+                    1: { played: 0, wins: 0 },
+                    2: { played: 0, wins: 0 },
+                    3: { played: 0, wins: 0 },
+                },
             };
             rowsMap.set(cid, r);
         }
@@ -597,21 +888,68 @@ export function computeShootingGlobalStats(
     let totalPerfectSeries = 0;
     const koStages: ShootingStage[] = ['round_of_16', 'quarter', 'semi', 'third_place', 'final'];
 
+    const recordParticipantResult = (
+        row: ShootingGlobalRow,
+        isWinner: boolean,
+        contest: ShootingContest,
+        stage: ShootingStage,
+        weaponNumber?: 1 | 2 | 3,
+        countKoStage = true
+    ) => {
+        row.matchesPlayed++;
+        if (contest.weapon === 'rifle') row.riflePlayed++;
+        else row.pistolPlayed++;
+
+        const sKey = contest.shotsPerMatch || 10;
+        if (!row.byShots[sKey]) row.byShots[sKey] = { played: 0, wins: 0, winRate: 0 };
+        row.byShots[sKey].played++;
+
+        if (weaponNumber === 1 || weaponNumber === 2 || weaponNumber === 3) {
+            row.byGun[weaponNumber].played++;
+            globalGunAgg[weaponNumber].played++;
+            if (isWinner) {
+                row.byGun[weaponNumber].wins++;
+                globalGunAgg[weaponNumber].wins++;
+            }
+        }
+
+        if (isWinner) {
+            row.matchWins++;
+            row.byShots[sKey].wins++;
+            if (contest.weapon === 'rifle') row.rifleWins++;
+            else row.pistolWins++;
+            row.currentStreak++;
+            if (row.currentStreak > row.bestWinStreak) row.bestWinStreak = row.currentStreak;
+        } else {
+            row.matchLosses++;
+            row.currentStreak = 0;
+        }
+
+        if (countKoStage && koStages.includes(stage)) {
+            row.koPlayed++;
+            if (isWinner) row.koWins++;
+        }
+        if (countKoStage && stage === 'final') {
+            row.finalsPlayed++;
+            if (isWinner) row.finalsWon++;
+        }
+    };
+
     // Process contests chronologically so Elo & Streaks evolve realistically
     for (const contest of filteredContests) {
-        const cMatches = (matchesByContest.get(contest.id!) || []).sort((a, b) => a.roundNumber - b.roundNumber);
+        const cMatches = (matchesByContest.get(contest.id!) || []).sort(
+            (a, b) => a.roundNumber - b.roundNumber || ((a.id || 0) - (b.id || 0))
+        );
         const standings = computeContestStandings(contest, cMatches);
 
-        // Award contest standings (points, titles, podiums)
+        // Award titles & podiums ONLY for athletes who actually played in this contest
         const countedContestPlayers = new Set<number>();
         for (const st of standings) {
+            if (st.played <= 0) continue;
             const row = ensureRow(st.competitorId);
             if (!countedContestPlayers.has(st.competitorId)) {
                 row.contestsPlayed++;
                 countedContestPlayers.add(st.competitorId);
-            }
-            if (contest.status === 'finished' || standings.length > 0) {
-                row.totalPoints += st.prestigePoints;
             }
             if (contest.status === 'finished') {
                 if (st.rank === 1) row.titles++;
@@ -619,100 +957,93 @@ export function computeShootingGlobalStats(
             }
         }
 
-        // Process finished individual matches for Elo, Streaks, Accuracy, Spares
-        const finished = cMatches.filter(m => m.status === 'finished');
-        for (const m of finished) {
-            totalFinishedMatches++;
-            const isRelay = contest.format === 'relay';
+        const isRelay = contest.format === 'relay';
 
-            for (const p of m.participants) {
-                const row = ensureRow(p.competitorId);
-                row.totalHits += p.totalHits;
-                row.totalSpares += p.totalSpares;
-                row.seriesCount += p.series.length;
-                const perf = p.series.filter(s => s.hits === 5 && s.spares === 0).length;
-                row.perfectSeries += perf;
-                totalTargetsCleared += p.totalHits;
-                totalPerfectSeries += perf;
+        for (const m of cMatches) {
+            const hasLegs = !isRelay && m.legs && m.legs.length > 0;
+            if (!hasLegs && m.status !== 'finished') continue;
+            if (m.status === 'finished') totalFinishedMatches++;
 
-                if (isRelay) continue;
-
-                const isWinner = p.rank === 1 || m.winnerId === p.competitorId;
-                row.matchesPlayed++;
-                if (contest.weapon === 'rifle') row.riflePlayed++;
-                else row.pistolPlayed++;
-
-                if (isWinner) {
-                    row.matchWins++;
-                    if (contest.weapon === 'rifle') row.rifleWins++;
-                    else row.pistolWins++;
-                    row.currentStreak++;
-                    if (row.currentStreak > row.bestWinStreak) row.bestWinStreak = row.currentStreak;
-                } else {
-                    row.matchLosses++;
-                    row.currentStreak = 0;
-                }
-
-                if (koStages.includes(m.stage)) {
-                    row.koPlayed++;
-                    if (isWinner) row.koWins++;
-                }
-                if (m.stage === 'final') {
-                    row.finalsPlayed++;
-                    if (isWinner) row.finalsWon++;
-                }
+            if (isRelay) {
+                continue;
             }
+            if (m.participants.length < 2) continue;
 
-            // Elo update for non-relay matches (supports 2-player duels & 3-player triels!)
-            if (!isRelay && m.participants.length >= 2) {
-                const sortedP = [...m.participants].sort((a, b) => (a.rank || 99) - (b.rank || 99));
-                const kFactor = sortedP.length === 2 ? 28 : 18;
-                const deltas = new Map<number, number>();
-                for (let i = 0; i < sortedP.length; i++) {
-                    for (let j = i + 1; j < sortedP.length; j++) {
-                        const winId = sortedP[i].competitorId;
-                        const loseId = sortedP[j].competitorId;
-                        const rW = ensureRow(winId).elo;
-                        const rL = ensureRow(loseId).elo;
-                        const expectedW = 1 / (1 + Math.pow(10, (rL - rW) / 400));
-                        const delta = Math.round(kFactor * (1 - expectedW));
-                        deltas.set(winId, (deltas.get(winId) || 0) + delta);
-                        deltas.set(loseId, (deltas.get(loseId) || 0) - delta);
-                    }
-                }
-                deltas.forEach((d, cid) => {
-                    ensureRow(cid).elo = Math.max(600, ensureRow(cid).elo + d);
+            if (hasLegs && m.legs) {
+                // Multi-leg BO3 / BO5 match: each played leg updates Elo & gun/shots win-rate immediately!
+                const legScale = m.legs.length > 1 || (m.bestOfWinsRequired ?? 1) > 1 ? 0.7 : 1.0;
+                m.legs.forEach((leg, lIdx) => {
+                    applyEloStep(eloStore, leg.participants, leg.winnerId, contest.prestige, m.stage, legScale);
+                    leg.participants.forEach(lp => {
+                        const row = ensureRow(lp.competitorId);
+                        const isW = lp.rank === 1 || leg.winnerId === lp.competitorId;
+                        recordParticipantResult(
+                            row,
+                            isW,
+                            contest,
+                            m.stage,
+                            lp.weaponNumber,
+                            m.status === 'finished' && lIdx === m.legs!.length - 1
+                        );
+                    });
+                });
+            } else {
+                applyEloStep(eloStore, m.participants, m.winnerId, contest.prestige, m.stage, 1.0);
+                m.participants.forEach(p => {
+                    const row = ensureRow(p.competitorId);
+                    const isW = p.rank === 1 || m.winnerId === p.competitorId;
+                    recordParticipantResult(row, isW, contest, m.stage, p.weaponNumber, true);
                 });
             }
         }
     }
 
+    // ONLY include athletes who have actually played >= 1 match/leg (no phantom 1000 Elo players!)
     const rankings = Array.from(rowsMap.values())
-        .map(r => ({
-            ...r,
-            winRate: r.matchesPlayed > 0 ? (r.matchWins / r.matchesPlayed) * 100 : 0,
-            avgSparesPerSeries: r.seriesCount > 0 ? r.totalSpares / r.seriesCount : 0,
-            accuracy: computeShotAccuracy(r.totalHits, r.totalSpares),
-            perfectSeriesRate: r.seriesCount > 0 ? (r.perfectSeries / r.seriesCount) * 100 : 0,
-        }))
+        .filter(r => r.matchesPlayed > 0)
+        .map(r => {
+            const finalElo = eloStore.get(r.competitorId) ?? 1000;
+            const byShotsFinal: Record<number, { played: number; wins: number; winRate: number }> = {};
+            Object.entries(r.byShots).forEach(([k, v]) => {
+                byShotsFinal[Number(k)] = {
+                    played: v.played,
+                    wins: v.wins,
+                    winRate: v.played > 0 ? (v.wins / v.played) * 100 : 0,
+                };
+            });
+            return {
+                ...r,
+                elo: finalElo,
+                eloDeltaFromStart: finalElo - 1000,
+                winRate: r.matchesPlayed > 0 ? (r.matchWins / r.matchesPlayed) * 100 : 0,
+                byShots: byShotsFinal,
+            };
+        })
         .sort((a, b) => {
-            if (b.totalPoints !== a.totalPoints) return b.totalPoints - a.totalPoints;
-            if (b.titles !== a.titles) return b.titles - a.titles;
             if (b.elo !== a.elo) return b.elo - a.elo;
+            if (b.titles !== a.titles) return b.titles - a.titles;
+            if (b.winRate !== a.winRate) return b.winRate - a.winRate;
             return b.matchWins - a.matchWins;
         });
 
     const eloMap = new Map<number, number>();
     rankings.forEach(r => eloMap.set(r.competitorId, r.elo));
 
-    // Build Records & Hall of Fame Highlights
+    const gunStats: ShootingGunStatSummary[] = ([1, 2, 3] as const).map(num => ({
+        gunNumber: num,
+        played: globalGunAgg[num].played,
+        wins: globalGunAgg[num].wins,
+        winRate: globalGunAgg[num].played > 0 ? (globalGunAgg[num].wins / globalGunAgg[num].played) * 100 : 0,
+    }));
+
+    // Build Records & Hall of Fame Highlights (Pure Elo, Win Ratio, Streaks, Titles, KO Clutch, Shots)
     const records: ShootingRecordItem[] = [];
 
-    const topElo = [...rankings].filter(r => r.matchesPlayed >= 2).sort((a, b) => b.elo - a.elo)[0];
+    const topElo = [...rankings].sort((a, b) => b.elo - a.elo)[0];
     if (topElo) {
         records.push({
             id: 'top-elo',
-            title: 'N°1 Elo Sniper',
+            title: 'N°1 Classement Elo',
             subtitle: `${topElo.matchWins}V - ${topElo.matchLosses}D (${topElo.winRate.toFixed(0)}%)`,
             value: `${topElo.elo} Elo`,
             competitorId: topElo.competitorId,
@@ -721,15 +1052,17 @@ export function computeShootingGlobalStats(
         });
     }
 
-    const topAccuracy = [...rankings].filter(r => r.seriesCount >= 3).sort((a, b) => b.accuracy - a.accuracy)[0];
-    if (topAccuracy) {
+    const topWinRate = [...rankings]
+        .filter(r => r.matchesPlayed >= 3)
+        .sort((a, b) => b.winRate - a.winRate || b.matchWins - a.matchWins)[0];
+    if (topWinRate) {
         records.push({
-            id: 'top-acc',
-            title: "Sniper d'Or (Précision)",
-            subtitle: `${topAccuracy.avgSparesPerSeries.toFixed(2)} pioche/série`,
-            value: `${topAccuracy.accuracy.toFixed(1)}%`,
-            competitorId: topAccuracy.competitorId,
-            firstName: topAccuracy.firstName,
+            id: 'top-winrate',
+            title: 'Meilleur Ratio de Victoires',
+            subtitle: `${topWinRate.matchWins} victoires sur ${topWinRate.matchesPlayed} matchs`,
+            value: `${topWinRate.winRate.toFixed(0)}%`,
+            competitorId: topWinRate.competitorId,
+            firstName: topWinRate.firstName,
             accent: 'emerald',
         });
     }
@@ -744,19 +1077,6 @@ export function computeShootingGlobalStats(
             competitorId: topStreak.competitorId,
             firstName: topStreak.firstName,
             accent: 'rose',
-        });
-    }
-
-    const topPerfect = [...rankings].filter(r => r.perfectSeries >= 1).sort((a, b) => b.perfectSeries - a.perfectSeries)[0];
-    if (topPerfect) {
-        records.push({
-            id: 'top-perfect',
-            title: 'Roi du Zéro Pioche',
-            subtitle: `${topPerfect.perfectSeriesRate.toFixed(0)}% de séries 5/5`,
-            value: `${topPerfect.perfectSeries} × 5/5`,
-            competitorId: topPerfect.competitorId,
-            firstName: topPerfect.firstName,
-            accent: 'cyan',
         });
     }
 
@@ -788,6 +1108,22 @@ export function computeShootingGlobalStats(
         });
     }
 
+    // Best specialist in 10 or 20 shots if data exists
+    const top10 = [...rankings]
+        .filter(r => (r.byShots[10]?.played || 0) >= 2)
+        .sort((a, b) => (b.byShots[10]?.winRate || 0) - (a.byShots[10]?.winRate || 0) || (b.byShots[10]?.wins || 0) - (a.byShots[10]?.wins || 0))[0];
+    if (top10) {
+        records.push({
+            id: 'top-10',
+            title: 'Roi du 10 Tirs',
+            subtitle: `${top10.byShots[10].wins}V / ${top10.byShots[10].played} matchs en 10 tirs`,
+            value: `${top10.byShots[10].winRate.toFixed(0)}%`,
+            competitorId: top10.competitorId,
+            firstName: top10.firstName,
+            accent: 'cyan',
+        });
+    }
+
     return {
         rankings,
         records,
@@ -796,6 +1132,8 @@ export function computeShootingGlobalStats(
         totalTargetsCleared,
         totalPerfectSeries,
         availableYears,
+        availableShotCounts,
+        gunStats,
         eloMap,
     };
 }
@@ -812,14 +1150,18 @@ export interface ShootingH2HResult {
     avgSparesB: number;
     accuracyA: number;
     accuracyB: number;
+    byShots: Record<number, { total: number; winsA: number; winsB: number }>;
     history: {
         matchId: number;
         contestId: number;
         contestName: string;
         weapon: ShootingWeapon;
+        shotsPerMatch: number;
         date: Date;
         label: string;
         winnerId?: number;
+        weaponNumberA?: 1 | 2 | 3;
+        weaponNumberB?: 1 | 2 | 3;
         pA: ShootingMatchParticipant;
         pB: ShootingMatchParticipant;
     }[];
@@ -838,54 +1180,80 @@ export function computeShootingH2H(
 
     let winsA = 0;
     let winsB = 0;
-    let hitsA = 0, sparesA = 0, seriesA = 0;
-    let hitsB = 0, sparesB = 0, seriesB = 0;
+    const byShots: Record<number, { total: number; winsA: number; winsB: number }> = {};
     const history: ShootingH2HResult['history'] = [];
 
     for (const m of matches) {
-        if (m.status !== 'finished') continue;
         const contest = contestMap.get(m.contestId);
         if (!contest || contest.format === 'relay') continue;
+        const hasLegs = m.legs && m.legs.length > 0;
+        if (!hasLegs && m.status !== 'finished') continue;
 
-        const pA = m.participants.find(p => p.competitorId === idA);
-        const pB = m.participants.find(p => p.competitorId === idB);
-        if (!pA || !pB) continue;
+        const shotKey = contest.shotsPerMatch || 10;
 
-        const rA = pA.rank || (m.winnerId === idA ? 1 : 2);
-        const rB = pB.rank || (m.winnerId === idB ? 1 : 2);
-        if (rA < rB) winsA++;
-        else if (rB < rA) winsB++;
+        const processUnit = (
+            participants: ShootingMatchParticipant[],
+            winnerId: number | undefined,
+            label: string,
+            uid: number
+        ) => {
+            const pA = participants.find(p => p.competitorId === idA);
+            const pB = participants.find(p => p.competitorId === idB);
+            if (!pA || !pB) return;
 
-        hitsA += pA.totalHits;
-        sparesA += pA.totalSpares;
-        seriesA += pA.series.length;
-        hitsB += pB.totalHits;
-        sparesB += pB.totalSpares;
-        seriesB += pB.series.length;
+            const rA = pA.rank || (winnerId === idA ? 1 : 2);
+            const rB = pB.rank || (winnerId === idB ? 1 : 2);
+            if (!byShots[shotKey]) byShots[shotKey] = { total: 0, winsA: 0, winsB: 0 };
+            byShots[shotKey].total++;
+            if (rA < rB) {
+                winsA++;
+                byShots[shotKey].winsA++;
+            } else if (rB < rA) {
+                winsB++;
+                byShots[shotKey].winsB++;
+            }
 
-        history.push({
-            matchId: m.id!,
-            contestId: contest.id!,
-            contestName: contest.name,
-            weapon: contest.weapon,
-            date: new Date(contest.date),
-            label: m.label || m.groupName || 'Duel',
-            winnerId: rA < rB ? idA : rB < rA ? idB : undefined,
-            pA,
-            pB,
-        });
+            history.push({
+                matchId: uid,
+                contestId: contest.id!,
+                contestName: contest.name,
+                weapon: contest.weapon,
+                shotsPerMatch: shotKey,
+                date: new Date(contest.date),
+                label,
+                winnerId: rA < rB ? idA : rB < rA ? idB : undefined,
+                weaponNumberA: pA.weaponNumber,
+                weaponNumberB: pB.weaponNumber,
+                pA,
+                pB,
+            });
+        };
+
+        if (hasLegs && m.legs) {
+            m.legs.forEach(leg => {
+                processUnit(
+                    leg.participants,
+                    leg.winnerId,
+                    `${m.label || m.groupName || 'Match'} • M${leg.legNumber}`,
+                    (m.id || 0) * 100 + leg.legNumber
+                );
+            });
+        } else {
+            processUnit(m.participants, m.winnerId, m.label || m.groupName || 'Duel', m.id || 0);
+        }
     }
 
-    history.sort((a, b) => b.date.getTime() - a.date.getTime());
+    history.sort((a, b) => b.date.getTime() - a.date.getTime() || b.matchId - a.matchId);
 
     return {
         totalMatches: history.length,
         winsA,
         winsB,
-        avgSparesA: seriesA > 0 ? sparesA / seriesA : 0,
-        avgSparesB: seriesB > 0 ? sparesB / seriesB : 0,
-        accuracyA: computeShotAccuracy(hitsA, sparesA),
-        accuracyB: computeShotAccuracy(hitsB, sparesB),
+        avgSparesA: 0,
+        avgSparesB: 0,
+        accuracyA: 0,
+        accuracyB: 0,
+        byShots,
         history,
     };
 }
@@ -1267,11 +1635,12 @@ export function buildKnockoutQualifiersFromPools(
     return [...firsts, ...seconds].slice(0, 8);
 }
 
-/** Generate WhatsApp recap text for a shooting contest */
+/** Generate WhatsApp recap text for a shooting contest (Pure Elo + Wins) */
 export function buildShootingWhatsAppRecap(
     contest: ShootingContest,
     standings: ContestStandingRow[],
-    compNameMap: Map<number, string>
+    compNameMap: Map<number, string>,
+    eloDeltas?: Map<number, ContestCompetitorEloDelta>
 ): string {
     const weapon = SHOOTING_WEAPON_META[contest.weapon];
     const fmt = SHOOTING_FORMAT_META[contest.format];
@@ -1289,13 +1658,14 @@ export function buildShootingWhatsAppRecap(
         '',
     ];
 
-    standings.slice(0, 6).forEach((row, idx) => {
+    standings.slice(0, 8).forEach((row, idx) => {
         const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${row.rank}`;
         const name = getFirstName(compNameMap.get(row.competitorId)) || 'Inconnu';
-        const pts = row.prestigePoints > 0 ? ` (+${row.prestigePoints} pts)` : '';
-        lines.push(
-            `${medal} ${name}${pts} — ${row.wins}V/${row.played} • ${row.accuracy.toFixed(0)}% (${row.avgSparesPerSeries.toFixed(1)} pioche/série)`
-        );
+        const dInfo = eloDeltas?.get(row.competitorId);
+        const eloStr = dInfo
+            ? ` • Elo ${dInfo.eloAfter} (${dInfo.delta >= 0 ? `+${dInfo.delta}` : dInfo.delta})`
+            : '';
+        lines.push(`${medal} ${name} — ${row.wins}V/${row.played}${eloStr}`);
     });
 
     return lines.join('\n');
