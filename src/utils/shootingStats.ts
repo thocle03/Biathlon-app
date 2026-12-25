@@ -1518,55 +1518,64 @@ export function generateBracketMatches(
     const firstStage: ShootingStage =
         size === 16 ? 'round_of_16' : size === 8 ? 'quarter' : size === 4 ? 'semi' : 'final';
 
-    const stageLabel = (st: ShootingStage, idx: number): string => {
-        if (st === 'round_of_16') return `Huitième ${idx + 1}`;
-        if (st === 'quarter') return `Quart de finale ${idx + 1}`;
-        if (st === 'semi') return `Demi-finale ${idx + 1}`;
+    const stageBaseLabel = (st: ShootingStage): string => {
+        if (st === 'round_of_16') return 'Huitième';
+        if (st === 'quarter') return 'Quart de finale';
+        if (st === 'semi') return 'Demi-finale';
         if (st === 'third_place') return 'Petite Finale (3e place)';
         return 'GRANDE FINALE';
     };
 
-    // Build first round with automatic bye handling
-    const firstRoundCount = size / 2;
-    const autoWinners = new Map<number, number>(); // matchIdx -> winner competitorId if BYE
+    // Build ONLY real matches in the first round (no fake "(Exempt)" cards!):
+    // Top seeds with a BYE advance directly into the next round, while lower seeds play their barrage/quarter (e.g. 4e vs 5e for 5 players).
+    const firstRoundSlots = size / 2;
+    const autoWinners = new Map<number, number>(); // first-round slotIdx -> bye competitorId
+    const realFirstRoundPairs: { slotIdx: number; seedA: number; seedB: number; cA: number; cB: number }[] = [];
 
-    for (let i = 0; i < firstRoundCount; i++) {
-        const cA = seededIds[slotIndices[i * 2]];
-        const cB = seededIds[slotIndices[i * 2 + 1]];
+    for (let i = 0; i < firstRoundSlots; i++) {
+        const sA = slotIndices[i * 2];
+        const sB = slotIndices[i * 2 + 1];
+        const cA = seededIds[sA];
+        const cB = seededIds[sB];
 
         if (cA !== undefined && cB !== undefined) {
-            matches.push({
-                contestId,
-                stage: firstStage,
-                roundNumber: roundNum++,
-                label: stageLabel(firstStage, i),
-                status: 'pending',
-                bestOfWinsRequired: knockoutWinsRequired,
-                participants: [createMatchParticipant(cA, shotsPerMatch), createMatchParticipant(cB, shotsPerMatch)],
-            });
+            realFirstRoundPairs.push({ slotIdx: i, seedA: sA + 1, seedB: sB + 1, cA, cB });
         } else if (cA !== undefined || cB !== undefined) {
-            const byeWinner = (cA ?? cB)!;
-            autoWinners.set(i, byeWinner);
-            matches.push({
-                contestId,
-                stage: firstStage,
-                roundNumber: roundNum++,
-                label: `${stageLabel(firstStage, i)} (Exempt)`,
-                status: 'finished',
-                winnerId: byeWinner,
-                bestOfWinsRequired: knockoutWinsRequired,
-                participants: [
-                    { ...createMatchParticipant(byeWinner, shotsPerMatch), series: [], totalHits: 0, totalSpares: 0, rank: 1 },
-                ],
-            });
+            autoWinners.set(i, (cA ?? cB)!);
         }
     }
 
-    // Build subsequent KO rounds as placeholders (pre-filling any BYE advancers!)
+    realFirstRoundPairs.forEach((pair, realIdx) => {
+        const hasMultiple = realFirstRoundPairs.length > 1;
+        const base = stageBaseLabel(firstStage);
+        const label =
+            firstStage === 'final'
+                ? base
+                : hasMultiple
+                    ? `${base} ${realIdx + 1} (${pair.seedA}e vs ${pair.seedB}e)`
+                    : `${base} (${pair.seedA}e vs ${pair.seedB}e)`;
+
+        matches.push({
+            contestId,
+            stage: firstStage,
+            roundNumber: roundNum++,
+            label,
+            status: 'pending',
+            bestOfWinsRequired: knockoutWinsRequired,
+            nextSlot: firstStage === 'final' ? undefined : Math.floor(pair.slotIdx / 2),
+            participants: [
+                { ...createMatchParticipant(pair.cA, shotsPerMatch), series: [], totalHits: 0, totalSpares: 0 },
+                { ...createMatchParticipant(pair.cB, shotsPerMatch), series: [], totalHits: 0, totalSpares: 0 },
+            ],
+        });
+    });
+
+    // Build subsequent KO rounds as placeholders, pre-filling any BYE seeds directly into their match!
     const remainingStages: { stage: ShootingStage; count: number }[] = [];
     if (size === 16) remainingStages.push({ stage: 'quarter', count: 4 });
     if (size >= 8) remainingStages.push({ stage: 'semi', count: 2 });
-    if (size >= 4) remainingStages.push({ stage: 'third_place', count: 1 });
+    // Include 3rd place match whenever there are at least 4 players (2 semi-finals -> 2 semi losers)
+    if (n >= 4) remainingStages.push({ stage: 'third_place', count: 1 });
     if (size >= 4) remainingStages.push({ stage: 'final', count: 1 });
 
     let prevAutoWinners = autoWinners;
@@ -1577,16 +1586,29 @@ export function generateBracketMatches(
             if (stage !== 'third_place') {
                 const w1 = prevAutoWinners.get(i * 2);
                 const w2 = prevAutoWinners.get(i * 2 + 1);
-                if (w1 !== undefined) participants.push(createMatchParticipant(w1, shotsPerMatch));
-                if (w2 !== undefined) participants.push(createMatchParticipant(w2, shotsPerMatch));
+                if (w1 !== undefined) {
+                    participants.push({ ...createMatchParticipant(w1, shotsPerMatch), series: [], totalHits: 0, totalSpares: 0 });
+                }
+                if (w2 !== undefined) {
+                    participants.push({ ...createMatchParticipant(w2, shotsPerMatch), series: [], totalHits: 0, totalSpares: 0 });
+                }
             }
+            const base = stageBaseLabel(stage);
+            const label =
+                stage === 'final' || stage === 'third_place'
+                    ? base
+                    : count > 1
+                        ? `${base} ${i + 1}`
+                        : base;
+
             matches.push({
                 contestId,
                 stage,
                 roundNumber: roundNum++,
-                label: stageLabel(stage, i),
+                label,
                 status: 'pending',
                 bestOfWinsRequired: knockoutWinsRequired,
+                nextSlot: stage === 'final' || stage === 'third_place' ? undefined : Math.floor(i / 2),
                 participants,
             });
         }
@@ -1596,7 +1618,11 @@ export function generateBracketMatches(
     return matches;
 }
 
-/** Cross-seed qualified players from finished pools into Quarter/Semi/Final bracket */
+/**
+ * Qualifies ALL players from the pool stage (up to 16) into the knockout bracket,
+ * properly seeded so top seeds get BYEs when count is not a power of 2
+ * (e.g. 5 players: 4e vs 5e in Quarter-Final -> winner faces 1er in SF1, while 2e vs 3e play SF2!).
+ */
 export function buildKnockoutQualifiersFromPools(
     contest: ShootingContest,
     poolMatches: ShootingMatch[]
@@ -1612,27 +1638,53 @@ export function buildKnockoutQualifiersFromPools(
     }));
 
     const numPools = poolRankings.length;
+    if (numPools === 0) return [];
+
+    // 1 single pool -> EVERYONE qualifies in exact pool ranking order (1er, 2e, 3e, 4e, 5e, ...)
     if (numPools === 1) {
-        const st = poolRankings[0].standings;
-        const take = st.length >= 8 ? 8 : st.length >= 4 ? 4 : 2;
-        return st.slice(0, take).map(s => s.competitorId);
+        return poolRankings[0].standings.slice(0, 16).map(s => s.competitorId);
     }
 
-    if (numPools === 2) {
-        // A1, B1, A2, B2 -> seeded bracket pairs Seed 1 (A1) vs Seed 4 (B2) and Seed 2 (B1) vs Seed 3 (A2)!
-        const A = poolRankings[0].standings.map(s => s.competitorId);
-        const B = poolRankings[1].standings.map(s => s.competitorId);
-        const totalPlayers = A.length + B.length;
-        if (totalPlayers >= 8 && A.length >= 4 && B.length >= 4) {
-            return [A[0], B[0], B[1], A[1], A[2], B[2], B[3], A[3]].filter(Boolean);
+    // 2+ pools -> EVERYONE qualifies, interleaved by pool rank & cross-seeded across pools!
+    // Sort pools by their #1 finisher's record so the strongest pool winner gets Seed #1.
+    const sortedPools = [...poolRankings].sort((a, b) => {
+        const sA = a.standings[0];
+        const sB = b.standings[0];
+        if (!sA && !sB) return 0;
+        if (!sA) return 1;
+        if (!sB) return -1;
+        if (sB.wins !== sA.wins) return sB.wins - sA.wins;
+        const rA = sA.played > 0 ? sA.wins / sA.played : 0;
+        const rB = sB.played > 0 ? sB.wins / sB.played : 0;
+        return rB - rA;
+    });
+
+    const maxDepth = Math.max(...sortedPools.map(p => p.standings.length));
+    const qualifiers: number[] = [];
+    for (let depth = 0; depth < maxDepth; depth++) {
+        // For 2 pools, alternating [A0, B0, A1, B1, A2, B2...] naturally guarantees cross-pool matchups
+        // across all standard bracket sizes (4, 5, 6, 7, 8 players)!
+        const tierList = sortedPools
+            .map(p => p.standings[depth])
+            .filter((s): s is PoolStandingRow => Boolean(s));
+
+        if (numPools > 2) {
+            tierList.sort((a, b) => {
+                if (b.wins !== a.wins) return b.wins - a.wins;
+                const rA = a.played > 0 ? a.wins / a.played : 0;
+                const rB = b.played > 0 ? b.wins / b.played : 0;
+                return rB - rA;
+            });
         }
-        return [A[0], B[0], A[1], B[1]].filter(Boolean);
+
+        tierList.forEach(s => {
+            if (!qualifiers.includes(s.competitorId)) {
+                qualifiers.push(s.competitorId);
+            }
+        });
     }
 
-    // 3 or 4 pools -> Top 2 of each pool (ordered so pool winners are top seeds)
-    const firsts = poolRankings.map(p => p.standings[0]?.competitorId).filter((x): x is number => x !== undefined);
-    const seconds = poolRankings.map(p => p.standings[1]?.competitorId).filter((x): x is number => x !== undefined);
-    return [...firsts, ...seconds].slice(0, 8);
+    return qualifiers.slice(0, 16);
 }
 
 /** Generate WhatsApp recap text for a shooting contest (Pure Elo + Wins) */

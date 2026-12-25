@@ -300,10 +300,24 @@ export function downloadShootingBracketPng(
 
             col.matches.forEach((m, mIdx) => {
                 let cy: number;
-                if (cIdx > 0 && boxCenters[cIdx - 1] && boxCenters[cIdx - 1].length >= (mIdx + 1) * 2) {
-                    const prevA = boxCenters[cIdx - 1][mIdx * 2];
-                    const prevB = boxCenters[cIdx - 1][mIdx * 2 + 1];
-                    cy = (prevA.y + prevB.y) / 2;
+                const prevCol = cIdx > 0 ? koColumns[cIdx - 1] : null;
+                const prevCenters = cIdx > 0 ? boxCenters[cIdx - 1] : null;
+
+                // Find feeder boxes in previous column (respecting nextSlot when present!)
+                const feederIndices: number[] = [];
+                if (prevCol && prevCenters) {
+                    const hasExplicit = prevCol.matches.some(pm => pm.nextSlot !== undefined);
+                    if (hasExplicit) {
+                        prevCol.matches.forEach((pm, pIdx) => {
+                            if (pm.nextSlot === mIdx) feederIndices.push(pIdx);
+                        });
+                    } else if (prevCenters.length >= (mIdx + 1) * 2) {
+                        feederIndices.push(mIdx * 2, mIdx * 2 + 1);
+                    }
+                }
+
+                if (feederIndices.length === 2 && prevCenters) {
+                    cy = (prevCenters[feederIndices[0]].y + prevCenters[feederIndices[1]].y) / 2;
                 } else {
                     const slotH = areaH / count;
                     cy = areaTop + slotH * mIdx + slotH / 2;
@@ -319,23 +333,31 @@ export function downloadShootingBracketPng(
                 centers.push({ x: colX, y: cy });
 
                 // Connector lines from previous column
-                if (cIdx > 0 && boxCenters[cIdx - 1]) {
-                    const prevA = boxCenters[cIdx - 1][mIdx * 2];
-                    const prevB = boxCenters[cIdx - 1][mIdx * 2 + 1];
-                    if (prevA && prevB) {
+                if (prevCenters && feederIndices.length > 0) {
+                    ctx.strokeStyle = 'rgba(148,163,184,0.38)';
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    if (feederIndices.length === 2) {
+                        const prevA = prevCenters[feederIndices[0]];
+                        const prevB = prevCenters[feederIndices[1]];
                         const prevRight = prevA.x + boxW;
                         const midX = prevRight + colGap / 2;
-                        ctx.strokeStyle = 'rgba(148,163,184,0.38)';
-                        ctx.lineWidth = 2.2;
-                        ctx.beginPath();
                         ctx.moveTo(prevRight, prevA.y);
                         ctx.lineTo(midX, prevA.y);
                         ctx.lineTo(midX, prevB.y);
                         ctx.lineTo(prevRight, prevB.y);
                         ctx.moveTo(midX, (prevA.y + prevB.y) / 2);
                         ctx.lineTo(colX, cy);
-                        ctx.stroke();
+                    } else {
+                        const prevA = prevCenters[feederIndices[0]];
+                        const prevRight = prevA.x + boxW;
+                        const midX = prevRight + colGap / 2;
+                        ctx.moveTo(prevRight, prevA.y);
+                        ctx.lineTo(midX, prevA.y);
+                        ctx.lineTo(midX, cy);
+                        ctx.lineTo(colX, cy);
                     }
+                    ctx.stroke();
                 }
             });
 

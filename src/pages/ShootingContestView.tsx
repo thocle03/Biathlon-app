@@ -614,13 +614,31 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
             const targets = allMatches.filter(m => m.stage === toStage);
             if (feeders.length === 0 || targets.length === 0) continue;
 
+            const hasExplicitSlots = feeders.some(f => f.nextSlot !== undefined);
+
             for (let tIdx = 0; tIdx < targets.length; tIdx++) {
-                const f0 = feeders[tIdx * 2];
-                const f1 = feeders[tIdx * 2 + 1];
-                const w0 = getWinnerAndLoser(f0).winnerId;
-                const w1 = getWinnerAndLoser(f1).winnerId;
-                const expected = [w0, w1].filter((x): x is number => x !== undefined);
-                await syncTargetFromIds(targets[tIdx], expected);
+                const target = targets[tIdx];
+                if (!target || !target.id || target.status === 'finished') continue;
+
+                const myFeeders = hasExplicitSlots
+                    ? feeders.filter(f => f.nextSlot === tIdx)
+                    : [feeders[tIdx * 2], feeders[tIdx * 2 + 1]].filter((f): f is ShootingMatch => Boolean(f));
+
+                if (myFeeders.length === 0) continue;
+
+                // Preserve any top seeds who got a BYE directly into this target match
+                const feederParticipantIds = new Set<number>();
+                myFeeders.forEach(f => f.participants.forEach(p => feederParticipantIds.add(p.competitorId)));
+                const preservedIds = target.participants
+                    .map(p => p.competitorId)
+                    .filter(pid => !feederParticipantIds.has(pid));
+
+                const feederWinnerIds = myFeeders
+                    .map(f => getWinnerAndLoser(f).winnerId)
+                    .filter((x): x is number => x !== undefined);
+
+                const expected = Array.from(new Set([...preservedIds, ...feederWinnerIds]));
+                await syncTargetFromIds(target, expected);
             }
         }
 
@@ -1200,6 +1218,11 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                                 </div>
                             );
                         })}
+                        {!isDone && m.participants.length === 1 && (
+                            <div className="px-3 py-2 rounded-xl border border-dashed border-white/10 text-xs text-slate-500 italic">
+                                ⏳ En attente du vainqueur du tour précédent...
+                            </div>
+                        )}
                     </div>
                 )}
             </div>

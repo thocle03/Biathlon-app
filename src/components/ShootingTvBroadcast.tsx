@@ -782,6 +782,11 @@ export const ShootingTvBroadcast = ({
                                                                     </div>
                                                                 );
                                                             })}
+                                                            {!isDone && m.participants.length === 1 && (
+                                                                <div className="px-3.5 py-2 rounded-xl border border-dashed border-white/10 text-xs text-slate-500 italic">
+                                                                    ⏳ Vainqueur tour précédent...
+                                                                </div>
+                                                            )}
                                                         </div>
                                                     )}
                                                 </div>
