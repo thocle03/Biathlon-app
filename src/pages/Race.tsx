@@ -9,6 +9,8 @@ import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
 import { TargetRackInput, buildShootingScore, defaultTargets, targetsFromShootingScore } from '../components/TargetRackInput';
 import { LiveTvTelemetry, LiveTvToggleButton, useLiveTvHudOption } from '../components/LiveTvTelemetry';
+import { getShootingStageLabel, isStandingOnlyEvent } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 
 // Format helper: ms -> MM:SS.t
 const formatTime = (ms: number) => {
@@ -27,6 +29,7 @@ export const Race = () => {
 
     // Fetch data
     const mainRace = useLiveQuery(() => db.races.get(raceId), [raceId]);
+    const event = useLiveQuery(() => mainRace ? db.events.get(mainRace.eventId) : undefined, [mainRace]);
     const opponentRace = useLiveQuery(
         () => mainRace?.opponentId ? db.races.where('competitorId').equals(mainRace.opponentId).and(r => r.eventId === mainRace.eventId).first() : undefined,
         [mainRace]
@@ -159,11 +162,16 @@ export const Race = () => {
     return (
         <div className="space-y-6">
             <div className="sticky top-0 z-20 bg-slate-900/80 backdrop-blur-md p-4 rounded-b-2xl border-b border-white/10 shadow-2xl flex items-center justify-between gap-3">
-                <button onClick={() => navigate(-1)} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                <button onClick={() => goBack(navigate, '/events')} className="p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6" />
                 </button>
                 <div className="text-lg sm:text-xl font-bold text-slate-300 flex items-center gap-3">
                     <span>Chronométrage Course</span>
+                    {isStandingOnlyEvent(event) && (
+                        <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-xs font-black">
+                            🏔️ 2 tirs debout
+                        </span>
+                    )}
                     {countdown !== null && (
                         <span className="px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-black font-mono text-lg animate-ping">
                             {countdown}
@@ -201,6 +209,7 @@ export const Race = () => {
                 <RacerColumn
                     racer={mainRace}
                     competitor={c1}
+                    event={event}
                     now={now}
                     tvHudEnabled={tvHudEnabled}
                     onSplit={(phase) => handleSplit(mainRace, phase)}
@@ -214,6 +223,7 @@ export const Race = () => {
                     <RacerColumn
                         racer={opponentRace}
                         competitor={c2}
+                        event={event}
                         now={now}
                         tvHudEnabled={tvHudEnabled}
                         onSplit={(phase) => handleSplit(opponentRace, phase)}
@@ -227,9 +237,10 @@ export const Race = () => {
     );
 };
 
-const RacerColumn = ({ racer, competitor, now, tvHudEnabled, onSplit, onShootingTargets, onUndo, onReset }: {
+const RacerColumn = ({ racer, competitor, event, now, tvHudEnabled, onSplit, onShootingTargets, onUndo, onReset }: {
     racer: RaceType;
     competitor: Competitor;
+    event?: { location?: string; type?: string };
     now: number;
     tvHudEnabled: boolean;
     onSplit: (phase: string) => void;
@@ -317,13 +328,13 @@ const RacerColumn = ({ racer, competitor, now, tvHudEnabled, onSplit, onShooting
             {/* Shooting Inputs - 5 Clickable Targets (default 0 fault, click to mark red) */}
             <div className="grid grid-cols-1 gap-4">
                 <TargetRackInput
-                    label="Tir 1 (Couché)"
+                    label={getShootingStageLabel(event, 1)}
                     targets={targets1}
                     onChange={(next) => onShootingTargets(next, 1)}
-                    accent="emerald"
+                    accent={isStandingOnlyEvent(event) ? "blue" : "emerald"}
                 />
                 <TargetRackInput
-                    label="Tir 2 (Debout)"
+                    label={getShootingStageLabel(event, 2)}
                     targets={targets2}
                     onChange={(next) => onShootingTargets(next, 2)}
                     accent="blue"

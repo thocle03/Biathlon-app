@@ -13,6 +13,8 @@ import {
     defaultTargets,
     targetsFromShootingScore,
 } from '../components/TargetRackInput';
+import { getDisciplineLabel, getShootingStageLabel, isIndividualLike, isStandingOnlyEvent } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 
 const parseTimeInput = (input: string): number | null => {
     if (!input) return null;
@@ -66,7 +68,7 @@ export const ManualRaceEntry = () => {
     const [shoot3Targets, setShoot3Targets] = useState<boolean[]>(defaultTargets);
     const [shoot4Targets, setShoot4Targets] = useState<boolean[]>(defaultTargets);
 
-    const isIndividual = race?.mode === 'individual';
+    const isIndividual = isIndividualLike(race?.mode || event?.type);
     const hasPenaltyLoops = Boolean(event?.usePenaltyLoops);
 
     useEffect(() => {
@@ -154,7 +156,7 @@ export const ManualRaceEntry = () => {
         });
 
         toast.success("Enregistré !");
-        navigate(-1);
+        goBack(navigate, '/events');
     };
 
     if (!race || !competitor) return null;
@@ -162,7 +164,7 @@ export const ManualRaceEntry = () => {
     return (
         <div className="space-y-8 max-w-4xl mx-auto p-4">
             <div className="flex items-center gap-4">
-                <button onClick={() => navigate(-1)} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
+                <button onClick={() => goBack(navigate, '/events')} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
                     <ArrowLeft className="w-6 h-6" />
                 </button>
                 <h1 className="text-3xl font-bold">Saisie Manuelle</h1>
@@ -171,7 +173,10 @@ export const ManualRaceEntry = () => {
             <div className="glass-panel p-6 rounded-2xl space-y-6">
                 <div className="border-b border-white/10 pb-4">
                     <h2 className="text-xl font-bold">{getFirstName(competitor.name)}</h2>
-                    <p className="text-slate-400 text-sm capitalize">{race.mode} - MM:SS.t (Cumulés)</p>
+                    <p className="text-slate-400 text-sm">
+                        {getDisciplineLabel(event?.type || race.mode)} - MM:SS.t (Cumulés)
+                        {isStandingOnlyEvent(event) ? ' • 🏔️ Tir debout uniquement' : ''}
+                    </p>
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
@@ -199,18 +204,23 @@ export const ManualRaceEntry = () => {
                         <div className="text-xs text-slate-400 bg-white/5 px-3 py-2 rounded-xl border border-white/10">
                             Par défaut <strong>0 faute</strong> (5 cibles blanches). Cliquez sur une cible précise (1 à 5) pour la passer en <strong className="text-red-400">rouge (ratée)</strong>.
                         </div>
-                        <TargetRackInput label="Tir 1 (Couché)" targets={shoot1Targets} onChange={setShoot1Targets} accent="emerald" />
                         <TargetRackInput
-                            label={isIndividual ? "Tir 2 (Couché)" : "Tir 2 (Debout)"}
+                            label={getShootingStageLabel(event, 1)}
+                            targets={shoot1Targets}
+                            onChange={setShoot1Targets}
+                            accent={isStandingOnlyEvent(event) ? "blue" : "emerald"}
+                        />
+                        <TargetRackInput
+                            label={getShootingStageLabel(event, 2)}
                             targets={shoot2Targets}
                             onChange={setShoot2Targets}
-                            accent={isIndividual ? "emerald" : "blue"}
+                            accent={isIndividual && !isStandingOnlyEvent(event) ? "emerald" : "blue"}
                         />
 
                         {isIndividual && (
                             <>
-                                <TargetRackInput label="Tir 3 (Debout)" targets={shoot3Targets} onChange={setShoot3Targets} accent="blue" />
-                                <TargetRackInput label="Tir 4 (Debout)" targets={shoot4Targets} onChange={setShoot4Targets} accent="blue" />
+                                <TargetRackInput label={getShootingStageLabel(event, 3)} targets={shoot3Targets} onChange={setShoot3Targets} accent="blue" />
+                                <TargetRackInput label={getShootingStageLabel(event, 4)} targets={shoot4Targets} onChange={setShoot4Targets} accent="blue" />
                             </>
                         )}
 

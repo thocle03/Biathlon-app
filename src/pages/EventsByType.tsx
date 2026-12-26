@@ -21,6 +21,7 @@ import {
 import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 import { getFirstName } from '../utils/formatName';
+import { isIndividualLike } from '../utils/raceRules';
 
 interface EventsByTypeProps {
     type: RaceMode;
@@ -67,6 +68,16 @@ const MODE_THEME: Record<RaceMode, {
         accentText: 'text-amber-400',
         borderHover: 'hover:border-amber-500/50',
         btnGradient: 'from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 shadow-amber-500/30',
+    },
+    short_individual: {
+        icon: Crosshair,
+        label: 'Individuel Court',
+        heroGlow: 'bg-cyan-500/20',
+        heroGradient: 'from-slate-900/95 via-cyan-950/55 to-slate-900/90',
+        pillCls: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/35',
+        accentText: 'text-cyan-400',
+        borderHover: 'hover:border-cyan-500/50',
+        btnGradient: 'from-cyan-500 to-sky-500 hover:from-cyan-400 hover:to-sky-400 shadow-cyan-500/30',
     },
     relay: {
         icon: Users,
@@ -144,7 +155,7 @@ export const EventsByType = ({ type, title, description }: EventsByTypeProps) =>
                 const evRaces = allRaces.filter(r => r.eventId === ev.id);
                 const finished = evRaces.filter(r => r.totalTime !== undefined && r.totalTime > 0);
                 const isRelay = type === 'relay';
-                const isIndividual = type === 'individual';
+                const isIndividual = isIndividualLike(type);
                 const totalShots = isIndividual ? 20 : 10;
 
                 const sorted = [...finished].sort((a, b) =>

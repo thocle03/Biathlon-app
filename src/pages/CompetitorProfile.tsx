@@ -36,6 +36,8 @@ import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 import { computeAllGlobes, getEventPoints, type CompetitorGlobeStats } from '../utils/globes';
 import { getFirstName } from '../utils/formatName';
+import { getShootingPosture, isIndividualLike } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 import { getCachedAiAnalysis, type AthleteAiProfile } from '../utils/aiEngine';
 import { computeBibCarries, type BibHistoryBySeason, type CompetitorBibSummary } from '../utils/bibs';
 import { CompetitorShootingAnalysis } from '../components/CompetitorShootingAnalysis';
@@ -77,6 +79,7 @@ const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
     pursuit: 'Poursuite',
     individual: 'Individuel',
+    short_individual: 'Individuel Court',
     relay: 'Relais',
 };
 
@@ -98,6 +101,12 @@ const DISCIPLINE_STYLES: Record<string, { badge: string; text: string; border: s
         text: 'text-amber-400',
         border: 'border-amber-500/30',
         bg: 'from-amber-500/15 via-slate-900/80 to-slate-900/60',
+    },
+    short_individual: {
+        badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/30',
+        text: 'text-cyan-400',
+        border: 'border-cyan-500/30',
+        bg: 'from-cyan-500/15 via-slate-900/80 to-slate-900/60',
     },
     relay: {
         badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
@@ -130,7 +139,7 @@ function formatSec(ms?: number | null): string {
 function extractSkiSplits(race: Race, event: BiathlonEvent) {
     const s = race.splits;
     const disc = event.type || 'sprint';
-    const isIndividual = disc === 'individual';
+    const isIndividual = isIndividualLike(disc);
     const expectedLaps = isIndividual ? 5 : 3;
 
     if (!s || disc === 'relay') {
@@ -234,7 +243,7 @@ function extractSkiSplits(race: Race, event: BiathlonEvent) {
 export const CompetitorProfile = () => {
     const { id } = useParams();
     const navigate = useNavigate();
-    const [searchParams] = useSearchParams();
+    const [searchParams, setSearchParams] = useSearchParams();
     const compId = Number(id);
     const { location: activeLocation } = useLocation();
 
@@ -246,12 +255,23 @@ export const CompetitorProfile = () => {
     const [editedName, setEditedName] = useState('');
     const [isSavingName, setIsSavingName] = useState(false);
 
+    const selectTab = (tab: 'profile' | 'ski' | 'palmares' | 'trophies' | 'shooting') => {
+        setActiveTab(tab);
+        const next = new URLSearchParams(searchParams);
+        if (tab === 'profile') next.delete('tab');
+        else next.set('tab', tab);
+        setSearchParams(next, { replace: true });
+    };
+
     useEffect(() => {
         const paramTab = searchParams.get('tab') as 'profile' | 'ski' | 'palmares' | 'trophies' | 'shooting' | null;
         if (paramTab) setActiveTab(paramTab);
+    }, [searchParams]);
+
+    useEffect(() => {
         setSelectedYear('all');
         setIsEditingName(false);
-    }, [compId, searchParams]);
+    }, [compId]);
 
     const competitor = useLiveQuery(() => db.competitors.get(compId), [compId]);
     const allCompetitors = useLiveQuery(() => db.competitors.toArray());
@@ -352,18 +372,22 @@ export const CompetitorProfile = () => {
             let cleanStages = 0;
 
             if (disc !== 'relay') {
-                if (disc === 'individual') {
-                    const s1 = race.shooting1;
-                    const s2 = race.shooting2;
-                    const s3 = race.shooting3;
-                    const s4 = race.shooting4;
-                    if (s1) { proneShots += 5; proneHits += 5 - s1.errors; if (s1.errors === 0) cleanStages++; }
-                    if (s2) { proneShots += 5; proneHits += 5 - s2.errors; if (s2.errors === 0) cleanStages++; }
-                    if (s3) { standShots += 5; standHits += 5 - s3.errors; if (s3.errors === 0) cleanStages++; }
-                    if (s4) { standShots += 5; standHits += 5 - s4.errors; if (s4.errors === 0) cleanStages++; }
-                } else {
-                    if (race.shooting1) { proneShots += 5; proneHits += 5 - race.shooting1.errors; if (race.shooting1.errors === 0) cleanStages++; }
-                    if (race.shooting2) { standShots += 5; standHits += 5 - race.shooting2.errors; if (race.shooting2.errors === 0) cleanStages++; }
+                const addSt = (stNum: 1 | 2 | 3 | 4, sh?: { errors: number }) => {
+                    if (!sh) return;
+                    if (sh.errors === 0) cleanStages++;
+                    if (getShootingPosture(event, stNum) === 'prone') {
+                        proneShots += 5;
+                        proneHits += 5 - sh.errors;
+                    } else {
+                        standShots += 5;
+                        standHits += 5 - sh.errors;
+                    }
+                };
+                addSt(1, race.shooting1);
+                addSt(2, race.shooting2);
+                if (isIndividualLike(disc)) {
+                    addSt(3, race.shooting3);
+                    addSt(4, race.shooting4);
                 }
             }
 
@@ -537,9 +561,9 @@ export const CompetitorProfile = () => {
                     <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-6">
                         <div className="flex items-start sm:items-center gap-4">
                             <button
-                                onClick={() => navigate('/competitors')}
+                                onClick={() => goBack(navigate, '/competitors')}
                                 className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors shrink-0 mt-1 sm:mt-0"
-                                title="Retour aux concurrents"
+                                title="Retour"
                             >
                                 <ArrowLeft className="w-5 h-5" />
                             </button>
@@ -638,7 +662,7 @@ export const CompetitorProfile = () => {
                         {/* Main Navigation Tabs */}
                         <div className="flex flex-wrap bg-slate-950/70 p-1.5 rounded-2xl border border-white/10 w-fit">
                             <button
-                                onClick={() => setActiveTab('profile')}
+                                onClick={() => selectTab('profile')}
                                 className={clsx(
                                     'px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2',
                                     activeTab === 'profile'
@@ -650,7 +674,7 @@ export const CompetitorProfile = () => {
                                 <span>Profil</span>
                             </button>
                             <button
-                                onClick={() => setActiveTab('ski')}
+                                onClick={() => selectTab('ski')}
                                 className={clsx(
                                     'px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2',
                                     activeTab === 'ski'
@@ -662,7 +686,7 @@ export const CompetitorProfile = () => {
                                 <span>Temps de Ski</span>
                             </button>
                             <button
-                                onClick={() => setActiveTab('palmares')}
+                                onClick={() => selectTab('palmares')}
                                 className={clsx(
                                     'px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2',
                                     activeTab === 'palmares'
@@ -674,7 +698,7 @@ export const CompetitorProfile = () => {
                                 <span>Palmarès & Globes</span>
                             </button>
                             <button
-                                onClick={() => setActiveTab('trophies')}
+                                onClick={() => selectTab('trophies')}
                                 className={clsx(
                                     'px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2',
                                     activeTab === 'trophies'
@@ -686,7 +710,7 @@ export const CompetitorProfile = () => {
                                 <span>Vitrine Trophées</span>
                             </button>
                             <button
-                                onClick={() => setActiveTab('shooting')}
+                                onClick={() => selectTab('shooting')}
                                 className={clsx(
                                     'px-4 py-2 rounded-xl text-sm font-bold transition-all flex items-center gap-2',
                                     activeTab === 'shooting'
@@ -784,7 +808,7 @@ export const CompetitorProfile = () => {
                         showLocationBadge={selectedLocation === 'all'}
                         scopeLabel={scopeLabel}
                         navigate={navigate}
-                        onOpenSkiTab={() => setActiveTab('ski')}
+                        onOpenSkiTab={() => selectTab('ski')}
                     />
                     <CompetitorClutchCard
                         compId={compId}

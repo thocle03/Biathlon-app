@@ -14,6 +14,7 @@ import {
     Sparkles,
 } from 'lucide-react';
 import clsx from 'clsx';
+import { getShootingPosture, isIndividualLike } from '../utils/raceRules';
 
 interface ShootBucket {
     proneHits: number;
@@ -57,12 +58,14 @@ const DISC_LABELS: Record<string, string> = {
     sprint: 'Sprint',
     pursuit: 'Poursuite',
     individual: 'Individuel',
+    short_individual: 'Individuel Court',
 };
 
 const DISC_ACCENTS: Record<string, string> = {
     sprint: 'border-blue-500/30 from-blue-950/35 via-slate-900/90 to-slate-900',
     pursuit: 'border-purple-500/30 from-purple-950/35 via-slate-900/90 to-slate-900',
     individual: 'border-emerald-500/30 from-emerald-950/35 via-slate-900/90 to-slate-900',
+    short_individual: 'border-cyan-500/30 from-cyan-950/35 via-slate-900/90 to-slate-900',
 };
 
 function DeltaBadge({ athletePct, avgPct }: { athletePct: number | null; avgPct: number | null }) {
@@ -238,17 +241,17 @@ export const CompetitorShootingAnalysis = ({
             const ev = eventMap.get(r.eventId);
             if (!ev || ev.type === 'relay') continue;
 
-            const isInd = ev.type === 'individual';
+            const isInd = isIndividualLike(ev.type);
             const stages: { score?: ShootingScore; stance: 'prone' | 'stand' }[] = isInd
                 ? [
-                      { score: r.shooting1, stance: 'prone' },
-                      { score: r.shooting2, stance: 'prone' },
-                      { score: r.shooting3, stance: 'stand' },
-                      { score: r.shooting4, stance: 'stand' },
+                      { score: r.shooting1, stance: getShootingPosture(ev, 1) },
+                      { score: r.shooting2, stance: getShootingPosture(ev, 2) },
+                      { score: r.shooting3, stance: getShootingPosture(ev, 3) },
+                      { score: r.shooting4, stance: getShootingPosture(ev, 4) },
                   ]
                 : [
-                      { score: r.shooting1, stance: 'prone' },
-                      { score: r.shooting2, stance: 'stand' },
+                      { score: r.shooting1, stance: getShootingPosture(ev, 1) },
+                      { score: r.shooting2, stance: getShootingPosture(ev, 2) },
                   ];
 
             let pHits = 0, pShots = 0, sHits = 0, sShots = 0, errTotal = 0, perfStages = 0;
@@ -315,7 +318,7 @@ export const CompetitorShootingAnalysis = ({
             }))
             .sort((a, b) => b.athlete.races - a.athlete.races);
 
-        const discOrder = ['sprint', 'pursuit', 'individual'];
+        const discOrder = ['sprint', 'pursuit', 'individual', 'short_individual'];
         const disciplines = Array.from(athleteByDisc.entries())
             .map(([disc, ath]) => ({
                 disc,
@@ -789,3 +792,4 @@ export const CompetitorShootingAnalysis = ({
         </div>
     );
 };
+

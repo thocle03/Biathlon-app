@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Snowflake, Flame, Target, Shield, Zap, Trophy } from 'lucide-react';
 import clsx from 'clsx';
 import type { BiathlonEvent, Race } from '../db/db';
+import { isIndividualLike } from '../utils/raceRules';
 
 interface CompetitorClutchCardProps {
     compId: number;
@@ -51,7 +52,7 @@ export const CompetitorClutchCard = ({ compId, allEvents, allRaces }: Competitor
             const rank = myIdx + 1;
             totalRaces += 1;
 
-            const isInd = ev.type === 'individual';
+            const isInd = isIndividualLike(ev.type);
             const stages = isInd
                 ? [myRace.shooting1, myRace.shooting2, myRace.shooting3, myRace.shooting4].filter(Boolean)
                 : [myRace.shooting1, myRace.shooting2].filter(Boolean);
@@ -296,3 +297,4 @@ export const CompetitorClutchCard = ({ compId, allEvents, allRaces }: Competitor
         </section>
     );
 };
+

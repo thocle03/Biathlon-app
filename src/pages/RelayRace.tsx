@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Race as RaceType } from '../db/db';
-import { Play, Square, Flag, CheckCircle, Timer, Undo2, Volume2, VolumeX } from 'lucide-react';
+import { Play, Square, Flag, CheckCircle, Timer, Undo2, Volume2, VolumeX, Settings2, Save, X, ArrowLeft } from 'lucide-react';
 import toast from 'react-hot-toast';
 // @ts-ignore
 import confetti from 'canvas-confetti';
@@ -10,6 +10,9 @@ import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
 import { TargetRackInput, buildShootingScore, countErrorsFromTargets, defaultTargets } from '../components/TargetRackInput';
+import { RelayTeamSetup } from '../components/RelayTeamSetup';
+import { isStandingOnlyEvent } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 
 export const RelayRace = () => {
     const { id } = useParams();
@@ -34,6 +37,78 @@ export const RelayRace = () => {
     const [team2Index, setTeam2Index] = useState(0);
     const [team1DraftTargets, setTeam1DraftTargets] = useState<boolean[]>(defaultTargets);
     const [team2DraftTargets, setTeam2DraftTargets] = useState<boolean[]>(defaultTargets);
+
+    // Pre-race passage & role editor
+    const [showOrderEditor, setShowOrderEditor] = useState(false);
+    const [draftTeam1, setDraftTeam1] = useState<number[]>([]);
+    const [draftTeam2, setDraftTeam2] = useState<number[]>([]);
+    const [isSavingOrder, setIsSavingOrder] = useState(false);
+
+    const hasAnyProgress = Boolean(
+        allRaces?.some(r => r.totalTime !== undefined || r.splits?.lap1 !== undefined || r.splits?.shoot1 !== undefined)
+    );
+    const standingOnly = isStandingOnlyEvent(event);
+
+    const openOrderEditor = () => {
+        setDraftTeam1(team1Races.map(r => r.competitorId));
+        setDraftTeam2(team2Races.map(r => r.competitorId));
+        setShowOrderEditor(true);
+    };
+
+    const handleSaveOrder = async () => {
+        if (draftTeam1.length === 0 || draftTeam1.length !== draftTeam2.length) {
+            toast.error('Les deux équipes doivent avoir le même nombre de passages');
+            return;
+        }
+        setIsSavingOrder(true);
+        try {
+            await db.transaction('rw', db.events, db.races, async () => {
+                await db.events.update(eventId, {
+                    team1: draftTeam1,
+                    team2: draftTeam2,
+                    relayTotalLegs: draftTeam1.length,
+                });
+                await db.races.where('eventId').equals(eventId).delete();
+                const adds: Promise<number>[] = [];
+                draftTeam1.forEach((competitorId, idx) => {
+                    adds.push(db.races.add({
+                        eventId,
+                        competitorId,
+                        mode: 'relay',
+                        splits: {},
+                        shooting1: { errors: 0 },
+                        shooting2: { errors: 0 },
+                        penaltyCount: 0,
+                        teamId: 1,
+                        passageNumber: idx + 1,
+                    }));
+                });
+                draftTeam2.forEach((competitorId, idx) => {
+                    adds.push(db.races.add({
+                        eventId,
+                        competitorId,
+                        mode: 'relay',
+                        splits: {},
+                        shooting1: { errors: 0 },
+                        shooting2: { errors: 0 },
+                        penaltyCount: 0,
+                        teamId: 2,
+                        passageNumber: idx + 1,
+                    }));
+                });
+                await Promise.all(adds);
+            });
+            setTeam1Index(0);
+            setTeam2Index(0);
+            setShowOrderEditor(false);
+            toast.success(`Passages mis à jour (${draftTeam1.length} passages / équipe) !`);
+        } catch (err) {
+            console.error(err);
+            toast.error('Erreur lors de la sauvegarde des passages');
+        } finally {
+            setIsSavingOrder(false);
+        }
+    };
 
     // Initial state loading
     useEffect(() => {
@@ -230,7 +305,9 @@ export const RelayRace = () => {
                                 </span>
                             ) : (
                                 <div className="animate-in fade-in">
-                                    <span className="text-slate-400 text-xs uppercase font-bold tracking-wider">En piste</span>
+                                    <span className="text-slate-400 text-xs uppercase font-bold tracking-wider">
+                                        Passage {currentIndex + 1}/{races.length} • En piste
+                                    </span>
                                     <div className="text-xl font-bold text-white">{getName(currentRace!.competitorId)}</div>
                                 </div>
                             )}
@@ -252,7 +329,7 @@ export const RelayRace = () => {
                                 ) : !currentRace.splits.shoot1 ? (
                                     <div className="space-y-3">
                                         <TargetRackInput
-                                            label="Cibles du tir (cliquer pour faute en rouge)"
+                                            label={standingOnly ? 'Tir Debout · Méribel (cliquer pour faute en rouge)' : 'Cibles du tir (cliquer pour faute en rouge)'}
                                             targets={teamId === 1 ? team1DraftTargets : team2DraftTargets}
                                             onChange={next => (teamId === 1 ? setTeam1DraftTargets(next) : setTeam2DraftTargets(next))}
                                             accent={teamId === 1 ? 'blue' : 'emerald'}
@@ -323,14 +400,32 @@ export const RelayRace = () => {
                 {/* Header */}
                 <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
-                        <button onClick={() => navigate(-1)} className="p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-colors backdrop-blur-md">
-                            <Flag className="w-6 h-6" />
+                        <button onClick={() => goBack(navigate, '/events')} className="p-3 bg-white/5 hover:bg-white/10 rounded-xl transition-colors backdrop-blur-md cursor-pointer" title="Retour">
+                            <ArrowLeft className="w-6 h-6" />
                         </button>
                         <div>
                             <h1 className="text-3xl font-bold text-white drop-shadow-md">{event.name}</h1>
-                            <span className="text-slate-400 text-sm font-medium">Relais • {competitors?.length} concurrents</span>
+                            <div className="flex flex-wrap items-center gap-2 text-slate-400 text-sm font-medium">
+                                <span>Relais · {team1Races.length} passages/équipe · {event.location || 'Feucherolles'}</span>
+                                {standingOnly && (
+                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-cyan-500/20 text-cyan-200 border border-cyan-400/35">
+                                        🏔️ Tir Debout uniquement
+                                    </span>
+                                )}
+                            </div>
                         </div>
                     </div>
+
+                    {!isRunning && !hasAnyProgress && (
+                        <button
+                            type="button"
+                            onClick={openOrderEditor}
+                            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-violet-500/20 hover:bg-violet-500/30 border border-violet-400/40 text-violet-200 font-bold text-sm transition-all cursor-pointer"
+                        >
+                            <Settings2 className="w-4 h-4" />
+                            <span>Définir / Modifier les passages</span>
+                        </button>
+                    )}
 
                     {/* Global Timer */}
                     <div className="bg-slate-800/80 backdrop-blur-md px-6 py-4 rounded-2xl border border-white/10 flex flex-wrap items-center gap-4 shadow-2xl">
@@ -385,6 +480,60 @@ export const RelayRace = () => {
                     {renderTeamRow(2, team2Races, team2Index)}
                 </div>
             </div>
+
+            {/* Pre-race Passage & Role Editor Modal */}
+            {showOrderEditor && (
+                <div className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-start justify-center p-4 overflow-y-auto">
+                    <div className="w-full max-w-5xl my-6 glass-panel rounded-3xl border border-violet-400/40 bg-slate-900 p-6 space-y-6 shadow-2xl">
+                        <div className="flex items-center justify-between gap-4 border-b border-white/10 pb-4">
+                            <div>
+                                <h2 className="text-xl sm:text-2xl font-black text-white flex items-center gap-2">
+                                    <Settings2 className="w-6 h-6 text-violet-400" />
+                                    <span>Rôles & Ordre des Passages (Avant Départ)</span>
+                                </h2>
+                                <p className="text-xs text-slate-400 mt-1">
+                                    Ajuste le nombre de passages, les effectifs (même inégaux) et l’ordre exact juste avant de lancer le chrono.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowOrderEditor(false)}
+                                className="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 cursor-pointer"
+                            >
+                                <X className="w-5 h-5" />
+                            </button>
+                        </div>
+
+                        <RelayTeamSetup
+                            competitors={competitors || []}
+                            team1={draftTeam1}
+                            team2={draftTeam2}
+                            onTeam1Change={setDraftTeam1}
+                            onTeam2Change={setDraftTeam2}
+                            location={event.location}
+                        />
+
+                        <div className="flex flex-wrap items-center justify-end gap-3 pt-4 border-t border-white/10">
+                            <button
+                                type="button"
+                                onClick={() => setShowOrderEditor(false)}
+                                className="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-slate-300 font-bold text-sm cursor-pointer"
+                            >
+                                Annuler
+                            </button>
+                            <button
+                                type="button"
+                                disabled={isSavingOrder || draftTeam1.length === 0 || draftTeam1.length !== draftTeam2.length}
+                                onClick={handleSaveOrder}
+                                className="px-6 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-black text-sm inline-flex items-center gap-2 shadow-lg cursor-pointer"
+                            >
+                                <Save className="w-4 h-4" />
+                                <span>{isSavingOrder ? 'Enregistrement...' : 'Valider les passages'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

@@ -24,6 +24,7 @@ import {
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import { getFirstName } from '../utils/formatName';
+import { getShootingPosture, getShootingStageLabel, isIndividualLike } from '../utils/raceRules';
 import { computeAllGlobes } from '../utils/globes';
 import { SeasonRecordsTab } from '../components/SeasonRecordsTab';
 import { WorldCupTimelineModal } from '../components/WorldCupTimelineModal';
@@ -34,6 +35,7 @@ const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
     pursuit: 'Poursuite',
     individual: 'Individuel',
+    short_individual: 'Individuel Court',
     relay: 'Relais',
 };
 
@@ -220,34 +222,24 @@ export const HallOfFame = () => {
                     curPodiumStreak = 0;
                 }
 
-                const isIndiv = ev.type === 'individual';
+                const isIndiv = isIndividualLike(ev.type);
                 const stages: { errors: number; label: string; posture: 'prone' | 'stand'; start?: number; end?: number }[] = [];
+                const pushStage = (stageNum: 1 | 2 | 3 | 4, score?: { errors: number }, start?: number, end?: number) => {
+                    if (!score) return;
+                    const posture = getShootingPosture(ev, stageNum);
+                    const err = score.errors || 0;
+                    if (posture === 'prone') { pShots += 5; pHits += 5 - err; }
+                    else { sShots += 5; sHits += 5 - err; }
+                    stages.push({ errors: err, label: getShootingStageLabel(ev, stageNum), posture, start, end });
+                };
                 if (isIndiv) {
-                    if (r.shooting1) {
-                        pShots += 5; pHits += 5 - (r.shooting1.errors || 0);
-                        stages.push({ errors: r.shooting1.errors || 0, label: 'Tir 1 (C)', posture: 'prone', start: r.splits?.lap1, end: r.splits?.shoot1 });
-                    }
-                    if (r.shooting2) {
-                        pShots += 5; pHits += 5 - (r.shooting2.errors || 0);
-                        stages.push({ errors: r.shooting2.errors || 0, label: 'Tir 2 (C)', posture: 'prone', start: r.splits?.lap2, end: r.splits?.shoot2 });
-                    }
-                    if (r.shooting3) {
-                        sShots += 5; sHits += 5 - (r.shooting3.errors || 0);
-                        stages.push({ errors: r.shooting3.errors || 0, label: 'Tir 3 (D)', posture: 'stand', start: r.splits?.lap3, end: r.splits?.shoot3 });
-                    }
-                    if (r.shooting4) {
-                        sShots += 5; sHits += 5 - (r.shooting4.errors || 0);
-                        stages.push({ errors: r.shooting4.errors || 0, label: 'Tir 4 (D)', posture: 'stand', start: r.splits?.lap4, end: r.splits?.shoot4 });
-                    }
+                    pushStage(1, r.shooting1, r.splits?.lap1, r.splits?.shoot1);
+                    pushStage(2, r.shooting2, r.splits?.lap2, r.splits?.shoot2);
+                    pushStage(3, r.shooting3, r.splits?.lap3, r.splits?.shoot3);
+                    pushStage(4, r.shooting4, r.splits?.lap4, r.splits?.shoot4);
                 } else {
-                    if (r.shooting1) {
-                        pShots += 5; pHits += 5 - (r.shooting1.errors || 0);
-                        stages.push({ errors: r.shooting1.errors || 0, label: 'Couché', posture: 'prone', start: r.splits?.lap1, end: r.splits?.shoot1 });
-                    }
-                    if (r.shooting2) {
-                        sShots += 5; sHits += 5 - (r.shooting2.errors || 0);
-                        stages.push({ errors: r.shooting2.errors || 0, label: 'Debout', posture: 'stand', start: r.splits?.lap2, end: r.splits?.shoot2 });
-                    }
+                    pushStage(1, r.shooting1, r.splits?.lap1, r.splits?.shoot1);
+                    pushStage(2, r.shooting2, r.splits?.lap2, r.splits?.shoot2);
                 }
 
                 const raceTotalErrors = stages.reduce((acc, st) => acc + st.errors, 0);
@@ -366,7 +358,7 @@ export const HallOfFame = () => {
             const bucket = pairMap.get(key)!;
             const firstName = getFirstName(comp.name);
             const evDate = new Date(ev.date);
-            const isIndiv = disc === 'individual';
+            const isIndiv = isIndividualLike(disc);
 
             const errors = isIndiv
                 ? (r.shooting1?.errors || 0) + (r.shooting2?.errors || 0) + (r.shooting3?.errors || 0) + (r.shooting4?.errors || 0)

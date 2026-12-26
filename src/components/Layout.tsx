@@ -6,6 +6,7 @@ import clsx from 'clsx';
 import { useLocation } from '../context/LocationContext';
 import { db } from '../db/db';
 import { computeExportDiff, readLastExportSnapshot } from '../utils/exportSnapshot';
+import { isMeribelLocation } from '../utils/raceRules';
 import { SiteAtmosphere, useAtmosphereEnabled } from './SiteAtmosphere';
 
 const NavItem = ({
@@ -233,6 +234,9 @@ export const Layout = () => {
                                 <NavItem to="/events/pursuit" icon={Timer} label="Poursuite" onClick={() => setIsSidebarOpen(false)} />
                                 <NavItem to="/events/relay" icon={Timer} label="Relais" onClick={() => setIsSidebarOpen(false)} />
                                 <NavItem to="/events/individual" icon={Timer} label="Individuel" onClick={() => setIsSidebarOpen(false)} />
+                                {isMeribelLocation(location) && (
+                                    <NavItem to="/events/short_individual" icon={Timer} label="Individuel Court" onClick={() => setIsSidebarOpen(false)} />
+                                )}
                             </div>
                         )}
                     </div>

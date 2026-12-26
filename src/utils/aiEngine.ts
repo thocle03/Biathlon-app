@@ -1,5 +1,6 @@
 import type { Competitor, BiathlonEvent, Race } from '../db/db';
 import { getFirstName } from './formatName';
+import { getShootingPosture, isIndividualLike, isMeribelLocation, isStandingOnlyEvent } from './raceRules';
 
 export interface EnrichedRace {
     raceId: number;
@@ -56,7 +57,9 @@ export interface AthleteAiProfile {
     isEligible: boolean; // >= 3 races & >= 2 distinct years & recently active
 
     // Core ratings (0..100)
-    formScore: number; // Current form (multi-horizon, outlier-protected)
+    formScore: number; // Current form (non-Méribel when available; deduced from Méribel peers if Méribel-only)
+    formSource: 'standard' | 'meribel_fallback';
+    meribelIndex: number | null; // Dedicated Méribel-only AI Index (0..100), null if 0 Méribel races
     careerPowerRating: number; // All-time composite rating
     consistencyScore: number; // 0..100 (higher = more regular)
 
@@ -216,10 +219,30 @@ export interface DuelPrediction {
     xFactor: string;
 }
 
+export interface MeribelAiProfile {
+    id: number;
+    name: string;
+    firstName: string;
+    meribelIndex: number; // 0..100 special Méribel AI index (used for Méribel rankings & Relay Balancer)
+    racesCount: number;
+    distinctYears: number;
+    years: number[];
+    lastYear: number;
+    wins: number;
+    podiums: number;
+    avgPercentile: number;
+    skiIndex: number; // 100 = Méribel median
+    standAcc: number; // 0..100 (100% standing at Méribel)
+    trendDelta: number;
+    trendStatus: TrendStatus;
+    summary: string;
+}
+
 export interface AiAnalysisBundle {
     allProfiles: AthleteAiProfile[];
     eligibleProfiles: AthleteAiProfile[];
     inFormRanking: AthleteAiProfile[];
+    meribelRanking: MeribelAiProfile[];
     topProgressionsOverall: AthleteAiProfile[];
     topProgressionsShooting: AthleteAiProfile[];
     topProgressionsSki: AthleteAiProfile[];
@@ -258,6 +281,7 @@ export function isExcludedFromAi(name: string | undefined): boolean {
 }
 
 function getPriorDisciplineLapFactor(type: string): number {
+    if (type === 'short_individual') return 0.72;
     if (type === 'individual') return 1.015;
     if (type === 'pursuit') return 1.04;
     return 1.0;
@@ -357,14 +381,14 @@ export function sigmoidProb(x: number): number {
  */
 function skiYearWeight(yearGap: number): number {
     if (yearGap <= 0) return 1.0;
-    if (yearGap === 1) return 0.85;
-    return Math.max(0.14, Math.pow(0.60, yearGap));
+    if (yearGap === 1) return 0.90;
+    return Math.max(0.20, Math.pow(0.65, yearGap));
 }
 
 function shootYearWeight(yearGap: number): number {
     if (yearGap <= 0) return 1.0;
-    if (yearGap === 1) return 0.90;
-    return Math.max(0.30, Math.pow(0.78, yearGap));
+    if (yearGap === 1) return 0.92;
+    return Math.max(0.32, Math.pow(0.80, yearGap));
 }
 
 function createRng(seed: number) {
@@ -406,7 +430,7 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
 
     for (const event of nonRelayEvents) {
         const loc = event.location || 'Feucherolles';
-        const isIndiv = event.type === 'individual';
+        const isIndiv = isIndividualLike(event.type);
         const usesLoops = !isIndiv || Boolean((event as BiathlonEvent & { usePenaltyLoops?: boolean }).usePenaltyLoops);
         const yr = new Date(event.date).getFullYear();
         const evRaces = races.filter(r => r.eventId === event.id && r.totalTime && r.totalTime > 0);
@@ -481,7 +505,7 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
 
         if (evRaces.length === 0) continue;
 
-        const isIndividual = event.type === 'individual';
+        const isIndividual = isIndividualLike(event.type);
         const usesLoops = !isIndividual || Boolean((event as BiathlonEvent & { usePenaltyLoops?: boolean }).usePenaltyLoops);
         const dateObj = new Date(event.date);
         const year = dateObj.getFullYear();
@@ -537,14 +561,22 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
             }
 
             let pShots = 0, pHits = 0, sShots = 0, sHits = 0;
+            const addStageShoot = (stNum: 1 | 2 | 3 | 4, sh?: { errors: number }) => {
+                if (!sh) return;
+                const hits = Math.max(0, 5 - (sh.errors || 0));
+                if (getShootingPosture(event, stNum) === 'prone') {
+                    pShots += 5;
+                    pHits += hits;
+                } else {
+                    sShots += 5;
+                    sHits += hits;
+                }
+            };
+            addStageShoot(1, race.shooting1);
+            addStageShoot(2, race.shooting2);
             if (isIndividual) {
-                if (race.shooting1) { pShots += 5; pHits += 5 - (race.shooting1.errors || 0); }
-                if (race.shooting2) { pShots += 5; pHits += 5 - (race.shooting2.errors || 0); }
-                if (race.shooting3) { sShots += 5; sHits += 5 - (race.shooting3.errors || 0); }
-                if (race.shooting4) { sShots += 5; sHits += 5 - (race.shooting4.errors || 0); }
-            } else {
-                if (race.shooting1) { pShots += 5; pHits += 5 - (race.shooting1.errors || 0); }
-                if (race.shooting2) { sShots += 5; sHits += 5 - (race.shooting2.errors || 0); }
+                addStageShoot(3, race.shooting3);
+                addStageShoot(4, race.shooting4);
             }
 
             const totalShots = pShots + sShots;
@@ -611,14 +643,14 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
 
     for (const loc of allLocs) {
         siteDiscLapFactorMap.set(`${loc}___sprint`, 1.0);
-        for (const t of ['pursuit', 'individual']) {
+        for (const t of ['pursuit', 'individual', 'short_individual']) {
             const prior = getPriorDisciplineLapFactor(t);
             const pairRatios: number[] = [];
             for (const cid of athleteIds) {
                 let dtRows = rawRows.filter(
                     r => r.competitorId === cid && r.location === loc && r.type === t && r.avgLapTime !== null
                 );
-                if (t === 'individual') {
+                if (isIndividualLike(t)) {
                     const standardRows = dtRows.filter(r => !r.usesPenaltyLoops);
                     if (standardRows.length > 0) dtRows = standardRows;
                 }
@@ -646,8 +678,9 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
             }
             if (pairRatios.length > 0) {
                 const emp = median(pairRatios);
-                const w = pairRatios.length / (pairRatios.length + 2.5);
-                siteDiscLapFactorMap.set(`${loc}___${t}`, clamp(emp * w + prior * (1 - w), 0.97, 1.14));
+                const w = pairRatios.length / (pairRatios.length + (t === 'short_individual' ? 1.0 : 2.5));
+                const minClamp = t === 'short_individual' ? 0.30 : 0.97;
+                siteDiscLapFactorMap.set(`${loc}___${t}`, clamp(emp * w + prior * (1 - w), minClamp, 1.14));
             } else {
                 siteDiscLapFactorMap.set(`${loc}___${t}`, prior);
             }
@@ -852,27 +885,124 @@ export function computeAiAnalysis(
         typeSet.add(r.type);
     });
     const availableLocations = Array.from(locCounts.keys()).sort((a, b) => (locCounts.get(b) || 0) - (locCounts.get(a) || 0));
-    const typeOrder = ['sprint', 'pursuit', 'individual'];
+    const typeOrder = ['sprint', 'pursuit', 'individual', 'short_individual'];
     const availableTypes = Array.from(typeSet).sort((a, b) => {
         const ia = typeOrder.indexOf(a);
         const ib = typeOrder.indexOf(b);
         return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
     });
 
-    const globalProneAcc = mean(enriched.filter(r => r.proneAcc !== null).map(r => r.proneAcc!)) || 75;
-    const globalStandAcc = mean(enriched.filter(r => r.standAcc !== null).map(r => r.standAcc!)) || 67;
-    const fieldMedianFade = median(enriched.filter(r => r.lapFade !== null).map(r => r.lapFade!)) || 1.07;
+    const nonMeribelEnriched = enriched.filter(r => !isMeribelLocation(r.location));
+    const meribelEnriched = enriched.filter(r => isMeribelLocation(r.location));
+    const globalProneAcc = mean(nonMeribelEnriched.filter(r => r.proneAcc !== null).map(r => r.proneAcc!)) || 75;
+    const globalStandAcc = mean(nonMeribelEnriched.filter(r => r.standAcc !== null).map(r => r.standAcc!)) || 67;
+    const meribelGlobalStandAcc = mean(meribelEnriched.filter(r => r.standAcc !== null).map(r => r.standAcc!)) || globalStandAcc;
+    const fieldMedianFade = median(nonMeribelEnriched.filter(r => r.lapFade !== null).map(r => r.lapFade!)) || 1.07;
+
+    // =========================================================================
+    // DEDICATED MÉRIBEL-ONLY AI INDEX (multi-season trend, 100% standing shoot)
+    // =========================================================================
+    const meribelMaxYear = meribelEnriched.reduce((mx, r) => Math.max(mx, r.year), 0) || maxYear;
+    const meribelIndexByComp = new Map<number, number>();
+    const meribelRanking: MeribelAiProfile[] = [];
+
+    for (const comp of competitors) {
+        if (comp.id === undefined || isExcludedFromAi(comp.name)) continue;
+        const mRaces = meribelEnriched
+            .filter(r => r.competitorId === comp.id)
+            .sort((a, b) => a.timestamp - b.timestamp);
+        if (mRaces.length === 0) continue;
+
+        const mYears = Array.from(new Set(mRaces.map(r => r.year))).sort((a, b) => a - b);
+        const mLastYear = mYears[mYears.length - 1];
+        const mn = mRaces.length;
+
+        const mWeighted = mRaces.map((r, idx) => {
+            const distFromEnd = (mn - 1) - idx;
+            const yrGap = Math.max(0, meribelMaxYear - r.year);
+            return {
+                race: r,
+                w: Math.pow(0.88, distFromEnd) * skiYearWeight(yrGap),
+                sw: Math.pow(0.90, distFromEnd) * shootYearWeight(yrGap),
+            };
+        });
+
+        const wPct = cappedWeightedMean(mWeighted.map(x => ({ value: x.race.percentileRank, weight: x.w })), 0.30);
+        const skiItems = mWeighted.filter(x => x.race.skiPaceIndex !== null).map(x => ({ value: x.race.skiPaceIndex!, weight: x.w }));
+        const rawSki = skiItems.length > 0 ? cappedWeightedMean(skiItems, 0.30) : 98;
+        const skiSampleW = skiItems.length / (skiItems.length + 1.2);
+        const mSkiIndex = rawSki * skiSampleW + 98 * (1 - skiSampleW);
+
+        const paceItems = mWeighted.filter(x => x.race.totalPaceIndex !== null).map(x => ({ value: x.race.totalPaceIndex!, weight: x.w }));
+        const mPaceIndex = paceItems.length > 0 ? cappedWeightedMean(paceItems, 0.30) : 100;
+
+        const mSShots = mRaces.reduce((s, r) => s + r.sShots, 0);
+        const mSHits = mRaces.reduce((s, r) => s + r.sHits, 0);
+        const standItems = mWeighted.filter(x => x.race.standAcc !== null).map(x => ({ value: x.race.standAcc!, weight: x.sw * Math.max(1, x.race.sShots / 5) }));
+        const rawStand = standItems.length > 0 ? cappedWeightedMean(standItems, 0.32) : (mSShots > 0 ? (mSHits / mSShots) * 100 : meribelGlobalStandAcc);
+        const mStandAcc = (rawStand * mSShots + meribelGlobalStandAcc * 10) / (mSShots + 10);
+
+        const skiNorm = clamp((mSkiIndex - 70) * 2.0, 10, 100);
+        const paceNorm = clamp((mPaceIndex - 70) * 2.0, 10, 100);
+        const recencyM = mLastYear >= meribelMaxYear - 1 ? 1.0 : Math.max(0.84, 1 - (meribelMaxYear - mLastYear) * 0.05);
+        const rawMeribelIdx = paceNorm * 0.32 + wPct * 0.30 + skiNorm * 0.20 + mStandAcc * 0.18;
+        const sampleShrink = mn >= 2 ? 1.0 : 0.85;
+        const meribelIndex = Math.round(clamp((rawMeribelIdx * sampleShrink + 55 * (1 - sampleShrink)) * recencyM, 25, 99));
+
+        const earlySliceM = mRaces.slice(0, Math.max(1, Math.floor(mn / 2)));
+        const recentSliceM = mRaces.slice(Math.max(0, mn - Math.max(1, Math.ceil(mn / 2))));
+        const trendDelta = mn >= 2
+            ? Number((mean(recentSliceM.map(r => r.percentileRank)) - mean(earlySliceM.map(r => r.percentileRank))).toFixed(1))
+            : 0;
+        let trendStatus: TrendStatus = 'stable';
+        if (trendDelta >= 12) trendStatus = 'surging';
+        else if (trendDelta >= 4) trendStatus = 'rising';
+        else if (trendDelta <= -8) trendStatus = 'declining';
+
+        const wins = mRaces.filter(r => r.rank === 1).length;
+        const podiums = mRaces.filter(r => r.rank <= 3).length;
+        const summary = `${mRaces.length} course${mRaces.length > 1 ? 's' : ''} à Méribel (${mYears.join(', ')}) • Debout ${mStandAcc.toFixed(0)}%${wins > 0 ? ` • ${wins} victoire${wins > 1 ? 's' : ''}` : ''}`;
+
+        meribelIndexByComp.set(comp.id, meribelIndex);
+        meribelRanking.push({
+            id: comp.id,
+            name: comp.name,
+            firstName: getFirstName(comp.name),
+            meribelIndex,
+            racesCount: mRaces.length,
+            distinctYears: mYears.length,
+            years: mYears,
+            lastYear: mLastYear,
+            wins,
+            podiums,
+            avgPercentile: mean(mRaces.map(r => r.percentileRank)),
+            skiIndex: Number(mSkiIndex.toFixed(1)),
+            standAcc: Number(mStandAcc.toFixed(1)),
+            trendDelta,
+            trendStatus,
+            summary,
+        });
+    }
+    meribelRanking.sort((a, b) => b.meribelIndex - a.meribelIndex || b.wins - a.wins || b.racesCount - a.racesCount);
 
     const allProfiles: AthleteAiProfile[] = [];
 
     for (const comp of competitors) {
         if (comp.id === undefined) continue;
         if (isExcludedFromAi(comp.name)) continue;
-        const compRaces = enriched
+        const allCompRaces = enriched
             .filter(r => r.competitorId === comp.id)
             .sort((a, b) => a.timestamp - b.timestamp);
 
-        if (compRaces.length === 0) continue;
+        if (allCompRaces.length === 0) continue;
+
+        // STRICT MÉRIBEL ISOLATION FOR GENERAL FORM & PROFILE:
+        // If athlete has non-Méribel races, compute form/skills ONLY from non-Méribel races!
+        // If athlete ONLY has Méribel races, deduce form from how they performed relative to co-racers in those Méribel races.
+        const nonMeribelCompRaces = allCompRaces.filter(r => !isMeribelLocation(r.location));
+        const isMeribelFallback = nonMeribelCompRaces.length === 0;
+        const compRaces = isMeribelFallback ? allCompRaces : nonMeribelCompRaces;
+        const formSource: 'standard' | 'meribel_fallback' = isMeribelFallback ? 'meribel_fallback' : 'standard';
 
         const years = Array.from(new Set(compRaces.map(r => r.year))).sort((a, b) => a - b);
         const distinctYears = years.length;
@@ -935,7 +1065,7 @@ export function computeAiAnalysis(
         const recentPercentile = mean(recentSlice.map(r => r.percentileRank));
         const weightedPercentile = cappedWeightedMean(
             weightedRaces.map(w => ({ value: w.race.percentileRank, weight: w.weight })),
-            0.30
+            0.28
         );
         const percentileDelta = recentPercentile - earlyPercentile;
 
@@ -1112,11 +1242,9 @@ export function computeAiAnalysis(
                     ? 0.96
                     : Math.max(0.72, 1 - (maxYear - lastYear) * 0.07);
 
-        const rawFormScore =
-            totalPaceNormWeighted * 0.34 +
-            weightedPercentile * 0.24 +
-            skiNormWeighted * 0.22 +
-            weightedShootingAcc * 0.20;
+        const rawFormScore = isMeribelFallback
+            ? (weightedPercentile * 0.48 + totalPaceNormWeighted * 0.24 + skiNormWeighted * 0.14 + weightedShootingAcc * 0.14)
+            : (totalPaceNormWeighted * 0.34 + weightedPercentile * 0.24 + skiNormWeighted * 0.22 + weightedShootingAcc * 0.20);
 
         const formScore = Math.round(clamp(rawFormScore * recencyFactor, 0, 100));
 
@@ -1184,11 +1312,11 @@ export function computeAiAnalysis(
 
         const aiSummary = summaryParts.join(' • ') + '.';
 
-        // Location breakdown (era-aware, track-normalized, outlier-protected, capped-weight!)
+        // Location breakdown across ALL sites (so byLocation['Meribel'] is still populated for Méribel predictions!)
         const byLocation: AthleteAiProfile['byLocation'] = {};
-        const locs = Array.from(new Set(compRaces.map(r => r.location)));
+        const locs = Array.from(new Set(allCompRaces.map(r => r.location)));
         for (const loc of locs) {
-            const locRaces = compRaces.filter(r => r.location === loc);
+            const locRaces = allCompRaces.filter(r => r.location === loc);
             const locRawLaps = locRaces.filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!);
             const recLocLaps = locRaces
                 .filter(r => r.year >= maxYear - 1 && r.trackNormLapMs !== null)
@@ -1280,6 +1408,8 @@ export function computeAiAnalysis(
             isRecentlyActive,
             isEligible,
             formScore,
+            formSource,
+            meribelIndex: meribelIndexByComp.get(comp.id) ?? null,
             careerPowerRating,
             consistencyScore,
             careerPercentile,
@@ -1363,16 +1493,22 @@ export function computeAiAnalysis(
         const dominantType = Array.from(discCounts.entries()).sort((a, b) => b[1] - a[1])[0]?.[0] || 'sprint';
 
         const racePreds = predictRaceOutcome(
-            eligibleProfiles,
+            isMeribelLocation(loc) ? allProfiles : eligibleProfiles,
             enriched,
             loc,
             dominantType,
-            eligibleProfiles.map(p => p.id)
+            (isMeribelLocation(loc)
+                ? allProfiles.filter(p => p.meribelIndex !== null)
+                : eligibleProfiles
+            ).map(p => p.id)
         );
         const predMap = new Map(racePreds.map(rp => [rp.competitorId, rp]));
-        const lapCountDom = dominantType === 'individual' ? 5 : 3;
+        const lapCountDom = isIndividualLike(dominantType) ? 5 : 3;
+        const siteProfilesPool = isMeribelLocation(loc)
+            ? allProfiles.filter(p => p.meribelIndex !== null)
+            : eligibleProfiles;
 
-        const fastestSkiers = eligibleProfiles
+        const fastestSkiers = siteProfilesPool
             .map(p => {
                 const rp = predMap.get(p.id);
                 const locData = p.byLocation[loc];
@@ -1398,7 +1534,7 @@ export function computeAiAnalysis(
             siteRaces: rp.siteRacesCount,
         }));
 
-        const bestShootersOnSite = eligibleProfiles
+        const bestShootersOnSite = siteProfilesPool
             .map(p => {
                 const rp = predMap.get(p.id);
                 const locData = p.byLocation[loc];
@@ -1429,6 +1565,7 @@ export function computeAiAnalysis(
         allProfiles,
         eligibleProfiles,
         inFormRanking,
+        meribelRanking,
         topProgressionsOverall,
         topProgressionsShooting,
         topProgressionsSki,
@@ -1470,41 +1607,60 @@ export function predictRaceOutcome(
     const selected = profiles.filter(p => participantIds.includes(p.id) && !isExcludedFromAi(p.name));
     if (selected.length === 0) return [];
 
-    const isIndividual = type === 'individual';
+    const isIndividual = isIndividualLike(type);
+    const isShortIndiv = type === 'short_individual';
+    const isMeribel = isMeribelLocation(location);
+    const standOnly = isStandingOnlyEvent({ location, type });
     const lapCount = isIndividual ? 5 : 3;
     const shootCount = isIndividual ? 4 : 2;
     const totalShots = shootCount * 5;
 
-    const maxYear =
-        enrichedRaces.reduce((m, r) => Math.max(m, r.year), 0) || new Date().getFullYear();
+    // STRICT MÉRIBEL vs NON-MÉRIBEL ISOLATION FOR PREDICTIONS & ODDS:
+    // - Méribel predictions rely EXCLUSIVELY on Méribel races (including previous seasons!).
+    // - Non-Méribel predictions EXCLUDE Méribel completely.
+    const scopedEnriched = enrichedRaces.filter(r =>
+        isMeribel ? isMeribelLocation(r.location) : !isMeribelLocation(r.location)
+    );
+    const activeEnriched = scopedEnriched.length > 0 ? scopedEnriched : enrichedRaces;
 
-    const siteRaces = enrichedRaces.filter(r => r.location === location);
-    const refPool = siteRaces.length > 0 ? siteRaces : enrichedRaces;
+    const maxYear =
+        activeEnriched.reduce((m, r) => Math.max(m, r.year), 0) || new Date().getFullYear();
+
+    // For Méribel Individuel Court, never mix its shorter track laps with regular Méribel Sprint/Individuel!
+    const siteRacesAll = activeEnriched.filter(r => r.location === location);
+    const siteRaces = isShortIndiv
+        ? siteRacesAll.filter(r => r.type === 'short_individual')
+        : siteRacesAll.filter(r => r.type !== 'short_individual');
+    const refPool = siteRaces.length > 0 ? siteRaces : (siteRacesAll.length > 0 ? siteRacesAll : activeEnriched);
 
     const calibratedRefLaps = refPool
         .filter(r => r.trackNormLapMs !== null && r.skiPaceIndex !== null && r.skiPaceIndex > 0)
         .map(r => r.trackNormLapMs! * (r.skiPaceIndex! / 100));
-    const refMedianLap =
-        median(calibratedRefLaps) ||
-        median(refPool.filter(r => r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!)) ||
-        80000;
+    const refMedianLap = isShortIndiv && siteRaces.length > 0
+        ? (median(siteRaces.filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!)) || 60000)
+        : (median(calibratedRefLaps) ||
+            median(refPool.filter(r => r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!)) ||
+            80000);
 
     // Empirical discipline lap factor for this exact (location, type)
-    const siteTypeMatch = siteRaces.find(r => r.type === type);
-    const discLapFactor = siteTypeMatch?.siteDiscLapFactor ?? getPriorDisciplineLapFactor(type);
+    const siteTypeMatch = siteRacesAll.find(r => r.type === type);
+    const discLapFactor = isShortIndiv && siteRaces.length > 0
+        ? 1.0 // refMedianLap is already directly measured on the short track!
+        : (siteTypeMatch?.siteDiscLapFactor ?? getPriorDisciplineLapFactor(type));
 
     // Site-calibrated clean shooting visit time, penalty loop cost, and site shooting difficulty
-    const latestSiteRace = siteRaces.length > 0 ? siteRaces[siteRaces.length - 1] : null;
+    const latestSiteRace = siteRacesAll.length > 0 ? siteRacesAll[siteRacesAll.length - 1] : null;
     const siteCleanShootRef = latestSiteRace?.siteCleanShootRefMs ?? 19500;
     const sitePenaltyLoopMs = latestSiteRace?.sitePenaltyLoopMs ?? DEFAULT_PENALTY_LOOP_MS;
     const penaltyPerMissMs = isIndividual ? INDIVIDUAL_MISS_PENALTY_MS : sitePenaltyLoopMs;
-    const siteProneDiff = latestSiteRace?.siteProneDiff ?? 0;
-    const siteStandDiff = latestSiteRace?.siteStandDiff ?? 0;
+    const siteProneDiff = standOnly ? 0 : (latestSiteRace?.siteProneDiff ?? 0);
+    const siteStandDiff = isMeribel ? 0 : (latestSiteRace?.siteStandDiff ?? 0);
+    const meribelStandPrior = mean(siteRacesAll.filter(r => r.standAcc !== null).map(r => r.standAcc!)) || 65;
 
-    // Direct Head-to-Head (H2H) within the exact selected start list
+    // Direct Head-to-Head (H2H) strictly within scoped domain (Méribel-only vs Non-Méribel-only!)
     const selectedSet = new Set(selected.map(p => p.id));
     const racesByEvent = new Map<number, EnrichedRace[]>();
-    for (const r of enrichedRaces) {
+    for (const r of activeEnriched) {
         if (!selectedSet.has(r.competitorId)) continue;
         const arr = racesByEvent.get(r.eventId) || [];
         arr.push(r);
@@ -1549,7 +1705,15 @@ export function predictRaceOutcome(
         const locData = p.byLocation[location];
         const siteRacesCount = locData?.races || 0;
         const recentSiteCount = locData?.recentRaces || 0;
-        const effectiveSiteN = recentSiteCount * 1.0 + Math.max(0, siteRacesCount - recentSiteCount) * 0.35;
+        const effectiveSiteN = recentSiteCount * 1.0 + Math.max(0, siteRacesCount - recentSiteCount) * 0.55;
+
+        // Multi-season Méribel-exclusive estimation when location is Méribel!
+        const myMeribelTrackRaces = isMeribel
+            ? siteRaces.filter(r => r.competitorId === p.id).sort((a, b) => a.timestamp - b.timestamp)
+            : [];
+        const myMeribelAllRaces = isMeribel
+            ? siteRacesAll.filter(r => r.competitorId === p.id).sort((a, b) => a.timestamp - b.timestamp)
+            : [];
 
         const siteAffinityShrunk = locData ? locData.siteSkiAffinity * (effectiveSiteN / (effectiveSiteN + 2.0)) : 0;
         const effectiveSkiIndex = clamp(p.skillSkiIndex + siteAffinityShrunk, 62, 130);
@@ -1558,7 +1722,34 @@ export function predictRaceOutcome(
         let expectedSprintLapMs = extrapolatedSprintLap;
         let confidence: 'Élevée' | 'Moyenne' | 'Extrapolée' = 'Extrapolée';
 
-        if (locData && locData.recentAvgLapMs) {
+        if (isMeribel) {
+            const mLapItems = myMeribelTrackRaces
+                .map((r, idx) => {
+                    const lapVal = isShortIndiv ? r.avgLapTime : r.trackNormLapMs;
+                    if (lapVal === null) return null;
+                    const dist = (myMeribelTrackRaces.length - 1) - idx;
+                    const yrGap = Math.max(0, maxYear - r.year);
+                    return { value: lapVal, weight: Math.pow(0.88, dist) * skiYearWeight(yrGap) };
+                })
+                .filter((x): x is { value: number; weight: number } => x !== null);
+
+            if (mLapItems.length > 0) {
+                const mAvgLap = cappedWeightedMean(mLapItems, 0.30);
+                // Strictly Méribel multi-season lap blended lightly with Méribel median prior for 1-race stability
+                const mWeight = mLapItems.length / (mLapItems.length + 0.6);
+                expectedSprintLapMs = mAvgLap * mWeight + refMedianLap * (1 - mWeight);
+                confidence = mLapItems.length >= 2 ? 'Élevée' : 'Moyenne';
+            } else if (isShortIndiv && myMeribelAllRaces.length > 0) {
+                // Athlete raced regular Méribel but not yet Individuel Court -> scale Méribel pace to short track!
+                const regIdx = mean(myMeribelAllRaces.filter(r => r.skiPaceIndex !== null).map(r => r.skiPaceIndex!)) || 100;
+                expectedSprintLapMs = refMedianLap / (clamp(regIdx, 70, 125) / 100);
+                confidence = 'Moyenne';
+            } else {
+                // Never raced at Méribel -> extrapolate neutrally around Méribel median
+                expectedSprintLapMs = refMedianLap / (clamp(96 + (p.skillSkiIndex - 100) * 0.45, 78, 118) / 100);
+                confidence = 'Extrapolée';
+            }
+        } else if (locData && locData.recentAvgLapMs) {
             const siteWeight = effectiveSiteN / (effectiveSiteN + 2.0);
             expectedSprintLapMs = locData.recentAvgLapMs * siteWeight + extrapolatedSprintLap * (1 - siteWeight);
             confidence = siteRacesCount >= 3 || recentSiteCount >= 2 ? 'Élevée' : 'Moyenne';
@@ -1581,29 +1772,49 @@ export function predictRaceOutcome(
 
         // Site-calibrated clean shooting visit duration
         const extrapolatedSiteCleanShoot = siteCleanShootRef * p.cleanShootSpeedRatio;
-        const cleanW = locData?.avgCleanShootMs ? effectiveSiteN / (effectiveSiteN + 2.0) : 0;
+        const cleanW = locData?.avgCleanShootMs ? effectiveSiteN / (effectiveSiteN + 1.8) : 0;
         const expectedCleanShootPerVisit = locData?.avgCleanShootMs
             ? locData.avgCleanShootMs * cleanW + extrapolatedSiteCleanShoot * (1 - cleanW)
             : extrapolatedSiteCleanShoot;
 
         // Bayesian Site + Posture shooting probabilities
-        const siteProneW = locData?.proneAcc !== null && locData?.proneAcc !== undefined ? effectiveSiteN / (effectiveSiteN + 4.5) : 0;
-        const siteStandW = locData?.standAcc !== null && locData?.standAcc !== undefined ? effectiveSiteN / (effectiveSiteN + 4.5) : 0;
+        let predPronePct: number;
+        let predStandPct: number;
 
-        const predPronePct = clamp(
-            siteProneW > 0
-                ? locData!.proneAcc! * siteProneW + (p.skillProneAcc + siteProneDiff) * (1 - siteProneW)
-                : p.skillProneAcc + siteProneDiff,
-            25,
-            96
-        );
-        const predStandPct = clamp(
-            siteStandW > 0
-                ? locData!.standAcc! * siteStandW + (p.skillStandAcc + siteStandDiff) * (1 - siteStandW)
-                : p.skillStandAcc + siteStandDiff,
-            20,
-            95
-        );
+        if (isMeribel) {
+            // Méribel: 100% standing shooting, computed strictly from Méribel multi-season history!
+            const mStandItems = myMeribelAllRaces
+                .map((r, idx) => {
+                    if (r.standAcc === null) return null;
+                    const dist = (myMeribelAllRaces.length - 1) - idx;
+                    const yrGap = Math.max(0, maxYear - r.year);
+                    return { value: r.standAcc, weight: Math.pow(0.90, dist) * shootYearWeight(yrGap) * Math.max(1, r.sShots / 5) };
+                })
+                .filter((x): x is { value: number; weight: number } => x !== null);
+            const mShotsN = myMeribelAllRaces.reduce((s, r) => s + r.sShots, 0);
+            const rawMStand = mStandItems.length > 0 ? cappedWeightedMean(mStandItems, 0.30) : meribelStandPrior;
+            const shrunkMStand = (rawMStand * mShotsN + meribelStandPrior * 10) / (mShotsN + 10);
+            predStandPct = clamp(shrunkMStand, 20, 95);
+            predPronePct = predStandPct; // All stages are standing at Méribel
+        } else {
+            const siteProneW = locData?.proneAcc !== null && locData?.proneAcc !== undefined ? effectiveSiteN / (effectiveSiteN + 4.5) : 0;
+            const siteStandW = locData?.standAcc !== null && locData?.standAcc !== undefined ? effectiveSiteN / (effectiveSiteN + 4.5) : 0;
+
+            predPronePct = clamp(
+                siteProneW > 0
+                    ? locData!.proneAcc! * siteProneW + (p.skillProneAcc + siteProneDiff) * (1 - siteProneW)
+                    : p.skillProneAcc + siteProneDiff,
+                25,
+                96
+            );
+            predStandPct = clamp(
+                siteStandW > 0
+                    ? locData!.standAcc! * siteStandW + (p.skillStandAcc + siteStandDiff) * (1 - siteStandW)
+                    : p.skillStandAcc + siteStandDiff,
+                20,
+                95
+            );
+        }
 
         const proneProb = predPronePct / 100;
         const standProb = predStandPct / 100;
@@ -1659,9 +1870,13 @@ export function predictRaceOutcome(
                 m.expectedCleanRangeMs + gaussianRandom(rng) * m.rangeStdMs
             );
 
-            const stageBaseProbs = isIndividual
-                ? [m.proneProb, m.proneProb, m.standProb, m.standProb]
-                : [m.proneProb, m.standProb];
+            const stageBaseProbs = standOnly
+                ? (isIndividual
+                    ? [m.standProb, m.standProb, m.standProb, m.standProb]
+                    : [m.standProb, m.standProb])
+                : (isIndividual
+                    ? [m.proneProb, m.proneProb, m.standProb, m.standProb]
+                    : [m.proneProb, m.standProb]);
 
             let misses = 0;
             for (const baseP of stageBaseProbs) {
@@ -1742,9 +1957,11 @@ export function predictDuel(
     const predA = preds.find(p => p.competitorId === a.id)!;
     const predB = preds.find(p => p.competitorId === b.id)!;
 
-    // Real historical head-to-head record between A and B
+    // Real historical head-to-head record between A and B (scoped Méribel vs Non-Méribel!)
+    const targetIsMeribel = isMeribelLocation(location);
     const byEvent = new Map<number, { aTime?: number; bTime?: number }>();
     for (const r of enrichedRaces) {
+        if (isMeribelLocation(r.location) !== targetIsMeribel) continue;
         if (r.competitorId !== a.id && r.competitorId !== b.id) continue;
         const entry = byEvent.get(r.eventId) || {};
         if (r.competitorId === a.id) entry.aTime = r.totalTime;
@@ -1805,7 +2022,7 @@ export function predictDuel(
     };
 }
 
-const AI_CACHE_KEY = 'biathlon_ai_cache_v4';
+const AI_CACHE_KEY = 'biathlon_ai_cache_v5';
 
 export interface CachedAiResult {
     signature: string;
@@ -1840,7 +2057,7 @@ export function computeDataSignature(
         .sort()
         .join('|');
 
-    const payload = `v4#${competitors.length}#${events.length}#${races.length}#${compPart}#${evPart}#${racePart}`;
+    const payload = `v5#${competitors.length}#${events.length}#${races.length}#${compPart}#${evPart}#${racePart}`;
 
     let hash = 2166136261;
     for (let i = 0; i < payload.length; i++) {

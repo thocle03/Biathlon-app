@@ -7,6 +7,8 @@ import clsx from 'clsx';
 import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
+import { isStandingOnlyEvent } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 import { TargetRackInput, buildShootingScore, targetsFromShootingScore } from '../components/TargetRackInput';
 import { LiveTvTelemetry, LiveTvToggleButton, useLiveTvHudOption } from '../components/LiveTvTelemetry';
 
@@ -219,7 +221,7 @@ export const PursuitRace = () => {
         <div className="space-y-6">
             <div className="sticky top-0 z-20 bg-slate-900/90 backdrop-blur-md p-4 border-b border-white/10 shadow-2xl flex flex-wrap items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
-                    <button onClick={() => navigate(-1)} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                    <button onClick={() => goBack(navigate, '/events')} className="p-2 hover:bg-white/10 rounded-full transition-colors">
                         <ArrowLeft className="w-6 h-6" />
                     </button>
                     <div>
@@ -281,8 +283,8 @@ export const PursuitRace = () => {
                             <th className="p-4 rounded-tl-xl">Concurrent</th>
                             <th className="p-4">Départ (Offset)</th>
                             <th className="p-4">Chrono Course</th>
-                            <th className="p-4">Tir 1</th>
-                            <th className="p-4">Tir 2</th>
+                            <th className="p-4">{isStandingOnlyEvent(event) ? 'Tir 1 (Debout)' : 'Tir 1 (Couché)'}</th>
+                            <th className="p-4">Tir 2 (Debout)</th>
                             <th className="p-4">Action</th>
                             <th className="p-4 rounded-tr-xl">Résultat</th>
                         </tr>

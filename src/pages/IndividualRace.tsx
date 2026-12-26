@@ -9,6 +9,8 @@ import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
 import { TargetRackInput, buildShootingScore, defaultTargets, targetsFromShootingScore } from '../components/TargetRackInput';
 import { LiveTvTelemetry, LiveTvToggleButton, useLiveTvHudOption } from '../components/LiveTvTelemetry';
+import { getDisciplineLabel, getShootingStageLabel, isStandingOnlyEvent } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 
 // Format helper: ms -> MM:SS.t
 const formatTime = (ms: number) => {
@@ -196,11 +198,16 @@ export const IndividualRace = () => {
     return (
         <div className="space-y-6">
             <div className="sticky top-0 z-20 bg-slate-900/80 backdrop-blur-md p-4 rounded-b-2xl border-b border-white/10 shadow-2xl flex items-center justify-between gap-3">
-                <button onClick={() => navigate(-1)} className="p-2 hover:bg-white/10 rounded-full transition-colors">
+                <button onClick={() => goBack(navigate, '/events')} className="p-2 hover:bg-white/10 rounded-full transition-colors">
                     <ArrowLeft className="w-6 h-6" />
                 </button>
                 <div className="text-lg sm:text-xl font-bold text-slate-300 flex items-center gap-3">
-                    <span>Individuel - Chronométrage</span>
+                    <span>{getDisciplineLabel(event?.type || 'individual')} - Chronométrage</span>
+                    {isStandingOnlyEvent(event) && (
+                        <span className="hidden sm:inline-flex px-2.5 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-400/35 text-cyan-300 text-xs font-black">
+                            🏔️ 4 tirs debout
+                        </span>
+                    )}
                     {countdown !== null && (
                         <span className="px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-black font-mono text-lg animate-ping">
                             {countdown}
@@ -238,6 +245,7 @@ export const IndividualRace = () => {
                 <RacerColumn
                     racer={mainRace}
                     competitor={c1}
+                    event={event}
                     now={now}
                     hasPenaltyLoops={hasPenaltyLoops}
                     tvHudEnabled={tvHudEnabled}
@@ -251,6 +259,7 @@ export const IndividualRace = () => {
                     <RacerColumn
                         racer={opponentRace}
                         competitor={c2}
+                        event={event}
                         now={now}
                         hasPenaltyLoops={hasPenaltyLoops}
                         tvHudEnabled={tvHudEnabled}
@@ -265,9 +274,10 @@ export const IndividualRace = () => {
     );
 };
 
-const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, tvHudEnabled, onSplit, onUndo, onShootingTargets, onReset }: {
+const RacerColumn = ({ racer, competitor, event, now, hasPenaltyLoops, tvHudEnabled, onSplit, onUndo, onShootingTargets, onReset }: {
     racer: RaceType;
     competitor: Competitor;
+    event?: { location?: string; type?: string };
     now: number;
     hasPenaltyLoops: boolean;
     tvHudEnabled: boolean;
@@ -331,7 +341,12 @@ const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, tvHudEnabled, on
             </div>
 
             {/* Optional Read-Only Live TV Telemetry HUD (OFF by default) */}
-            <LiveTvTelemetry enabled={tvHudEnabled} race={racer} mode="individual" hasPenaltyLoops={hasPenaltyLoops} />
+            <LiveTvTelemetry
+                enabled={tvHudEnabled}
+                race={racer}
+                mode={event?.type === 'short_individual' ? 'short_individual' : 'individual'}
+                hasPenaltyLoops={hasPenaltyLoops}
+            />
 
             {phase !== 'done' && (
                 <button
@@ -353,10 +368,20 @@ const RacerColumn = ({ racer, competitor, now, hasPenaltyLoops, tvHudEnabled, on
             )}
 
             <div className="grid grid-cols-1 gap-4">
-                <TargetRackInput label="Tir 1 (Couché)" targets={targets1} onChange={(next) => onShootingTargets(next, 1)} accent="emerald" />
-                <TargetRackInput label="Tir 2 (Couché)" targets={targets2} onChange={(next) => onShootingTargets(next, 2)} accent="emerald" />
-                <TargetRackInput label="Tir 3 (Debout)" targets={targets3} onChange={(next) => onShootingTargets(next, 3)} accent="blue" />
-                <TargetRackInput label="Tir 4 (Debout)" targets={targets4} onChange={(next) => onShootingTargets(next, 4)} accent="blue" />
+                <TargetRackInput
+                    label={getShootingStageLabel(event, 1)}
+                    targets={targets1}
+                    onChange={(next) => onShootingTargets(next, 1)}
+                    accent={isStandingOnlyEvent(event) ? 'blue' : 'emerald'}
+                />
+                <TargetRackInput
+                    label={getShootingStageLabel(event, 2)}
+                    targets={targets2}
+                    onChange={(next) => onShootingTargets(next, 2)}
+                    accent={isStandingOnlyEvent(event) ? 'blue' : 'emerald'}
+                />
+                <TargetRackInput label={getShootingStageLabel(event, 3)} targets={targets3} onChange={(next) => onShootingTargets(next, 3)} accent="blue" />
+                <TargetRackInput label={getShootingStageLabel(event, 4)} targets={targets4} onChange={(next) => onShootingTargets(next, 4)} accent="blue" />
             </div>
 
             <div className="space-y-1 text-sm font-mono text-slate-400 border-t border-white/5 pt-4">

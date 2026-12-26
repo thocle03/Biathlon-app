@@ -19,6 +19,7 @@ import { Modal } from '../components/ui/Modal';
 import { CompetitorForm } from '../components/competitors/CompetitorForm';
 import { useLocation } from '../context/LocationContext';
 import { getFirstName } from '../utils/formatName';
+import { isIndividualLike } from '../utils/raceRules';
 import { computeAllGlobes } from '../utils/globes';
 import { computeBibCarries } from '../utils/bibs';
 import { getCachedAiAnalysis } from '../utils/aiEngine';
@@ -115,11 +116,12 @@ export const Competitors = () => {
                     if (rank > 0 && rank < bestPos) bestPos = rank;
 
                     if (ev.type !== 'relay') {
-                        const sCount = ev.type === 'individual' ? 20 : 10;
+                        const isInd = isIndividualLike(ev.type);
+                        const sCount = isInd ? 20 : 10;
                         const err =
                             (r.shooting1?.errors || 0) +
                             (r.shooting2?.errors || 0) +
-                            (ev.type === 'individual' ? (r.shooting3?.errors || 0) + (r.shooting4?.errors || 0) : 0);
+                            (isInd ? (r.shooting3?.errors || 0) + (r.shooting4?.errors || 0) : 0);
                         shots += sCount;
                         hits += Math.max(0, sCount - err);
                     }

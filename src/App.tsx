@@ -14,6 +14,7 @@ import { SprintEvents } from './pages/SprintEvents';
 import { PursuitEvents } from './pages/PursuitEvents';
 import { RelayEvents } from './pages/RelayEvents';
 import { IndividualEvents } from './pages/IndividualEvents';
+import { EventsByType } from './pages/EventsByType';
 import { EventCreate } from './pages/EventCreate';
 import { EventDashboard } from './pages/EventDashboard';
 import { Race } from './pages/Race';
@@ -58,6 +59,16 @@ function App() {
             <Route path="events/pursuit" element={<PursuitEvents />} />
             <Route path="events/relay" element={<RelayEvents />} />
             <Route path="events/individual" element={<IndividualEvents />} />
+            <Route
+              path="events/short_individual"
+              element={
+                <EventsByType
+                  type="short_individual"
+                  title="Individuel Court"
+                  description="Format exclusif Méribel : piste courte avec 4 tirs debout"
+                />
+              }
+            />
             <Route path="events/new/:type" element={<EventCreate />} />
             <Route path="events/:id" element={<EventDashboard />} />
             <Route path="race/:id" element={<Race />} />

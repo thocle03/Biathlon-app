@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import clsx from 'clsx';
 import { Tv, Trophy, Zap, Timer } from 'lucide-react';
 import { db, type Race, type SplitTimes } from '../db/db';
+import { isIndividualLike, isStandingOnlyEvent } from '../utils/raceRules';
 
 const LIVE_TV_STORAGE_KEY = 'biathlon_live_tv_hud_v1';
 
@@ -131,7 +132,7 @@ export const LiveTvTelemetry = ({
 }: {
     enabled: boolean;
     race: Race;
-    mode: 'sprint' | 'pursuit' | 'individual';
+    mode: 'sprint' | 'pursuit' | 'individual' | 'short_individual';
     hasPenaltyLoops?: boolean;
     compact?: boolean;
 }) => {
@@ -142,7 +143,25 @@ export const LiveTvTelemetry = ({
     const allEvents = useLiveQuery(() => (enabled ? db.events.toArray() : []), [enabled]);
     const allRaces = useLiveQuery(() => (enabled ? db.races.toArray() : []), [enabled]);
 
-    const steps = mode === 'individual' ? INDIV_STEPS : SPRINT_STEPS;
+    const isInd = isIndividualLike(mode);
+    const standOnly = isStandingOnlyEvent(currentEvent);
+    const steps = isInd
+        ? (standOnly
+            ? INDIV_STEPS.map(st =>
+                st.key === 'shoot1' ? { ...st, short: 'D1', label: 'Debout 1' }
+                : st.key === 'shoot2' ? { ...st, short: 'D2', label: 'Debout 2' }
+                : st.key === 'shoot3' ? { ...st, short: 'D3', label: 'Debout 3' }
+                : st.key === 'shoot4' ? { ...st, short: 'D4', label: 'Debout 4' }
+                : st
+            )
+            : INDIV_STEPS)
+        : (standOnly
+            ? SPRINT_STEPS.map(st =>
+                st.key === 'shoot1' ? { ...st, short: 'D1', label: 'Debout 1' }
+                : st.key === 'shoot2' ? { ...st, short: 'D2', label: 'Debout 2' }
+                : st
+            )
+            : SPRINT_STEPS);
 
     const telemetry = useMemo(() => {
         if (!enabled || !currentEvent || !allEvents || !allRaces) return null;
@@ -197,7 +216,7 @@ export const LiveTvTelemetry = ({
 
         // Standard Individual time penalty (non-loop mode)
         const penaltyAddedMs =
-            mode === 'individual' && !hasPenaltyLoops ? (race.penaltyCount || 0) * 15000 : 0;
+            isInd && !hasPenaltyLoops ? (race.penaltyCount || 0) * 15000 : 0;
 
         let deltaSiteMs: number | null = null;
         let deltaPbMs: number | null = null;
@@ -401,3 +420,4 @@ export const LiveTvTelemetry = ({
         </div>
     );
 };
+

@@ -15,6 +15,7 @@ import {
     Flame,
 } from 'lucide-react';
 import type { BiathlonEvent, Competitor, Race, ShootingScore } from '../db/db';
+import { getShootingPosture, isIndividualLike } from '../utils/raceRules';
 import type { EventRecordBadges, RecordTag } from '../utils/eventRecords';
 
 interface EventSessionStatsProps {
@@ -105,7 +106,7 @@ export const EventSessionStats = ({
     const stats = useMemo(() => {
         if (!event || event.type === 'relay') return null;
 
-        const isIndividual = event.type === 'individual';
+        const isIndividual = isIndividualLike(event.type);
         const expectedLaps = isIndividual ? 5 : 3;
         const totalShotsPerAthlete = isIndividual ? 20 : 10;
         const compMap = new Map(competitors.map(c => [c.id!, c]));
@@ -265,14 +266,14 @@ export const EventSessionStats = ({
                 tag?: string;
             }[] = isIndividual
                 ? [
-                    { posture: 'prone', score: race.shooting1, start: s.lap1, end: s.shoot1, tag: 'T1' },
-                    { posture: 'prone', score: race.shooting2, start: s.lap2, end: s.shoot2, tag: 'T2' },
-                    { posture: 'stand', score: race.shooting3, start: s.lap3, end: s.shoot3, tag: 'T3' },
-                    { posture: 'stand', score: race.shooting4, start: s.lap4, end: s.shoot4, tag: 'T4' },
+                    { posture: getShootingPosture(event, 1), score: race.shooting1, start: s.lap1, end: s.shoot1, tag: 'T1' },
+                    { posture: getShootingPosture(event, 2), score: race.shooting2, start: s.lap2, end: s.shoot2, tag: 'T2' },
+                    { posture: getShootingPosture(event, 3), score: race.shooting3, start: s.lap3, end: s.shoot3, tag: 'T3' },
+                    { posture: getShootingPosture(event, 4), score: race.shooting4, start: s.lap4, end: s.shoot4, tag: 'T4' },
                 ]
                 : [
-                    { posture: 'prone', score: race.shooting1, start: s.lap1, end: s.shoot1 },
-                    { posture: 'stand', score: race.shooting2, start: s.lap2, end: s.shoot2 },
+                    { posture: getShootingPosture(event, 1), score: race.shooting1, start: s.lap1, end: s.shoot1, tag: 'T1' },
+                    { posture: getShootingPosture(event, 2), score: race.shooting2, start: s.lap2, end: s.shoot2, tag: 'T2' },
                 ];
 
             let raceErrors = 0;

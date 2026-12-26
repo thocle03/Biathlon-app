@@ -1,3 +1,5 @@
+import { getDisciplineLabel, isIndividualLike } from './raceRules';
+
 export interface Competitor {
     id?: number;
     name: string;
@@ -41,7 +43,7 @@ export function getEventPoints(event: { level: number; type?: string }, rank: nu
     }
     const scale = POINTS_SYSTEM[event.level as keyof typeof POINTS_SYSTEM] || [];
     let p = scale[rank - 1] || 0;
-    if (event.type === 'individual') {
+    if (isIndividualLike(event.type)) {
         p = Math.ceil(p * 1.5);
     }
     return p;
@@ -413,11 +415,7 @@ export function computeAllGlobes(
                         return { id: cid, name: comp ? comp.name : `Athlète #${cid}` };
                     });
 
-                    const discLabel = pair.discipline === 'sprint' ? 'Sprint'
-                        : pair.discipline === 'pursuit' ? 'Poursuite'
-                        : pair.discipline === 'individual' ? 'Individuel'
-                        : pair.discipline === 'relay' ? 'Relais'
-                        : pair.discipline;
+                    const discLabel = getDisciplineLabel(pair.discipline);
 
                     const petitGlobeDisc: GlobeAward = {
                         id: `petit-globe-disc-${year}-${pair.location}-${pair.discipline}`,

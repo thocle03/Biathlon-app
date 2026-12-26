@@ -9,6 +9,8 @@ import { useLocation } from '../context/LocationContext';
 import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
 import { getCachedAiAnalysis } from '../utils/aiEngine';
+import { getDisciplineLabel, isIndividualLike, isMeribelLocation } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 
 interface Duel {
     p1: Competitor;
@@ -48,16 +50,22 @@ export const EventCreate = () => {
     const [team1, setTeam1] = useState<number[]>([]);
     const [team2, setTeam2] = useState<number[]>([]);
 
-    // AI power ratings for Seeded duels ("Têtes de série")
+    // AI power ratings for Seeded duels ("Têtes de série") — uses Indice IA Spécial Méribel at Méribel!
     const seedRatingMap = useMemo(() => {
         const m = new Map<number, number>();
         if (!competitors || !allEvents || !allRaces || allRaces.length === 0) return m;
         const ai = getCachedAiAnalysis(competitors, allEvents, allRaces).analysis;
+        const meribelById = new Map(ai.meribelRanking.map(r => [r.id, r.meribelIndex]));
+        const useMeribel = isMeribelLocation(location);
         ai.allProfiles.forEach(p => {
-            m.set(p.id, p.formScore * 0.55 + p.careerPowerRating * 0.45);
+            if (useMeribel && meribelById.has(p.id)) {
+                m.set(p.id, meribelById.get(p.id)!);
+            } else {
+                m.set(p.id, p.formScore * 0.55 + p.careerPowerRating * 0.45);
+            }
         });
         return m;
-    }, [competitors, allEvents, allRaces]);
+    }, [competitors, allEvents, allRaces, location]);
 
     // Completed Sprints available to import start offsets for a Pursuit
     const availableSprints = useMemo(() => {
@@ -179,8 +187,8 @@ export const EventCreate = () => {
                 status: 'active',
                 type: type,
                 location,
-                ...(type === 'relay' && { team1, team2 }),
-                ...(type === 'individual' && usePenaltyLoops ? { usePenaltyLoops: true } : {})
+                ...(type === 'relay' && { team1, team2, relayTotalLegs: team1.length }),
+                ...(isIndividualLike(type) && usePenaltyLoops ? { usePenaltyLoops: true } : {})
             });
 
             if (type === 'relay') {
@@ -222,7 +230,7 @@ export const EventCreate = () => {
                         splits: {},
                         shooting1: { errors: 0 },
                         shooting2: { errors: 0 },
-                        ...(type === 'individual' ? {
+                        ...(isIndividualLike(type) ? {
                             shooting3: { errors: 0 },
                             shooting4: { errors: 0 },
                         } : {}),
@@ -243,7 +251,7 @@ export const EventCreate = () => {
                             splits: {},
                             shooting1: { errors: 0 },
                             shooting2: { errors: 0 },
-                            ...(type === 'individual' ? {
+                            ...(isIndividualLike(type) ? {
                                 shooting3: { errors: 0 },
                                 shooting4: { errors: 0 },
                             } : {}),
@@ -269,7 +277,7 @@ export const EventCreate = () => {
     return (
         <div className="space-y-8 max-w-4xl mx-auto pb-8">
             <div className="flex items-center gap-4">
-                <button onClick={() => navigate(`/events/${type}`)} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
+                <button onClick={() => goBack(navigate, `/events/${type}`)} className="p-2 hover:bg-white/10 rounded-lg transition-colors">
                     <ArrowLeft className="w-6 h-6" />
                 </button>
                 <div className="flex-1 flex items-center justify-between">
@@ -309,11 +317,12 @@ export const EventCreate = () => {
 
                         <div>
                             <label className="block text-sm font-medium text-slate-400 mb-1">Type de course</label>
-                            <div className="w-full px-4 py-2 bg-slate-800/50 border border-white/10 rounded-lg text-slate-300 capitalize">
-                                {type === 'sprint' && 'Sprint (Duel)'}
-                                {type === 'individual' && 'Individuel (Duel)'}
-                                {type === 'pursuit' && 'Poursuite (Départs décalés)'}
-                                {type === 'relay' && 'Relais (Équipes)'}
+                            <div className="w-full px-4 py-2 bg-slate-800/50 border border-white/10 rounded-lg text-slate-300">
+                                {type === 'sprint' && (isMeribelLocation(location) ? 'Sprint (Duel · 2 tirs debout)' : 'Sprint (Duel)')}
+                                {type === 'individual' && (isMeribelLocation(location) ? 'Individuel (Duel · 4 tirs debout)' : 'Individuel (Duel)')}
+                                {type === 'short_individual' && `${getDisciplineLabel('short_individual')} (Duel · 4 tirs debout · Piste courte Méribel)`}
+                                {type === 'pursuit' && (isMeribelLocation(location) ? 'Poursuite (Départs décalés · 2 tirs debout)' : 'Poursuite (Départs décalés)')}
+                                {type === 'relay' && (isMeribelLocation(location) ? 'Relais (Équipes · Tir debout uniquement)' : 'Relais (Équipes)')}
                             </div>
                         </div>
 
@@ -368,7 +377,7 @@ export const EventCreate = () => {
                             </div>
                         )}
 
-                        {type === 'individual' && (
+                        {isIndividualLike(type) && (
                             <label className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 cursor-pointer hover:bg-amber-500/15 transition-colors">
                                 <input
                                     type="checkbox"
@@ -424,8 +433,8 @@ export const EventCreate = () => {
                                 })}
                             </div>
 
-                            {/* Pairing Mode Selector for Duels (Sprint / Individual) */}
-                            {(type === 'sprint' || type === 'individual') && (
+                            {/* Pairing Mode Selector for Duels (Sprint / Individual / Short Individual) */}
+                            {(type === 'sprint' || isIndividualLike(type)) && (
                                 <div className="mt-5 p-3 rounded-xl bg-slate-900/60 border border-white/10 space-y-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                                         Mode de tirage des duels
@@ -492,6 +501,7 @@ export const EventCreate = () => {
                         team2={team2}
                         onTeam1Change={setTeam1}
                         onTeam2Change={setTeam2}
+                        location={location}
                     />
 
                     <button

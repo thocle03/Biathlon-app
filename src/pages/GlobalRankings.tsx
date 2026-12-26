@@ -5,6 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Race } from '../db/db';
 import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
+import { getShootingPosture, isIndividualLike } from '../utils/raceRules';
 import { computeBibCarries, computeSeasonProgression } from '../utils/bibs';
 import { SeasonProgressionChart } from '../components/SeasonProgressionChart';
 import { AnimatedNumber } from '../components/AnimatedNumber';
@@ -73,6 +74,7 @@ const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
     pursuit: 'Poursuite',
     individual: 'Individuel',
+    short_individual: 'Individuel Court',
     relay: 'Relais',
 };
 
@@ -264,7 +266,7 @@ export const GlobalRankings = () => {
                 const scale = POINTS_SYSTEM[event.level] || [];
                 points = scale[rank - 1] || 0;
 
-                if (event.type === 'individual') {
+                if (isIndividualLike(event.type)) {
                     points = Math.ceil(points * 1.5);
                 }
             }
@@ -907,15 +909,25 @@ export const GlobalRankings = () => {
                             periodNonRelayRaces.forEach(r => {
                                 if (r.competitorId !== c.id) return;
                                 const ev = eventMap.get(r.eventId);
-                                const isIndiv = ev?.type === 'individual';
+                                const isIndiv = isIndividualLike(ev?.type);
                                 let counted = false;
-                                if (r.shooting1) { proneHits += Math.max(0, 5 - r.shooting1.errors); proneShots += 5; counted = true; }
+                                const addSt = (stNum: 1 | 2 | 3 | 4, score?: { errors: number }) => {
+                                    if (!score) return;
+                                    const hits = Math.max(0, 5 - score.errors);
+                                    if (getShootingPosture(ev, stNum) === 'prone') {
+                                        proneHits += hits;
+                                        proneShots += 5;
+                                    } else {
+                                        standHits += hits;
+                                        standShots += 5;
+                                    }
+                                    counted = true;
+                                };
+                                addSt(1, r.shooting1);
+                                addSt(2, r.shooting2);
                                 if (isIndiv) {
-                                    if (r.shooting2) { standHits += Math.max(0, 5 - r.shooting2.errors); standShots += 5; counted = true; }
-                                    if (r.shooting3) { proneHits += Math.max(0, 5 - r.shooting3.errors); proneShots += 5; counted = true; }
-                                    if (r.shooting4) { standHits += Math.max(0, 5 - r.shooting4.errors); standShots += 5; counted = true; }
-                                } else {
-                                    if (r.shooting2) { standHits += Math.max(0, 5 - r.shooting2.errors); standShots += 5; counted = true; }
+                                    addSt(3, r.shooting3);
+                                    addSt(4, r.shooting4);
                                 }
                                 if (counted) racesWithShoot++;
                             });
@@ -944,7 +956,7 @@ export const GlobalRankings = () => {
                             effectiveType !== 'all' &&
                             effectiveType !== 'relay';
 
-                        const isIndiv = effectiveType === 'individual';
+                        const isIndiv = isIndividualLike(effectiveType);
                         const expectedLaps = isIndiv ? 5 : 3;
 
                         // 2, 3, 4. Total Times, Best Laps, Best Lap Averages (only when location + discipline are both selected!)

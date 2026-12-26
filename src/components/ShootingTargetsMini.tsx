@@ -55,24 +55,26 @@ const MiniRackRow = ({
 export const ShootingTargetsMini = ({
     race,
     isIndividual,
+    standingOnly = false,
     compact = false,
     showTotal = true,
 }: {
     race: Race;
     isIndividual: boolean;
+    standingOnly?: boolean;
     compact?: boolean;
     showTotal?: boolean;
 }) => {
     const stages = isIndividual
         ? [
-            { label: 'C', score: race.shooting1 },
-            { label: 'C', score: race.shooting2 },
-            { label: 'D', score: race.shooting3 },
-            { label: 'D', score: race.shooting4 },
+            { label: standingOnly ? 'D1' : 'C', score: race.shooting1 },
+            { label: standingOnly ? 'D2' : 'C', score: race.shooting2 },
+            { label: standingOnly ? 'D3' : 'D', score: race.shooting3 },
+            { label: standingOnly ? 'D4' : 'D', score: race.shooting4 },
         ]
         : [
-            { label: 'C', score: race.shooting1 },
-            { label: 'D', score: race.shooting2 },
+            { label: standingOnly ? 'D1' : 'C', score: race.shooting1 },
+            { label: standingOnly ? 'D2' : 'D', score: race.shooting2 },
         ];
 
     const totalShots = stages.length * 5;

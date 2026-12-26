@@ -127,12 +127,12 @@ export const SNIPER_BADGE_DEFS: SniperBadgeDef[] = [
         id: 'elo_titan',
         title: 'Sniper Élite (Elo)',
         emoji: '💎',
-        description: 'Atteindre les sommets du classement Elo Sniper.',
+        description: 'Gravir les paliers (+250 Elo) du classement Elo Sniper.',
         category: 'domination',
         tiers: [
-            { tier: 'bronze', threshold: 1080, label: 'Elo Sniper ≥ 1080' },
-            { tier: 'gold', threshold: 1180, label: 'Elo Sniper ≥ 1180' },
-            { tier: 'legend', threshold: 1300, label: 'Elo Sniper ≥ 1300' },
+            { tier: 'bronze', threshold: 1250, label: 'Palier Argent — Elo ≥ 1250' },
+            { tier: 'gold', threshold: 1500, label: 'Palier Or — Elo ≥ 1500' },
+            { tier: 'legend', threshold: 1750, label: 'Palier Platine — Elo ≥ 1750' },
         ],
     },
     {

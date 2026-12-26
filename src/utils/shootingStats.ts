@@ -618,9 +618,103 @@ export interface ContestEloDeltaSummary {
     byMatchId: Map<number, Record<number, number>>;
 }
 
+export interface ShootingEloTier {
+    tierNumber: number;
+    label: string;
+    shortLabel: string;
+    minElo: number;
+    maxElo: number | null;
+    winMult: number;
+    lossMult: number;
+    badgeClass: string;
+}
+
+export const SHOOTING_ELO_TIERS: ShootingEloTier[] = [
+    {
+        tierNumber: 0,
+        label: 'Recrue (< 1000)',
+        shortLabel: 'Recrue',
+        minElo: 0,
+        maxElo: 999,
+        winMult: 1.15,
+        lossMult: 0.55,
+        badgeClass: 'bg-slate-500/15 text-slate-300 border-slate-500/35',
+    },
+    {
+        tierNumber: 1,
+        label: 'Palier I · Bronze (1000–1249)',
+        shortLabel: 'Bronze 1000+',
+        minElo: 1000,
+        maxElo: 1249,
+        winMult: 1.0,
+        lossMult: 0.75,
+        badgeClass: 'bg-orange-500/15 text-orange-300 border-orange-500/35',
+    },
+    {
+        tierNumber: 2,
+        label: 'Palier II · Argent (1250–1499)',
+        shortLabel: 'Argent 1250+',
+        minElo: 1250,
+        maxElo: 1499,
+        winMult: 0.8,
+        lossMult: 0.9,
+        badgeClass: 'bg-slate-300/15 text-slate-200 border-slate-300/40',
+    },
+    {
+        tierNumber: 3,
+        label: 'Palier III · Or (1500–1749)',
+        shortLabel: 'Or 1500+',
+        minElo: 1500,
+        maxElo: 1749,
+        winMult: 0.62,
+        lossMult: 1.05,
+        badgeClass: 'bg-yellow-500/20 text-yellow-300 border-yellow-400/45',
+    },
+    {
+        tierNumber: 4,
+        label: 'Palier IV · Platine (1750–1999)',
+        shortLabel: 'Platine 1750+',
+        minElo: 1750,
+        maxElo: 1999,
+        winMult: 0.46,
+        lossMult: 1.2,
+        badgeClass: 'bg-cyan-500/20 text-cyan-200 border-cyan-400/45',
+    },
+    {
+        tierNumber: 5,
+        label: 'Palier V · Diamant (2000–2249)',
+        shortLabel: 'Diamant 2000+',
+        minElo: 2000,
+        maxElo: 2249,
+        winMult: 0.34,
+        lossMult: 1.3,
+        badgeClass: 'bg-violet-500/20 text-violet-200 border-violet-400/50',
+    },
+    {
+        tierNumber: 6,
+        label: 'Palier VI · Légende (2250+)',
+        shortLabel: 'Légende 2250+',
+        minElo: 2250,
+        maxElo: null,
+        winMult: 0.25,
+        lossMult: 1.4,
+        badgeClass: 'bg-fuchsia-500/20 text-fuchsia-200 border-fuchsia-400/55',
+    },
+];
+
+export function getShootingEloTier(elo: number): ShootingEloTier {
+    for (let i = SHOOTING_ELO_TIERS.length - 1; i >= 0; i--) {
+        if (elo >= SHOOTING_ELO_TIERS[i].minElo) return SHOOTING_ELO_TIERS[i];
+    }
+    return SHOOTING_ELO_TIERS[0];
+}
+
 /**
- * Helper: applies high-amplitude Elo update for a single ranked duel/triel or leg.
- * Players with no prior Elo automatically initialize at 1000 right before their 1st match/leg.
+ * Helper: applies asymmetric, non-zero-sum Elo update with 250-Elo progression tiers.
+ * - Winners gain significantly more than losers lose so every player can climb over time.
+ * - Losing against a much higher-rated opponent costs barely anything (-1 to -3).
+ * - Every +250 Elo bracket reduces win gains and increases stakes, making top tiers harder to climb.
+ * - Players with no prior Elo initialize at 1000 right before their 1st match/leg.
  */
 function applyEloStep(
     eloStore: Map<number, number>,
@@ -636,8 +730,10 @@ function applyEloStep(
         const rb = b.rank || (winnerId === b.competitorId ? 1 : 99);
         return ra - rb;
     });
-    const baseK = sortedP.length === 2 ? 52 : 34;
-    const kFactor = baseK * getPrestigeEloMultiplier(prestige) * getStageEloMultiplier(stage) * legScale;
+    const isTriel = sortedP.length >= 3;
+    const contextMult = getPrestigeEloMultiplier(prestige) * getStageEloMultiplier(stage) * legScale;
+    const kWin = (isTriel ? 42 : 64) * contextMult;
+    const kLoss = (isTriel ? 14 : 22) * contextMult;
 
     // Ensure every participant entering this match has a starting Elo of 1000
     sortedP.forEach(p => {
@@ -652,15 +748,32 @@ function applyEloStep(
             const rW = eloStore.get(winId) ?? 1000;
             const rL = eloStore.get(loseId) ?? 1000;
             const expectedW = 1 / (1 + Math.pow(10, (rL - rW) / 400));
-            const d = Math.max(1, Math.round(kFactor * (1 - expectedW)));
-            deltas[winId] = (deltas[winId] || 0) + d;
-            deltas[loseId] = (deltas[loseId] || 0) - d;
+            const expectedL = 1 - expectedW;
+
+            const winTier = getShootingEloTier(rW);
+            const lossTier = getShootingEloTier(rL);
+
+            // Asymmetric gain: generous base + upset bonus, scaled down every +250 Elo tier
+            const minGain = legScale < 1 ? 2 : 4;
+            const gain = Math.max(
+                minGain,
+                Math.round(kWin * (0.28 + 0.92 * expectedL) * winTier.winMult)
+            );
+
+            // Gentle loss: heavily cushioned when losing as underdog (expectedL^1.35)
+            const loss = Math.max(
+                1,
+                Math.round(kLoss * Math.pow(expectedL, 1.35) * lossTier.lossMult)
+            );
+
+            deltas[winId] = (deltas[winId] || 0) + gain;
+            deltas[loseId] = (deltas[loseId] || 0) - loss;
         }
     }
 
     Object.entries(deltas).forEach(([cidStr, d]) => {
         const cid = Number(cidStr);
-        eloStore.set(cid, Math.max(500, (eloStore.get(cid) ?? 1000) + d));
+        eloStore.set(cid, Math.max(600, (eloStore.get(cid) ?? 1000) + d));
     });
 
     return deltas;

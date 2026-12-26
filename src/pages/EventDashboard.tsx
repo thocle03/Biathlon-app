@@ -27,6 +27,8 @@ import { VisualPodium } from '../components/VisualPodium';
 import { ShootingTargetsMini } from '../components/ShootingTargetsMini';
 import { computeEventRecordBadges, type RecordTag } from '../utils/eventRecords';
 import { getEventBibWearers } from '../utils/bibs';
+import { isIndividualLike, isStandingOnlyEvent } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 
 const POINTS_SYSTEM: Record<number, number[]> = {
     0: [5, 3, 1],
@@ -54,7 +56,7 @@ function getRacePoints(event: BiathlonEvent, rank: number): number {
     }
     const scale = POINTS_SYSTEM[event.level] || [];
     let p = scale[rank - 1] || 0;
-    if (event.type === 'individual') {
+    if (isIndividualLike(event.type)) {
         p = Math.ceil(p * 1.5);
     }
     return p;
@@ -120,7 +122,7 @@ export const EventDashboard = () => {
     const eventAnalytics = useMemo(() => {
         if (!event || !races || !competitors || event.type === 'relay') return null;
 
-        const isIndividual = event.type === 'individual';
+        const isIndividual = isIndividualLike(event.type);
         const totalShots = isIndividual ? 20 : 10;
         const compMap = new Map(competitors.map(c => [c.id!, c]));
 
@@ -362,7 +364,7 @@ export const EventDashboard = () => {
             splits: {},
             shooting1: { errors: 0 },
             shooting2: { errors: 0 },
-            ...(event.type === 'individual' ? {
+            ...(isIndividualLike(event.type) ? {
                 shooting3: { errors: 0 },
                 shooting4: { errors: 0 },
             } : {}),
@@ -378,7 +380,7 @@ export const EventDashboard = () => {
                 splits: {},
                 shooting1: { errors: 0 },
                 shooting2: { errors: 0 },
-                ...(event.type === 'individual' ? {
+                ...(isIndividualLike(event.type) ? {
                     shooting3: { errors: 0 },
                     shooting4: { errors: 0 },
                 } : {}),
@@ -458,7 +460,7 @@ export const EventDashboard = () => {
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="flex items-center gap-4">
                     <button
-                        onClick={() => navigate(`/events/${eventType}`)}
+                        onClick={() => goBack(navigate, `/events/${eventType}`)}
                         className="p-2.5 hover:bg-white/10 rounded-xl transition-colors border border-white/5"
                     >
                         <ArrowLeft className="w-5 h-5" />
@@ -820,7 +822,8 @@ export const EventDashboard = () => {
                                             <td className="p-4 text-center">
                                                 <ShootingTargetsMini
                                                     race={row.race}
-                                                    isIndividual={event.type === 'individual'}
+                                                    isIndividual={isIndividualLike(event.type)}
+                                                    standingOnly={isStandingOnlyEvent(event)}
                                                     compact
                                                 />
                                             </td>
@@ -1013,7 +1016,7 @@ export const EventDashboard = () => {
                                 {!isMassStart ? (
                                     <div className="flex flex-col gap-2 shrink-0">
                                         <button
-                                            onClick={() => navigate(event.type === 'individual' ? `/race-individual/${duel.race1.id}` : `/race/${duel.race1.id}`)}
+                                            onClick={() => navigate(isIndividualLike(event.type) ? `/race-individual/${duel.race1.id}` : `/race/${duel.race1.id}`)}
                                             className="flex items-center justify-center gap-2 px-5 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-medium shadow-lg shadow-blue-900/20 transition-all hover:scale-105"
                                         >
                                             <Play className="w-4 h-4 fill-current" />

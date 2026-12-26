@@ -16,6 +16,8 @@ import {
 import clsx from 'clsx';
 import { getEventPoints } from '../utils/globes';
 import { getFirstName } from '../utils/formatName';
+import { isIndividualLike } from '../utils/raceRules';
+import { goBack } from '../utils/navigation';
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
@@ -158,7 +160,7 @@ export const CompetitorRaceAnalysis = () => {
     const analysis = useMemo(() => {
         if (!race || !event || !eventRaces) return null;
 
-        const isIndividual = (event.type || race.mode) === 'individual';
+        const isIndividual = isIndividualLike(event.type || race.mode);
         const completed = eventRaces
             .filter(r => r.totalTime !== undefined)
             .sort((a, b) => (a.totalTime || 0) - (b.totalTime || 0));
@@ -264,7 +266,7 @@ export const CompetitorRaceAnalysis = () => {
                 <div className="relative flex flex-col md:flex-row md:items-center justify-between gap-6">
                     <div className="flex items-start gap-4">
                         <button
-                            onClick={() => navigate(-1)}
+                            onClick={() => goBack(navigate, '/competitors')}
                             className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors mt-1"
                             title="Retour"
                         >

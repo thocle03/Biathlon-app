@@ -17,6 +17,7 @@ import clsx from 'clsx';
 import { db } from '../db/db';
 import { useLocation } from '../context/LocationContext';
 import { getFirstName } from '../utils/formatName';
+import { isIndividualLike } from '../utils/raceRules';
 
 const DISC_META: Record<string, { label: string; badge: string }> = {
     sprint: { label: 'Sprint', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/35' },
@@ -77,7 +78,7 @@ export const Events = () => {
             .map(ev => {
                 const disc = ev.type || 'sprint';
                 const isRelay = disc === 'relay';
-                const isInd = disc === 'individual';
+                const isInd = isIndividualLike(disc);
                 const totalShots = isInd ? 20 : 10;
 
                 const evRaces = allRaces.filter(r => r.eventId === ev.id);

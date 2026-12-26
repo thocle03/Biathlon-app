@@ -10,7 +10,7 @@ export interface Competitor {
 }
 
 export type EventStatus = 'active' | 'finished';
-export type RaceMode = 'sprint' | 'pursuit' | 'relay' | 'individual';
+export type RaceMode = 'sprint' | 'pursuit' | 'relay' | 'individual' | 'short_individual';
 
 export interface BiathlonEvent {
     id?: number;
@@ -21,8 +21,9 @@ export interface BiathlonEvent {
     type: RaceMode; // new field
     startTime?: number; // Master timer start
     // Relay specific
-    team1?: number[]; // Array of competitor IDs in order
-    team2?: number[]; // Array of competitor IDs in order
+    team1?: number[]; // Array of competitor IDs in passage order
+    team2?: number[]; // Array of competitor IDs in passage order
+    relayTotalLegs?: number; // Total passages per team
     location?: string; // e.g., 'Feucherolles', 'Meribel', etc.
     usePenaltyLoops?: boolean; // Optional Individual mode: penalty loops run on track instead of +15s/error
 }

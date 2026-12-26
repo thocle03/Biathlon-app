@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { goBack } from '../utils/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
     db,
@@ -1275,7 +1276,7 @@ export const ShootingContestView = ({ readOnly = false }: { readOnly?: boolean }
                     <div className="flex items-start gap-4">
                         <button
                             type="button"
-                            onClick={() => navigate('/shooting')}
+                            onClick={() => goBack(navigate, '/shooting')}
                             className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer shrink-0"
                         >
                             <ArrowLeft className="w-5 h-5" />

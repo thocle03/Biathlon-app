@@ -22,6 +22,7 @@ import {
     splitIntoPools,
 } from '../utils/shootingStats';
 import { getFirstName } from '../utils/formatName';
+import { goBack } from '../utils/navigation';
 import {
     ArrowLeft,
     Crosshair,
@@ -267,7 +268,7 @@ export const ShootingCreate = () => {
             <div className="flex items-center gap-4">
                 <button
                     type="button"
-                    onClick={() => navigate('/shooting')}
+                    onClick={() => goBack(navigate, '/shooting')}
                     className="p-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 transition-colors cursor-pointer"
                 >
                     <ArrowLeft className="w-5 h-5" />

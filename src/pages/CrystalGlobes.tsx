@@ -24,6 +24,7 @@ import { computeAllGlobes, type GlobeAward } from '../utils/globes';
 import { getFirstName } from '../utils/formatName';
 import { DistinctiveBibsTab } from '../components/DistinctiveBibsTab';
 import { CrystalGlobeSvg, type CrystalGlobeVariant } from '../components/TrophyArtworks';
+import { goBack } from '../utils/navigation';
 
 function getGlobeVariant(g: GlobeAward): CrystalGlobeVariant {
     if (g.type === 'gros') return 'gros';
@@ -89,7 +90,7 @@ export const CrystalGlobes = () => {
                     <div className="flex items-start sm:items-center gap-4">
                         <button
                             type="button"
-                            onClick={() => navigate(-1)}
+                            onClick={() => goBack(navigate, '/')}
                             className="p-2.5 hover:bg-white/10 rounded-xl transition-all border border-white/10 shadow-md group shrink-0 cursor-pointer"
                             title="Retour"
                         >

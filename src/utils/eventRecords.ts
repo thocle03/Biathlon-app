@@ -1,4 +1,5 @@
 import type { BiathlonEvent, Race } from '../db/db';
+import { isIndividualLike } from './raceRules';
 
 export interface RecordTag {
     kind: 'site' | 'year' | 'pb';
@@ -92,7 +93,7 @@ export function computeEventRecordBadges(
 
     const loc = event.location || 'Feucherolles';
     const disc = event.type || 'sprint';
-    const isIndividual = disc === 'individual';
+    const isIndividual = isIndividualLike(disc);
     const expectedLaps = isIndividual ? 5 : 3;
 
     const sameSiteEvents = allEvents.filter(
@@ -252,3 +253,4 @@ export function computeEventRecordBadges(
 
     return { eventYear, totalByRaceId, bestLapByRaceId, lapByKey, skiByRaceId, summaryCounts };
 }
+

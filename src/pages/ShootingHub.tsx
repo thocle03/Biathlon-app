@@ -3,12 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type ShootingFormat, type ShootingWeapon } from '../db/db';
 import {
+    SHOOTING_ELO_TIERS,
     SHOOTING_FORMAT_META,
     SHOOTING_WEAPON_META,
     computeContestStandings,
     computeShootingGlobalStats,
     computeShootingH2H,
     getPrestigeMeta,
+    getShootingEloTier,
 } from '../utils/shootingStats';
 import { getFirstName } from '../utils/formatName';
 import {
@@ -210,7 +212,7 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                 Concours de Tir
                             </h1>
                             <p className="text-slate-300 text-sm sm:text-base mt-1.5 max-w-2xl">
-                                Poules, phases finales, duels, triels et relais avec classement Elo haute amplitude, confrontations directes et suivi des carabines #1, #2 et #3.
+                                Poules, phases finales, duels, triels et relais avec classement Elo progressif par paliers (+250 Elo), confrontations directes et suivi des carabines #1, #2 et #3.
                             </p>
                         </div>
 
@@ -412,9 +414,14 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                                 </div>
                                             </div>
                                             <div className="flex items-center justify-between pt-2 border-t border-white/10 text-xs">
-                                                <span className="font-black text-amber-300 text-lg font-mono">
-                                                    Elo {row.elo}
-                                                </span>
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-black text-amber-300 text-lg font-mono">
+                                                        Elo {row.elo}
+                                                    </span>
+                                                    <span className={clsx('px-2 py-0.5 rounded-md text-[10px] font-black border', getShootingEloTier(row.elo).badgeClass)}>
+                                                        {getShootingEloTier(row.elo).shortLabel}
+                                                    </span>
+                                                </div>
                                                 <span className="text-emerald-300 font-black font-mono">
                                                     {row.winRate.toFixed(0)}% victoires
                                                 </span>
@@ -669,7 +676,7 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                         <div>
                             <h2 className="text-xl font-black text-white">Classement Elo — Concours de Tir</h2>
                             <p className="text-xs text-slate-400">
-                                Départ à 1000 dès la première manche jouée • Seuls les tireurs ayant joué apparaissent ici.
+                                Départ à 1000 dès la 1ère manche • Gains bien supérieurs aux pertes (perdre contre plus fort coûte à peine 1–3 pts) • Paliers tous les +250 Elo (gains de plus en plus exigeants).
                             </p>
                         </div>
                         <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -734,18 +741,19 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                             </div>
                                         </td>
                                         <td className="p-4 text-right">
-                                            <span
-                                                className={clsx(
-                                                    'px-2.5 py-1 rounded-lg font-mono font-black text-sm border',
-                                                    r.elo >= 1100
-                                                        ? 'bg-amber-500/20 text-amber-300 border-amber-400/40'
-                                                        : r.elo >= 1000
-                                                            ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                                                            : 'bg-rose-500/15 text-rose-300 border-rose-500/30'
-                                                )}
-                                            >
-                                                {r.elo}
-                                            </span>
+                                            <div className="inline-flex flex-col items-end gap-1">
+                                                <span
+                                                    className={clsx(
+                                                        'px-2.5 py-1 rounded-lg font-mono font-black text-sm border',
+                                                        getShootingEloTier(r.elo).badgeClass
+                                                    )}
+                                                >
+                                                    {r.elo}
+                                                </span>
+                                                <span className="text-[10px] font-bold text-slate-400">
+                                                    {getShootingEloTier(r.elo).shortLabel}
+                                                </span>
+                                            </div>
                                         </td>
                                         <td className="p-4 text-right font-mono font-black text-xs">
                                             <span className={r.eloDeltaFromStart >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
@@ -775,6 +783,24 @@ export const ShootingHub = ({ readOnly = false }: { readOnly?: boolean }) => {
                                 ))}
                             </tbody>
                         </table>
+                    </div>
+
+                    {/* 250-Elo Brackets Legend */}
+                    <div className="glass-panel p-4 rounded-2xl border border-white/10 space-y-2.5">
+                        <div className="text-xs font-black uppercase tracking-wider text-amber-300">
+                            Paliers de Progression Elo (tous les +250 pts)
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                            {SHOOTING_ELO_TIERS.filter(t => t.tierNumber >= 1).map(t => (
+                                <span
+                                    key={t.tierNumber}
+                                    className={clsx('px-2.5 py-1 rounded-lg text-[11px] font-bold border inline-flex items-center gap-1.5', t.badgeClass)}
+                                >
+                                    <span>{t.shortLabel}</span>
+                                    <span className="font-mono opacity-80">Gain ×{t.winMult.toFixed(2)}</span>
+                                </span>
+                            ))}
+                        </div>
                     </div>
                 </div>
             )}

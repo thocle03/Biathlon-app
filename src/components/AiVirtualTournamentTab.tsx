@@ -24,11 +24,13 @@ import {
     type AthleteAiProfile,
     type EnrichedRace,
 } from '../utils/aiEngine';
+import { isIndividualLike, isMeribelLocation, isStandingOnlyEvent } from '../utils/raceRules';
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
     pursuit: 'Poursuite',
     individual: 'Individuel',
+    short_individual: 'Individuel Court',
 };
 
 function formatMs(ms: number | null | undefined): string {
@@ -128,23 +130,26 @@ export const AiVirtualTournamentTab = ({
 
     const profileMap = useMemo(() => new Map(profiles.map(p => [p.id, p])), [profiles]);
 
+    const locIsMeribel = isMeribelLocation(location);
+    const effectiveDiscipline = discipline === 'short_individual' && !locIsMeribel ? 'sprint' : discipline;
+
     const basePredMap = useMemo(() => {
         const preds = predictRaceOutcome(
             profiles,
             enrichedRaces,
             location,
-            discipline,
+            effectiveDiscipline,
             profiles.map(p => p.id)
         );
         return new Map(preds.map(pr => [pr.competitorId, pr]));
-    }, [profiles, enrichedRaces, location, discipline]);
+    }, [profiles, enrichedRaces, location, effectiveDiscipline]);
 
     const penaltyPerMissMs = useMemo(() => {
-        if (discipline === 'individual') return 15000;
+        if (isIndividualLike(effectiveDiscipline)) return 15000;
         const locRaces = enrichedRaces.filter(r => r.location === location && r.sitePenaltyLoopMs > 0);
         if (locRaces.length > 0) return locRaces[0].sitePenaltyLoopMs;
         return 11500;
-    }, [enrichedRaces, location, discipline]);
+    }, [enrichedRaces, location, effectiveDiscipline]);
 
     const handleSizeChange = (newSize: 4 | 8 | 16) => {
         setBracketSize(newSize);
@@ -179,7 +184,8 @@ export const AiVirtualTournamentTab = ({
         windShock: number
     ): SimPlayerPerf => {
         const pred = basePredMap.get(player.id);
-        const isIndiv = discipline === 'individual';
+        const isIndiv = isIndividualLike(effectiveDiscipline);
+        const standingOnly = isStandingOnlyEvent({ location, type: effectiveDiscipline });
 
         const effPenaltyMs = pred?.penaltyPerMissMs ?? penaltyPerMissMs;
         const baseSkiMs = pred?.predictedSkiMs || (isIndiv ? 380000 : 225000);
@@ -203,17 +209,29 @@ export const AiVirtualTournamentTab = ({
         const proneBase = Math.max(0.20, Math.min(0.96, (pred?.predictedProneAcc ?? 75) / 100));
         const standBase = Math.max(0.18, Math.min(0.95, (pred?.predictedStandAcc ?? 67) / 100));
 
-        const stageConfigs: { label: string; posture: 'prone' | 'stand'; prob: number }[] = isIndiv
-            ? [
-                  { label: 'C1', posture: 'prone', prob: proneBase },
-                  { label: 'C2', posture: 'prone', prob: proneBase },
-                  { label: 'D1', posture: 'stand', prob: standBase },
-                  { label: 'D2', posture: 'stand', prob: standBase },
-              ]
-            : [
-                  { label: 'Couché', posture: 'prone', prob: proneBase },
-                  { label: 'Debout', posture: 'stand', prob: standBase },
-              ];
+        const stageConfigs: { label: string; posture: 'prone' | 'stand'; prob: number }[] = standingOnly
+            ? isIndiv
+                ? [
+                      { label: 'D1', posture: 'stand', prob: standBase },
+                      { label: 'D2', posture: 'stand', prob: standBase },
+                      { label: 'D3', posture: 'stand', prob: standBase },
+                      { label: 'D4', posture: 'stand', prob: standBase },
+                  ]
+                : [
+                      { label: 'Debout 1', posture: 'stand', prob: standBase },
+                      { label: 'Debout 2', posture: 'stand', prob: standBase },
+                  ]
+            : isIndiv
+                ? [
+                      { label: 'C1', posture: 'prone', prob: proneBase },
+                      { label: 'C2', posture: 'prone', prob: proneBase },
+                      { label: 'D1', posture: 'stand', prob: standBase },
+                      { label: 'D2', posture: 'stand', prob: standBase },
+                  ]
+                : [
+                      { label: 'Couché', posture: 'prone', prob: proneBase },
+                      { label: 'Debout', posture: 'stand', prob: standBase },
+                  ];
 
         let totalHits = 0;
         let totalMisses = 0;
@@ -455,7 +473,7 @@ export const AiVirtualTournamentTab = ({
     const handleCopyWhatsapp = async () => {
         if (!champion || !finalMatch) return;
         const lines: string[] = [
-            `🏆 *TOURNOI VIRTUEL IA — ${location.toUpperCase()} (${DISCIPLINE_LABELS[discipline] || discipline})*`,
+            `🏆 *TOURNOI VIRTUEL IA — ${location.toUpperCase()} (${DISCIPLINE_LABELS[effectiveDiscipline] || effectiveDiscipline})*`,
             `Tableau à ${bracketSize} biathlètes · Simulation balle par balle`,
             '',
             `🥇 *Champion* : ${champion.firstName} (Tête de série #${champion.seed})`,
@@ -552,14 +570,17 @@ export const AiVirtualTournamentTab = ({
                             <Zap className="w-3.5 h-3.5" /> Discipline
                         </label>
                         <div className="flex flex-wrap gap-1.5">
-                            {(['sprint', 'pursuit', 'individual'] as const).map(d => (
+                            {(locIsMeribel
+                                ? (['sprint', 'pursuit', 'individual', 'short_individual'] as const)
+                                : (['sprint', 'pursuit', 'individual'] as const)
+                            ).map(d => (
                                 <button
                                     key={d}
                                     type="button"
                                     onClick={() => { setDiscipline(d); setMatches([]); }}
                                     className={clsx(
                                         'px-3 py-1.5 rounded-xl text-xs font-bold border transition-all cursor-pointer',
-                                        discipline === d
+                                        effectiveDiscipline === d
                                             ? 'bg-amber-500 text-slate-950 border-amber-400 font-black'
                                             : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/10'
                                     )}
@@ -568,6 +589,11 @@ export const AiVirtualTournamentTab = ({
                                 </button>
                             ))}
                         </div>
+                        {locIsMeribel && (
+                            <div className="text-[10px] text-cyan-300 font-bold mt-1.5">
+                                🏔️ Méribel : 100% Tir Debout · Modèle exclusif Méribel
+                            </div>
+                        )}
                     </div>
 
                     <div>
@@ -701,7 +727,7 @@ export const AiVirtualTournamentTab = ({
                         </div>
                         <div>
                             <div className="text-xs font-black uppercase tracking-widest text-yellow-300">
-                                Vainqueur du Tournoi Virtuel · {location} ({DISCIPLINE_LABELS[discipline]})
+                                Vainqueur du Tournoi Virtuel · {location} ({DISCIPLINE_LABELS[effectiveDiscipline]})
                             </div>
                             <div className="text-3xl sm:text-4xl font-black text-white mt-0.5">
                                 {champion.firstName}

@@ -42,6 +42,13 @@ const MODE_THEME: Record<RaceMode, {
         pillActive: 'bg-amber-500 text-slate-950 border-amber-400 font-black',
         badge: 'bg-amber-500/20 text-amber-300 border-amber-400/35',
     },
+    short_individual: {
+        icon: Target,
+        heroBg: 'from-slate-900/95 via-cyan-950/50 to-slate-900/90',
+        heroGlow: 'bg-cyan-500/20',
+        pillActive: 'bg-cyan-500 text-slate-950 border-cyan-400 font-black',
+        badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-400/35',
+    },
     relay: {
         icon: Users,
         heroBg: 'from-slate-900/95 via-emerald-950/50 to-slate-900/90',

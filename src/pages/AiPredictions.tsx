@@ -20,6 +20,7 @@ import {
     Users,
     Check,
     Minus,
+    Mountain,
 } from 'lucide-react';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
@@ -30,6 +31,7 @@ import {
     type AthleteAiProfile,
     type TrendStatus,
 } from '../utils/aiEngine';
+import { isMeribelLocation } from '../utils/raceRules';
 import { AiVirtualTournamentTab } from '../components/AiVirtualTournamentTab';
 
 type AiTab = 'overview' | 'predictor' | 'sites' | 'trends' | 'duel' | 'tournament';
@@ -38,6 +40,7 @@ const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
     pursuit: 'Poursuite',
     individual: 'Individuel',
+    short_individual: 'Individuel Court',
 };
 
 function formatMs(ms: number | null | undefined): string {
@@ -93,6 +96,7 @@ export const AiPredictions = () => {
     const allRaces = useLiveQuery(() => db.races.toArray());
 
     const [activeTab, setActiveTab] = useState<AiTab>('overview');
+    const [rankingMode, setRankingMode] = useState<'general' | 'meribel'>('general');
     const [predLocation, setPredLocation] = useState<string>('');
     const [predType, setPredType] = useState<string>('sprint');
     const [selectedStartList, setSelectedStartList] = useState<number[] | null>(null);
@@ -113,42 +117,68 @@ export const AiPredictions = () => {
     // Derived effective selections
     const effectivePredLoc = predLocation || analysis?.availableLocations[0] || 'Feucherolles';
     const effectiveDuelLoc = duelLocation || analysis?.availableLocations[0] || 'Feucherolles';
+    const predIsMeribel = isMeribelLocation(effectivePredLoc);
+    const duelIsMeribel = isMeribelLocation(effectiveDuelLoc);
+    const effectivePredType = predType === 'short_individual' && !predIsMeribel ? 'sprint' : predType;
+    const effectiveDuelType = duelType === 'short_individual' && !duelIsMeribel ? 'sprint' : duelType;
+
+    const predPool = useMemo(() => {
+        if (!analysis) return [];
+        if (predIsMeribel) {
+            return [...analysis.allProfiles].sort(
+                (a, b) => (b.meribelIndex ?? -1) - (a.meribelIndex ?? -1) || b.formScore - a.formScore
+            );
+        }
+        return analysis.inFormRanking;
+    }, [analysis, predIsMeribel]);
+
+    const duelPool = useMemo(() => {
+        if (!analysis) return [];
+        if (duelIsMeribel) {
+            return [...analysis.allProfiles].sort(
+                (a, b) => (b.meribelIndex ?? -1) - (a.meribelIndex ?? -1) || b.formScore - a.formScore
+            );
+        }
+        return analysis.inFormRanking;
+    }, [analysis, duelIsMeribel]);
 
     const defaultParticipants = useMemo(() => {
         if (!analysis) return [];
-        // Default to top 8 in-form eligible multi-season athletes
+        if (predIsMeribel && analysis.meribelRanking.length >= 2) {
+            return analysis.meribelRanking.slice(0, 8).map(p => p.id);
+        }
         return analysis.inFormRanking.slice(0, 8).map(p => p.id);
-    }, [analysis]);
+    }, [analysis, predIsMeribel]);
 
     const activeParticipants = selectedStartList ?? defaultParticipants;
 
     const racePredictions = useMemo(() => {
         if (!analysis || activeParticipants.length === 0) return [];
         return predictRaceOutcome(
-            analysis.eligibleProfiles,
+            predIsMeribel ? analysis.allProfiles : analysis.eligibleProfiles,
             enrichedRaces,
             effectivePredLoc,
-            predType,
+            effectivePredType,
             activeParticipants
         );
-    }, [analysis, enrichedRaces, effectivePredLoc, predType, activeParticipants]);
+    }, [analysis, enrichedRaces, effectivePredLoc, effectivePredType, activeParticipants, predIsMeribel]);
 
     const effectiveDuelA = useMemo(() => {
-        if (!analysis || analysis.inFormRanking.length === 0) return null;
-        return analysis.eligibleProfiles.find(p => p.id === duelAId) || analysis.inFormRanking[0];
-    }, [analysis, duelAId]);
+        if (!analysis || duelPool.length === 0) return null;
+        return duelPool.find(p => p.id === duelAId) || duelPool[0];
+    }, [analysis, duelPool, duelAId]);
 
     const effectiveDuelB = useMemo(() => {
-        if (!analysis || analysis.inFormRanking.length < 2) return null;
-        const found = analysis.eligibleProfiles.find(p => p.id === duelBId);
+        if (!analysis || duelPool.length < 2) return null;
+        const found = duelPool.find(p => p.id === duelBId);
         if (found && found.id !== effectiveDuelA?.id) return found;
-        return analysis.inFormRanking.find(p => p.id !== effectiveDuelA?.id) || null;
-    }, [analysis, duelBId, effectiveDuelA]);
+        return duelPool.find(p => p.id !== effectiveDuelA?.id) || null;
+    }, [analysis, duelPool, duelBId, effectiveDuelA]);
 
     const duelResult = useMemo(() => {
         if (!effectiveDuelA || !effectiveDuelB) return null;
-        return predictDuel(effectiveDuelA, effectiveDuelB, enrichedRaces, effectiveDuelLoc, duelType);
-    }, [effectiveDuelA, effectiveDuelB, enrichedRaces, effectiveDuelLoc, duelType]);
+        return predictDuel(effectiveDuelA, effectiveDuelB, enrichedRaces, effectiveDuelLoc, effectiveDuelType);
+    }, [effectiveDuelA, effectiveDuelB, enrichedRaces, effectiveDuelLoc, effectiveDuelType]);
 
     if (!analysis) {
         return (
@@ -358,130 +388,261 @@ export const AiPredictions = () => {
                                 )}
                             </div>
 
-                            {/* Power Ranking: Athletes in Form Right Now */}
+                            {/* Power Ranking: General vs Méribel Special AI Index */}
                             <div className="glass-panel rounded-3xl overflow-hidden border border-white/10 bg-slate-900/60">
-                                <div className="p-6 border-b border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                <div className="p-6 border-b border-white/10 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                                     <div>
                                         <h2 className="text-xl md:text-2xl font-black text-white flex items-center gap-3">
-                                            <Flame className="w-6 h-6 text-amber-400" />
-                                            Classement IA — Forme du Moment
+                                            {rankingMode === 'general' ? (
+                                                <>
+                                                    <Flame className="w-6 h-6 text-amber-400" />
+                                                    <span>Classement IA — Forme du Moment</span>
+                                                </>
+                                            ) : (
+                                                <>
+                                                    <Mountain className="w-6 h-6 text-cyan-300" />
+                                                    <span>Indice IA Spécial Méribel</span>
+                                                </>
+                                            )}
                                         </h2>
                                         <p className="text-xs text-slate-400 mt-1">
-                                            Score composite pondérant les courses récentes (vitesse ski normalisée, précision tir, classements & régularité) pour les athlètes multi-saisons.
+                                            {rankingMode === 'general'
+                                                ? 'Score composite hors Méribel (vitesse ski, tir, classements & régularité). Pour un athlète uniquement présent à Méribel, sa forme est déduite par rapport aux adversaires rencontrés.'
+                                                : 'Indice 100% exclusif aux courses de Méribel (multi-saisons, tir debout uniquement). Utilisé automatiquement par l’Équilibreur de Relais à Méribel !'}
                                         </p>
                                     </div>
-                                    <span className="text-xs font-bold px-3 py-1 rounded-full bg-white/5 text-slate-300 border border-white/10 self-start sm:self-auto">
-                                        {inFormRanking.length} profils analysés
-                                    </span>
+                                    <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+                                        <div className="inline-flex p-1 rounded-xl bg-slate-950/70 border border-white/10">
+                                            <button
+                                                type="button"
+                                                onClick={() => setRankingMode('general')}
+                                                className={clsx(
+                                                    'px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer',
+                                                    rankingMode === 'general'
+                                                        ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-slate-950 shadow'
+                                                        : 'text-slate-400 hover:text-white'
+                                                )}
+                                            >
+                                                🔥 Forme Générale ({inFormRanking.length})
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setRankingMode('meribel')}
+                                                className={clsx(
+                                                    'px-3 py-1.5 rounded-lg text-xs font-black transition-all cursor-pointer',
+                                                    rankingMode === 'meribel'
+                                                        ? 'bg-gradient-to-r from-cyan-400 to-sky-500 text-slate-950 shadow'
+                                                        : 'text-slate-400 hover:text-white'
+                                                )}
+                                            >
+                                                🏔️ Spécial Méribel ({analysis.meribelRanking.length})
+                                            </button>
+                                        </div>
+                                    </div>
                                 </div>
 
-                                <div className="overflow-x-auto">
-                                    <table className="w-full text-left border-collapse">
-                                        <thead className="bg-white/5 border-b border-white/10 text-xs uppercase text-slate-400 tracking-wider">
-                                            <tr>
-                                                <th className="p-4 text-center w-14">#</th>
-                                                <th className="p-4">Athlète & Profil IA</th>
-                                                <th className="p-4 w-44">Forme Actuelle</th>
-                                                <th className="p-4 text-center">Tendance</th>
-                                                <th className="hidden md:table-cell p-4 text-center">Évol. Tir</th>
-                                                <th className="hidden md:table-cell p-4 text-center">Évol. Ski</th>
-                                                <th className="hidden lg:table-cell p-4">5 Dernières Courses</th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-white/5 text-sm">
-                                            {inFormRanking.map((p, idx) => (
-                                                <tr
-                                                    key={p.id}
-                                                    onClick={() => navigate(`/competitors/${p.id}`)}
-                                                    className="hover:bg-white/10 transition-colors cursor-pointer group"
-                                                >
-                                                    <td className="p-4 text-center font-black">
-                                                        <span className={clsx(
-                                                            'inline-flex items-center justify-center w-8 h-8 rounded-xl text-sm',
-                                                            idx === 0 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
-                                                                : idx === 1 ? 'bg-slate-300/20 text-slate-200 border border-slate-300/30'
-                                                                    : idx === 2 ? 'bg-amber-700/25 text-amber-400 border border-amber-600/30'
-                                                                        : 'bg-white/5 text-slate-400'
-                                                        )}>
-                                                            {idx + 1}
-                                                        </span>
-                                                    </td>
-                                                    <td className="p-4">
-                                                        <div className="flex items-center gap-2">
-                                                            <span className="font-black text-base text-white group-hover:text-violet-300 transition-colors">
-                                                                {p.firstName}
-                                                            </span>
-                                                            <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white/5 text-slate-300 border border-white/10">
-                                                                {p.archetypeEmoji} {p.archetype}
-                                                            </span>
-                                                            {p.isRecentlyActive && (
-                                                                <span className="w-2 h-2 rounded-full bg-emerald-400" title="Actif récemment" />
-                                                            )}
-                                                        </div>
-                                                        <div className="text-xs text-slate-400 mt-1 line-clamp-1">
-                                                            {p.aiSummary}
-                                                        </div>
-                                                    </td>
-                                                    <td className="p-4">
-                                                        <div className="flex items-center justify-between text-xs mb-1">
-                                                            <span className="font-black text-white font-mono text-sm">{p.formScore}</span>
-                                                            <span className="text-slate-500">Carrière {p.careerPowerRating}</span>
-                                                        </div>
-                                                        <div className="w-full h-2 rounded-full bg-white/5 overflow-hidden">
-                                                            <div
-                                                                className="h-full rounded-full bg-gradient-to-r from-violet-500 via-cyan-400 to-emerald-400"
-                                                                style={{ width: `${p.formScore}%` }}
-                                                            />
-                                                        </div>
-                                                    </td>
-                                                    <td className="p-4 text-center">
-                                                        <TrendBadge status={p.trendStatus} score={p.overallTrendScore} />
-                                                    </td>
-                                                    <td className="hidden md:table-cell p-4 text-center font-mono font-bold">
-                                                        <span className={clsx(
-                                                            p.shootingDelta >= 3 ? 'text-emerald-400' : p.shootingDelta <= -3 ? 'text-rose-400' : 'text-slate-400'
-                                                        )}>
-                                                            {formatDelta(p.shootingDelta)}
-                                                        </span>
-                                                        <div className="text-[11px] text-slate-500 font-normal">
-                                                            {p.recentShootingAcc.toFixed(0)}% récent
-                                                        </div>
-                                                    </td>
-                                                    <td className="hidden md:table-cell p-4 text-center font-mono font-bold">
-                                                        <span className={clsx(
-                                                            p.skiDelta >= 2 ? 'text-cyan-400' : p.skiDelta <= -2 ? 'text-rose-400' : 'text-slate-400'
-                                                        )}>
-                                                            {formatDelta(p.skiDelta)}
-                                                        </span>
-                                                        <div className="text-[11px] text-slate-500 font-normal">
-                                                            Idx {p.recentSkiIndex.toFixed(0)}
-                                                        </div>
-                                                    </td>
-                                                    <td className="hidden lg:table-cell p-4">
-                                                        <div className="flex items-center gap-1.5">
-                                                            {p.recentHistory.slice(-5).map((h, i) => (
-                                                                <span
-                                                                    key={i}
-                                                                    title={`${h.year} • ${h.eventName} (${h.location}) : #${h.rank}/${h.participants}`}
-                                                                    className={clsx(
-                                                                        'px-2 py-1 rounded-lg text-[11px] font-black font-mono border',
-                                                                        h.rank === 1
-                                                                            ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40'
-                                                                            : h.rank <= 3
-                                                                                ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
-                                                                                : 'bg-white/5 text-slate-400 border-white/10'
-                                                                    )}
-                                                                >
-                                                                    #{h.rank}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    </td>
+                                {rankingMode === 'general' ? (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left border-collapse">
+                                            <thead className="bg-white/5 border-b border-white/10 text-xs uppercase text-slate-400 tracking-wider">
+                                                <tr>
+                                                    <th className="p-4 text-center w-14">#</th>
+                                                    <th className="p-4">Athlète & Profil IA</th>
+                                                    <th className="p-4 w-44">Forme Actuelle</th>
+                                                    <th className="p-4 text-center">Tendance</th>
+                                                    <th className="hidden md:table-cell p-4 text-center">Évol. Tir</th>
+                                                    <th className="hidden md:table-cell p-4 text-center">Évol. Ski</th>
+                                                    <th className="hidden lg:table-cell p-4">5 Dernières Courses</th>
                                                 </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
+                                            </thead>
+                                            <tbody className="divide-y divide-white/5 text-sm">
+                                                {inFormRanking.map((p, idx) => (
+                                                    <tr
+                                                        key={p.id}
+                                                        onClick={() => navigate(`/competitors/${p.id}`)}
+                                                        className="hover:bg-white/10 transition-colors cursor-pointer group"
+                                                    >
+                                                        <td className="p-4 text-center font-black">
+                                                            <span className={clsx(
+                                                                'inline-flex items-center justify-center w-8 h-8 rounded-xl text-sm',
+                                                                idx === 0 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40'
+                                                                    : idx === 1 ? 'bg-slate-300/20 text-slate-200 border border-slate-300/30'
+                                                                        : idx === 2 ? 'bg-amber-700/25 text-amber-400 border border-amber-600/30'
+                                                                            : 'bg-white/5 text-slate-400'
+                                                            )}>
+                                                                {idx + 1}
+                                                            </span>
+                                                        </td>
+                                                        <td className="p-4">
+                                                            <div className="flex flex-wrap items-center gap-2">
+                                                                <span className="font-black text-base text-white group-hover:text-violet-300 transition-colors">
+                                                                    {p.firstName}
+                                                                </span>
+                                                                <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-white/5 text-slate-300 border border-white/10">
+                                                                    {p.archetypeEmoji} {p.archetype}
+                                                                </span>
+                                                                {p.formSource === 'meribel_fallback' && (
+                                                                    <span
+                                                                        title="Athlète ayant couru uniquement à Méribel : forme déduite face aux adversaires"
+                                                                        className="px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-400/30"
+                                                                    >
+                                                                        🏔️ Via Méribel
+                                                                    </span>
+                                                                )}
+                                                                {p.isRecentlyActive && (
+                                                                    <span className="w-2 h-2 rounded-full bg-emerald-400" title="Actif récemment" />
+                                                                )}
+                                                            </div>
+                                                            <div className="text-xs text-slate-400 mt-1 line-clamp-1">
+                                                                {p.aiSummary}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-4">
+                                                            <div className="flex items-center justify-between text-xs mb-1">
+                                                                <span className="font-black text-white font-mono text-sm">{p.formScore}</span>
+                                                                <span className="text-slate-500">Carrière {p.careerPowerRating}</span>
+                                                            </div>
+                                                            <div className="w-full h-2 rounded-full bg-white/5 overflow-hidden">
+                                                                <div
+                                                                    className="h-full rounded-full bg-gradient-to-r from-violet-500 via-cyan-400 to-emerald-400"
+                                                                    style={{ width: `${p.formScore}%` }}
+                                                                />
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-4 text-center">
+                                                            <TrendBadge status={p.trendStatus} score={p.overallTrendScore} />
+                                                        </td>
+                                                        <td className="hidden md:table-cell p-4 text-center font-mono font-bold">
+                                                            <span className={clsx(
+                                                                p.shootingDelta >= 3 ? 'text-emerald-400' : p.shootingDelta <= -3 ? 'text-rose-400' : 'text-slate-400'
+                                                            )}>
+                                                                {formatDelta(p.shootingDelta)}
+                                                            </span>
+                                                            <div className="text-[11px] text-slate-500 font-normal">
+                                                                {p.recentShootingAcc.toFixed(0)}% récent
+                                                            </div>
+                                                        </td>
+                                                        <td className="hidden md:table-cell p-4 text-center font-mono font-bold">
+                                                            <span className={clsx(
+                                                                p.skiDelta >= 2 ? 'text-cyan-400' : p.skiDelta <= -2 ? 'text-rose-400' : 'text-slate-400'
+                                                            )}>
+                                                                {formatDelta(p.skiDelta)}
+                                                            </span>
+                                                            <div className="text-[11px] text-slate-500 font-normal">
+                                                                Idx {p.recentSkiIndex.toFixed(0)}
+                                                            </div>
+                                                        </td>
+                                                        <td className="hidden lg:table-cell p-4">
+                                                            <div className="flex items-center gap-1.5">
+                                                                {p.recentHistory.slice(-5).map((h, i) => (
+                                                                    <span
+                                                                        key={i}
+                                                                        title={`${h.year} • ${h.eventName} (${h.location}) : #${h.rank}/${h.participants}`}
+                                                                        className={clsx(
+                                                                            'px-2 py-1 rounded-lg text-[11px] font-black font-mono border',
+                                                                            h.rank === 1
+                                                                                ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40'
+                                                                                : h.rank <= 3
+                                                                                    ? 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30'
+                                                                                    : 'bg-white/5 text-slate-400 border-white/10'
+                                                                        )}
+                                                                    >
+                                                                        #{h.rank}
+                                                                    </span>
+                                                                ))}
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : analysis.meribelRanking.length === 0 ? (
+                                    <div className="p-10 text-center text-slate-400 text-sm">
+                                        Aucune course officielle enregistrée à Méribel pour le moment.
+                                    </div>
+                                ) : (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left border-collapse">
+                                            <thead className="bg-cyan-500/10 border-b border-cyan-500/20 text-xs uppercase text-cyan-200/80 tracking-wider">
+                                                <tr>
+                                                    <th className="p-4 text-center w-14">#</th>
+                                                    <th className="p-4">Biathlète & Bilan Méribel</th>
+                                                    <th className="p-4 w-48">Indice IA Méribel</th>
+                                                    <th className="p-4 text-center">Tendance</th>
+                                                    <th className="hidden md:table-cell p-4 text-center">Tir Debout</th>
+                                                    <th className="hidden md:table-cell p-4 text-center">Indice Ski</th>
+                                                    <th className="hidden lg:table-cell p-4 text-center">Courses / Saisons</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-white/5 text-sm">
+                                                {analysis.meribelRanking.map((m, idx) => (
+                                                    <tr
+                                                        key={m.id}
+                                                        onClick={() => navigate(`/competitors/${m.id}`)}
+                                                        className="hover:bg-cyan-500/10 transition-colors cursor-pointer group"
+                                                    >
+                                                        <td className="p-4 text-center font-black">
+                                                            <span className={clsx(
+                                                                'inline-flex items-center justify-center w-8 h-8 rounded-xl text-sm',
+                                                                idx === 0 ? 'bg-cyan-400/25 text-cyan-200 border border-cyan-400/50'
+                                                                    : idx === 1 ? 'bg-slate-300/20 text-slate-200 border border-slate-300/30'
+                                                                        : idx === 2 ? 'bg-amber-600/25 text-amber-300 border border-amber-500/40'
+                                                                            : 'bg-white/5 text-slate-400'
+                                                            )}>
+                                                                {idx + 1}
+                                                            </span>
+                                                        </td>
+                                                        <td className="p-4">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-black text-base text-white group-hover:text-cyan-300 transition-colors">
+                                                                    {m.firstName}
+                                                                </span>
+                                                                {m.wins > 0 && (
+                                                                    <span className="px-2 py-0.5 rounded-md text-[10px] font-black bg-yellow-500/20 text-yellow-300 border border-yellow-500/35">
+                                                                        🏆 {m.wins} vict.
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <div className="text-xs text-slate-400 mt-0.5 line-clamp-1">
+                                                                {m.summary}
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-4">
+                                                            <div className="flex items-center justify-between text-xs mb-1">
+                                                                <span className="font-black text-cyan-200 font-mono text-base">{m.meribelIndex}/100</span>
+                                                                <span className="text-slate-500">Pct {m.avgPercentile.toFixed(0)}%</span>
+                                                            </div>
+                                                            <div className="w-full h-2 rounded-full bg-white/5 overflow-hidden">
+                                                                <div
+                                                                    className="h-full rounded-full bg-gradient-to-r from-sky-500 via-cyan-300 to-emerald-400"
+                                                                    style={{ width: `${m.meribelIndex}%` }}
+                                                                />
+                                                            </div>
+                                                        </td>
+                                                        <td className="p-4 text-center">
+                                                            <TrendBadge status={m.trendStatus} score={m.trendDelta} />
+                                                        </td>
+                                                        <td className="hidden md:table-cell p-4 text-center font-mono font-bold text-emerald-300">
+                                                            {m.standAcc.toFixed(1)}%
+                                                            <div className="text-[10px] text-slate-500 font-normal">100% Debout</div>
+                                                        </td>
+                                                        <td className="hidden md:table-cell p-4 text-center font-mono font-bold text-cyan-300">
+                                                            {m.skiIndex.toFixed(1)}
+                                                            <div className="text-[10px] text-slate-500 font-normal">Réf. 100</div>
+                                                        </td>
+                                                        <td className="hidden lg:table-cell p-4 text-center font-mono text-xs text-slate-300">
+                                                            <span className="font-black text-white">{m.racesCount}</span> course{m.racesCount > 1 ? 's' : ''}
+                                                            <div className="text-[10px] text-slate-500">
+                                                                {m.distinctYears} saison{m.distinctYears > 1 ? 's' : ''} ({m.years.join(', ')})
+                                                            </div>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     )}
@@ -524,14 +685,17 @@ export const AiPredictions = () => {
                                             2. Choisir le Format d'Épreuve
                                         </div>
                                         <div className="flex flex-wrap gap-2">
-                                            {['sprint', 'pursuit', 'individual'].map(t => (
+                                            {(predIsMeribel
+                                                ? ['sprint', 'pursuit', 'individual', 'short_individual']
+                                                : ['sprint', 'pursuit', 'individual']
+                                            ).map(t => (
                                                 <button
                                                     key={t}
                                                     type="button"
                                                     onClick={() => setPredType(t)}
                                                     className={clsx(
                                                         'px-4 py-2 rounded-xl text-sm font-bold transition-all',
-                                                        predType === t
+                                                        effectivePredType === t
                                                             ? 'bg-purple-500 text-white shadow-lg shadow-purple-500/25'
                                                             : 'bg-white/5 text-slate-300 hover:bg-white/10 border border-white/10'
                                                     )}
@@ -540,6 +704,15 @@ export const AiPredictions = () => {
                                                 </button>
                                             ))}
                                         </div>
+                                        {predIsMeribel && (
+                                            <div className="text-[11px] text-cyan-300/90 font-semibold flex items-center gap-1.5">
+                                                <Mountain className="w-3.5 h-3.5 shrink-0" />
+                                                <span>
+                                                    Modèle 100% exclusif Méribel (multi-saisons · Tir debout uniquement
+                                                    {effectivePredType === 'short_individual' ? ' · Piste Individuel Court dédiée' : ''})
+                                                </span>
+                                            </div>
+                                        )}
                                     </div>
                                 </div>
 
@@ -553,15 +726,15 @@ export const AiPredictions = () => {
                                         <div className="flex flex-wrap gap-2">
                                             <button
                                                 type="button"
-                                                onClick={() => setSelectedStartList(inFormRanking.slice(0, 6).map(p => p.id))}
+                                                onClick={() => setSelectedStartList(predPool.slice(0, 6).map(p => p.id))}
                                                 className="px-3 py-1 rounded-lg text-xs font-bold bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10"
                                             >
-                                                Top 6 en forme
+                                                {predIsMeribel ? 'Top 6 Méribel' : 'Top 6 en forme'}
                                             </button>
                                             <button
                                                 type="button"
                                                 onClick={() => {
-                                                    const activeIds = eligibleProfiles.filter(p => p.isRecentlyActive).map(p => p.id);
+                                                    const activeIds = predPool.filter(p => p.isRecentlyActive).map(p => p.id);
                                                     setSelectedStartList(activeIds.length >= 2 ? activeIds : defaultParticipants);
                                                 }}
                                                 className="px-3 py-1 rounded-lg text-xs font-bold bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10"
@@ -570,16 +743,16 @@ export const AiPredictions = () => {
                                             </button>
                                             <button
                                                 type="button"
-                                                onClick={() => setSelectedStartList(eligibleProfiles.map(p => p.id))}
+                                                onClick={() => setSelectedStartList(predPool.map(p => p.id))}
                                                 className="px-3 py-1 rounded-lg text-xs font-bold bg-white/5 hover:bg-white/10 text-slate-300 border border-white/10"
                                             >
-                                                Tous ({eligibleProfiles.length})
+                                                Tous ({predPool.length})
                                             </button>
                                         </div>
                                     </div>
 
                                     <div className="flex flex-wrap gap-2">
-                                        {inFormRanking.map(p => {
+                                        {predPool.map(p => {
                                             const checked = activeParticipants.includes(p.id);
                                             return (
                                                 <button
@@ -595,6 +768,9 @@ export const AiPredictions = () => {
                                                 >
                                                     {checked && <Check className="w-3.5 h-3.5 text-violet-300" />}
                                                     <span>{p.firstName}</span>
+                                                    {predIsMeribel && p.meribelIndex !== null && (
+                                                        <span className="text-[10px] font-mono text-cyan-300/80">M{p.meribelIndex}</span>
+                                                    )}
                                                 </button>
                                             );
                                         })}
@@ -1032,7 +1208,7 @@ export const AiPredictions = () => {
                                         onChange={e => setDuelAId(Number(e.target.value))}
                                         className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-white/10 text-white font-bold focus:outline-none focus:border-cyan-400"
                                     >
-                                        {inFormRanking.map(p => (
+                                        {duelPool.map(p => (
                                             <option key={p.id} value={p.id}>{p.firstName}</option>
                                         ))}
                                     </select>
@@ -1044,7 +1220,7 @@ export const AiPredictions = () => {
                                         onChange={e => setDuelBId(Number(e.target.value))}
                                         className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-white/10 text-white font-bold focus:outline-none focus:border-amber-400"
                                     >
-                                        {inFormRanking.filter(p => p.id !== effectiveDuelA.id).map(p => (
+                                        {duelPool.filter(p => p.id !== effectiveDuelA.id).map(p => (
                                             <option key={p.id} value={p.id}>{p.firstName}</option>
                                         ))}
                                     </select>
@@ -1064,11 +1240,14 @@ export const AiPredictions = () => {
                                 <div>
                                     <label className="block text-xs font-bold uppercase text-slate-400 mb-1.5">Format</label>
                                     <select
-                                        value={duelType}
+                                        value={effectiveDuelType}
                                         onChange={e => setDuelType(e.target.value)}
                                         className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-white/10 text-white font-bold focus:outline-none focus:border-violet-400"
                                     >
-                                        {['sprint', 'pursuit', 'individual'].map(t => (
+                                        {(duelIsMeribel
+                                            ? ['sprint', 'pursuit', 'individual', 'short_individual']
+                                            : ['sprint', 'pursuit', 'individual']
+                                        ).map(t => (
                                             <option key={t} value={t}>{DISCIPLINE_LABELS[t]}</option>
                                         ))}
                                     </select>
