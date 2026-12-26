@@ -1782,7 +1782,7 @@ export function predictRaceOutcome(
         let predStandPct: number;
 
         if (isMeribel) {
-            // Méribel: 100% standing shooting, computed strictly from Méribel multi-season history!
+            // Méribel: standing accuracy strictly from Méribel multi-season history!
             const mStandItems = myMeribelAllRaces
                 .map((r, idx) => {
                     if (r.standAcc === null) return null;
@@ -1795,7 +1795,26 @@ export function predictRaceOutcome(
             const rawMStand = mStandItems.length > 0 ? cappedWeightedMean(mStandItems, 0.30) : meribelStandPrior;
             const shrunkMStand = (rawMStand * mShotsN + meribelStandPrior * 10) / (mShotsN + 10);
             predStandPct = clamp(shrunkMStand, 20, 95);
-            predPronePct = predStandPct; // All stages are standing at Méribel
+
+            if (standOnly) {
+                predPronePct = predStandPct; // Sprint / Poursuite / Individuel classique à Méribel: 100% Debout
+            } else {
+                // Individuel Court à Méribel: C1-D1-C2-D2 (+15s/faute) -> prone from Méribel prone history or standing+6 prior
+                const meribelPronePool = siteRacesAll.filter(r => r.proneAcc !== null).map(r => r.proneAcc!);
+                const meribelPronePrior = meribelPronePool.length > 0 ? mean(meribelPronePool) : clamp(predStandPct + 6, 35, 92);
+                const mProneItems = myMeribelAllRaces
+                    .map((r, idx) => {
+                        if (r.proneAcc === null) return null;
+                        const dist = (myMeribelAllRaces.length - 1) - idx;
+                        const yrGap = Math.max(0, maxYear - r.year);
+                        return { value: r.proneAcc, weight: Math.pow(0.90, dist) * shootYearWeight(yrGap) * Math.max(1, r.pShots / 5) };
+                    })
+                    .filter((x): x is { value: number; weight: number } => x !== null);
+                const mProneShotsN = myMeribelAllRaces.reduce((s, r) => s + r.pShots, 0);
+                const rawMProne = mProneItems.length > 0 ? cappedWeightedMean(mProneItems, 0.30) : meribelPronePrior;
+                const shrunkMProne = (rawMProne * mProneShotsN + meribelPronePrior * 10) / (mProneShotsN + 10);
+                predPronePct = clamp(shrunkMProne, 25, 96);
+            }
         } else {
             const siteProneW = locData?.proneAcc !== null && locData?.proneAcc !== undefined ? effectiveSiteN / (effectiveSiteN + 4.5) : 0;
             const siteStandW = locData?.standAcc !== null && locData?.standAcc !== undefined ? effectiveSiteN / (effectiveSiteN + 4.5) : 0;
@@ -2022,7 +2041,7 @@ export function predictDuel(
     };
 }
 
-const AI_CACHE_KEY = 'biathlon_ai_cache_v5';
+const AI_CACHE_KEY = 'biathlon_ai_cache_v6';
 
 export interface CachedAiResult {
     signature: string;
@@ -2057,7 +2076,7 @@ export function computeDataSignature(
         .sort()
         .join('|');
 
-    const payload = `v5#${competitors.length}#${events.length}#${races.length}#${compPart}#${evPart}#${racePart}`;
+    const payload = `v6#${competitors.length}#${events.length}#${races.length}#${compPart}#${evPart}#${racePart}`;
 
     let hash = 2166136261;
     for (let i = 0; i < payload.length; i++) {

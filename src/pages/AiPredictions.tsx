@@ -708,8 +708,11 @@ export const AiPredictions = () => {
                                             <div className="text-[11px] text-cyan-300/90 font-semibold flex items-center gap-1.5">
                                                 <Mountain className="w-3.5 h-3.5 shrink-0" />
                                                 <span>
-                                                    Modèle 100% exclusif Méribel (multi-saisons · Tir debout uniquement
-                                                    {effectivePredType === 'short_individual' ? ' · Piste Individuel Court dédiée' : ''})
+                                                    Modèle 100% exclusif Méribel (multi-saisons ·{' '}
+                                                    {effectivePredType === 'short_individual'
+                                                        ? 'Individuel Court C-D-C-D · +15s/faute · Piste courte dédiée'
+                                                        : 'Tir debout uniquement'}
+                                                    )
                                                 </span>
                                             </div>
                                         )}

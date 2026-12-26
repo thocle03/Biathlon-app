@@ -3,7 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import clsx from 'clsx';
 import { Tv, Trophy, Zap, Timer } from 'lucide-react';
 import { db, type Race, type SplitTimes } from '../db/db';
-import { isIndividualLike, isStandingOnlyEvent } from '../utils/raceRules';
+import { isIndividualLike, isShortIndividual, isStandingOnlyEvent } from '../utils/raceRules';
 
 const LIVE_TV_STORAGE_KEY = 'biathlon_live_tv_hud_v1';
 
@@ -144,17 +144,26 @@ export const LiveTvTelemetry = ({
     const allRaces = useLiveQuery(() => (enabled ? db.races.toArray() : []), [enabled]);
 
     const isInd = isIndividualLike(mode);
+    const isShortInd = isShortIndividual(mode);
     const standOnly = isStandingOnlyEvent(currentEvent);
     const steps = isInd
-        ? (standOnly
+        ? (isShortInd
             ? INDIV_STEPS.map(st =>
-                st.key === 'shoot1' ? { ...st, short: 'D1', label: 'Debout 1' }
-                : st.key === 'shoot2' ? { ...st, short: 'D2', label: 'Debout 2' }
-                : st.key === 'shoot3' ? { ...st, short: 'D3', label: 'Debout 3' }
-                : st.key === 'shoot4' ? { ...st, short: 'D4', label: 'Debout 4' }
+                st.key === 'shoot1' ? { ...st, short: 'C1', label: 'Couché 1' }
+                : st.key === 'shoot2' ? { ...st, short: 'D1', label: 'Debout 1' }
+                : st.key === 'shoot3' ? { ...st, short: 'C2', label: 'Couché 2' }
+                : st.key === 'shoot4' ? { ...st, short: 'D2', label: 'Debout 2' }
                 : st
             )
-            : INDIV_STEPS)
+            : standOnly
+                ? INDIV_STEPS.map(st =>
+                    st.key === 'shoot1' ? { ...st, short: 'D1', label: 'Debout 1' }
+                    : st.key === 'shoot2' ? { ...st, short: 'D2', label: 'Debout 2' }
+                    : st.key === 'shoot3' ? { ...st, short: 'D3', label: 'Debout 3' }
+                    : st.key === 'shoot4' ? { ...st, short: 'D4', label: 'Debout 4' }
+                    : st
+                )
+                : INDIV_STEPS)
         : (standOnly
             ? SPRINT_STEPS.map(st =>
                 st.key === 'shoot1' ? { ...st, short: 'D1', label: 'Debout 1' }

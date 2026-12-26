@@ -13,7 +13,7 @@ import {
     defaultTargets,
     targetsFromShootingScore,
 } from '../components/TargetRackInput';
-import { getDisciplineLabel, getShootingStageLabel, isIndividualLike, isStandingOnlyEvent } from '../utils/raceRules';
+import { getDisciplineLabel, getShootingStageLabel, isIndividualLike, isShortIndividual, isStandingOnlyEvent } from '../utils/raceRules';
 import { goBack } from '../utils/navigation';
 
 const parseTimeInput = (input: string): number | null => {
@@ -69,7 +69,7 @@ export const ManualRaceEntry = () => {
     const [shoot4Targets, setShoot4Targets] = useState<boolean[]>(defaultTargets);
 
     const isIndividual = isIndividualLike(race?.mode || event?.type);
-    const hasPenaltyLoops = Boolean(event?.usePenaltyLoops);
+    const hasPenaltyLoops = Boolean(event?.usePenaltyLoops) && !isShortIndividual(event?.type || race?.mode);
 
     useEffect(() => {
         if (race && race.splits) {

@@ -27,7 +27,7 @@ import { VisualPodium } from '../components/VisualPodium';
 import { ShootingTargetsMini } from '../components/ShootingTargetsMini';
 import { computeEventRecordBadges, type RecordTag } from '../utils/eventRecords';
 import { getEventBibWearers } from '../utils/bibs';
-import { isIndividualLike, isStandingOnlyEvent } from '../utils/raceRules';
+import { getShootingPosture, isIndividualLike, isShortIndividual, isStandingOnlyEvent } from '../utils/raceRules';
 import { goBack } from '../utils/navigation';
 
 const POINTS_SYSTEM: Record<number, number[]> = {
@@ -186,12 +186,24 @@ export const EventDashboard = () => {
                 fastestSki = { time: skiTime, competitorId: race.competitorId, raceId: race.id! };
             }
 
-            const proneErrors = isIndividual
-                ? (race.shooting1?.errors || 0) + (race.shooting2?.errors || 0)
-                : (race.shooting1?.errors || 0);
-            const standErrors = isIndividual
-                ? (race.shooting3?.errors || 0) + (race.shooting4?.errors || 0)
-                : (race.shooting2?.errors || 0);
+            let proneErrors = 0;
+            let standErrors = 0;
+            let proneShots = 0;
+            let standShots = 0;
+            const stageScores = isIndividual
+                ? [race.shooting1, race.shooting2, race.shooting3, race.shooting4]
+                : [race.shooting1, race.shooting2];
+            stageScores.forEach((sc, sIdx) => {
+                const posture = getShootingPosture(event, (sIdx + 1) as 1 | 2 | 3 | 4);
+                const err = sc?.errors || 0;
+                if (posture === 'prone') {
+                    proneShots += 5;
+                    proneErrors += err;
+                } else {
+                    standShots += 5;
+                    standErrors += err;
+                }
+            });
             const errors = proneErrors + standErrors;
             const hits = Math.max(0, totalShots - errors);
             const accuracy = (hits / totalShots) * 100;
@@ -205,8 +217,8 @@ export const EventDashboard = () => {
                 errors,
                 hits,
                 totalShots,
-                proneHits: (isIndividual ? 10 : 5) - proneErrors,
-                standHits: (isIndividual ? 10 : 5) - standErrors,
+                proneHits: Math.max(0, proneShots - proneErrors),
+                standHits: Math.max(0, standShots - standErrors),
                 accuracy,
                 bestPersonalLap,
                 skiTime,
@@ -824,6 +836,7 @@ export const EventDashboard = () => {
                                                     race={row.race}
                                                     isIndividual={isIndividualLike(event.type)}
                                                     standingOnly={isStandingOnlyEvent(event)}
+                                                    shortIndividual={isShortIndividual(event.type)}
                                                     compact
                                                 />
                                             </td>

@@ -24,7 +24,7 @@ import {
     type AthleteAiProfile,
     type EnrichedRace,
 } from '../utils/aiEngine';
-import { isIndividualLike, isMeribelLocation, isStandingOnlyEvent } from '../utils/raceRules';
+import { isIndividualLike, isMeribelLocation, isShortIndividual, isStandingOnlyEvent } from '../utils/raceRules';
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
@@ -185,6 +185,7 @@ export const AiVirtualTournamentTab = ({
     ): SimPlayerPerf => {
         const pred = basePredMap.get(player.id);
         const isIndiv = isIndividualLike(effectiveDiscipline);
+        const isShortInd = isShortIndividual(effectiveDiscipline);
         const standingOnly = isStandingOnlyEvent({ location, type: effectiveDiscipline });
 
         const effPenaltyMs = pred?.penaltyPerMissMs ?? penaltyPerMissMs;
@@ -209,29 +210,36 @@ export const AiVirtualTournamentTab = ({
         const proneBase = Math.max(0.20, Math.min(0.96, (pred?.predictedProneAcc ?? 75) / 100));
         const standBase = Math.max(0.18, Math.min(0.95, (pred?.predictedStandAcc ?? 67) / 100));
 
-        const stageConfigs: { label: string; posture: 'prone' | 'stand'; prob: number }[] = standingOnly
-            ? isIndiv
-                ? [
-                      { label: 'D1', posture: 'stand', prob: standBase },
-                      { label: 'D2', posture: 'stand', prob: standBase },
-                      { label: 'D3', posture: 'stand', prob: standBase },
-                      { label: 'D4', posture: 'stand', prob: standBase },
-                  ]
-                : [
-                      { label: 'Debout 1', posture: 'stand', prob: standBase },
-                      { label: 'Debout 2', posture: 'stand', prob: standBase },
-                  ]
-            : isIndiv
-                ? [
-                      { label: 'C1', posture: 'prone', prob: proneBase },
-                      { label: 'C2', posture: 'prone', prob: proneBase },
-                      { label: 'D1', posture: 'stand', prob: standBase },
-                      { label: 'D2', posture: 'stand', prob: standBase },
-                  ]
-                : [
-                      { label: 'Couché', posture: 'prone', prob: proneBase },
-                      { label: 'Debout', posture: 'stand', prob: standBase },
-                  ];
+        const stageConfigs: { label: string; posture: 'prone' | 'stand'; prob: number }[] = isShortInd
+            ? [
+                  { label: 'C1', posture: 'prone', prob: proneBase },
+                  { label: 'D1', posture: 'stand', prob: standBase },
+                  { label: 'C2', posture: 'prone', prob: proneBase },
+                  { label: 'D2', posture: 'stand', prob: standBase },
+              ]
+            : standingOnly
+                ? isIndiv
+                    ? [
+                          { label: 'D1', posture: 'stand', prob: standBase },
+                          { label: 'D2', posture: 'stand', prob: standBase },
+                          { label: 'D3', posture: 'stand', prob: standBase },
+                          { label: 'D4', posture: 'stand', prob: standBase },
+                      ]
+                    : [
+                          { label: 'Debout 1', posture: 'stand', prob: standBase },
+                          { label: 'Debout 2', posture: 'stand', prob: standBase },
+                      ]
+                : isIndiv
+                    ? [
+                          { label: 'C1', posture: 'prone', prob: proneBase },
+                          { label: 'C2', posture: 'prone', prob: proneBase },
+                          { label: 'D1', posture: 'stand', prob: standBase },
+                          { label: 'D2', posture: 'stand', prob: standBase },
+                      ]
+                    : [
+                          { label: 'Couché', posture: 'prone', prob: proneBase },
+                          { label: 'Debout', posture: 'stand', prob: standBase },
+                      ];
 
         let totalHits = 0;
         let totalMisses = 0;
@@ -591,7 +599,7 @@ export const AiVirtualTournamentTab = ({
                         </div>
                         {locIsMeribel && (
                             <div className="text-[10px] text-cyan-300 font-bold mt-1.5">
-                                🏔️ Méribel : 100% Tir Debout · Modèle exclusif Méribel
+                                🏔️ {isShortIndividual(effectiveDiscipline) ? 'Individuel Court : C-D-C-D (+15s/faute)' : 'Méribel : 100% Tir Debout'} · Modèle exclusif Méribel
                             </div>
                         )}
                     </div>

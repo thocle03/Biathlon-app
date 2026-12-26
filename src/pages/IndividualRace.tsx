@@ -9,7 +9,7 @@ import { getFirstName } from '../utils/formatName';
 import { isSoundEnabled, setSoundEnabled, playSplitBeep, playCountdownTick, playStartGo, playUndoBeep } from '../utils/sound';
 import { TargetRackInput, buildShootingScore, defaultTargets, targetsFromShootingScore } from '../components/TargetRackInput';
 import { LiveTvTelemetry, LiveTvToggleButton, useLiveTvHudOption } from '../components/LiveTvTelemetry';
-import { getDisciplineLabel, getShootingStageLabel, isStandingOnlyEvent } from '../utils/raceRules';
+import { getDisciplineLabel, getShootingPosture, getShootingStageLabel, isShortIndividual, isStandingOnlyEvent } from '../utils/raceRules';
 import { goBack } from '../utils/navigation';
 
 // Format helper: ms -> MM:SS.t
@@ -30,7 +30,7 @@ export const IndividualRace = () => {
     // Fetch data
     const mainRace = useLiveQuery(() => db.races.get(raceId), [raceId]);
     const event = useLiveQuery(() => mainRace ? db.events.get(mainRace.eventId) : undefined, [mainRace]);
-    const hasPenaltyLoops = Boolean(event?.usePenaltyLoops);
+    const hasPenaltyLoops = Boolean(event?.usePenaltyLoops) && !isShortIndividual(event?.type);
     const opponentRace = useLiveQuery(
         () => mainRace?.opponentId ? db.races.where('competitorId').equals(mainRace.opponentId).and(r => r.eventId === mainRace.eventId).first() : undefined,
         [mainRace]
@@ -372,16 +372,26 @@ const RacerColumn = ({ racer, competitor, event, now, hasPenaltyLoops, tvHudEnab
                     label={getShootingStageLabel(event, 1)}
                     targets={targets1}
                     onChange={(next) => onShootingTargets(next, 1)}
-                    accent={isStandingOnlyEvent(event) ? 'blue' : 'emerald'}
+                    accent={getShootingPosture(event, 1) === 'prone' ? 'emerald' : 'blue'}
                 />
                 <TargetRackInput
                     label={getShootingStageLabel(event, 2)}
                     targets={targets2}
                     onChange={(next) => onShootingTargets(next, 2)}
-                    accent={isStandingOnlyEvent(event) ? 'blue' : 'emerald'}
+                    accent={getShootingPosture(event, 2) === 'prone' ? 'emerald' : 'blue'}
                 />
-                <TargetRackInput label={getShootingStageLabel(event, 3)} targets={targets3} onChange={(next) => onShootingTargets(next, 3)} accent="blue" />
-                <TargetRackInput label={getShootingStageLabel(event, 4)} targets={targets4} onChange={(next) => onShootingTargets(next, 4)} accent="blue" />
+                <TargetRackInput
+                    label={getShootingStageLabel(event, 3)}
+                    targets={targets3}
+                    onChange={(next) => onShootingTargets(next, 3)}
+                    accent={getShootingPosture(event, 3) === 'prone' ? 'emerald' : 'blue'}
+                />
+                <TargetRackInput
+                    label={getShootingStageLabel(event, 4)}
+                    targets={targets4}
+                    onChange={(next) => onShootingTargets(next, 4)}
+                    accent={getShootingPosture(event, 4) === 'prone' ? 'emerald' : 'blue'}
+                />
             </div>
 
             <div className="space-y-1 text-sm font-mono text-slate-400 border-t border-white/5 pt-4">

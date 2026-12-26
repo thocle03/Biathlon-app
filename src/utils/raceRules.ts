@@ -17,17 +17,25 @@ export function isShortIndividual(type?: string | null): boolean {
 }
 
 /**
- * At Méribel (past and future races), there is NO prone shooting:
- * all shootings are Standing (2 debout in Sprint/Pursuit/Relay, 4 debout in Individuel / Individuel Court).
+ * At Méribel (past and future races), Sprint / Poursuite / Individuel classique / Relais
+ * have NO prone shooting (100% Standing / Debout).
+ * Exception: Méribel Individuel Court (`short_individual`) uses Couché → Debout → Couché → Debout
+ * with +15s penalty per missed target (no penalty loops).
  */
 export function isStandingOnlyEvent(event?: { location?: string; type?: string } | null): boolean {
-    return isMeribelLocation(event?.location);
+    if (!isMeribelLocation(event?.location)) return false;
+    if (isShortIndividual(event?.type)) return false;
+    return true;
 }
 
 export function getShootingPosture(
     event: { location?: string; type?: string } | undefined | null,
     stageNum: 1 | 2 | 3 | 4
 ): 'prone' | 'stand' {
+    if (isShortIndividual(event?.type)) {
+        // Individuel Court: Couché (1) -> Debout (2) -> Couché (3) -> Debout (4)
+        return stageNum === 1 || stageNum === 3 ? 'prone' : 'stand';
+    }
     if (isStandingOnlyEvent(event)) return 'stand';
     if (isIndividualLike(event?.type)) {
         return stageNum <= 2 ? 'prone' : 'stand';
@@ -54,6 +62,12 @@ export function getShootingStageShortCode(
     stageNum: 1 | 2 | 3 | 4
 ): string {
     const posture = getShootingPosture(event, stageNum);
+    if (isShortIndividual(event?.type)) {
+        if (stageNum === 1) return 'C1';
+        if (stageNum === 2) return 'D1';
+        if (stageNum === 3) return 'C2';
+        return 'D2';
+    }
     if (isStandingOnlyEvent(event)) {
         return `D${stageNum}`;
     }
@@ -78,3 +92,4 @@ export function getDisciplineShortLabel(type?: string | null): string {
     if (type === 'relay') return 'Relais';
     return 'Sprint';
 }
+

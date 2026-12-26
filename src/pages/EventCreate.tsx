@@ -188,7 +188,7 @@ export const EventCreate = () => {
                 type: type,
                 location,
                 ...(type === 'relay' && { team1, team2, relayTotalLegs: team1.length }),
-                ...(isIndividualLike(type) && usePenaltyLoops ? { usePenaltyLoops: true } : {})
+                ...(type === 'individual' && usePenaltyLoops ? { usePenaltyLoops: true } : {})
             });
 
             if (type === 'relay') {
@@ -320,7 +320,7 @@ export const EventCreate = () => {
                             <div className="w-full px-4 py-2 bg-slate-800/50 border border-white/10 rounded-lg text-slate-300">
                                 {type === 'sprint' && (isMeribelLocation(location) ? 'Sprint (Duel · 2 tirs debout)' : 'Sprint (Duel)')}
                                 {type === 'individual' && (isMeribelLocation(location) ? 'Individuel (Duel · 4 tirs debout)' : 'Individuel (Duel)')}
-                                {type === 'short_individual' && `${getDisciplineLabel('short_individual')} (Duel · 4 tirs debout · Piste courte Méribel)`}
+                                {type === 'short_individual' && `${getDisciplineLabel('short_individual')} (Duel · Couché–Debout–Couché–Debout · +15s / faute · Méribel)`}
                                 {type === 'pursuit' && (isMeribelLocation(location) ? 'Poursuite (Départs décalés · 2 tirs debout)' : 'Poursuite (Départs décalés)')}
                                 {type === 'relay' && (isMeribelLocation(location) ? 'Relais (Équipes · Tir debout uniquement)' : 'Relais (Équipes)')}
                             </div>
@@ -377,7 +377,18 @@ export const EventCreate = () => {
                             </div>
                         )}
 
-                        {isIndividualLike(type) && (
+                        {type === 'short_individual' && (
+                            <div className="p-3.5 rounded-xl bg-cyan-500/10 border border-cyan-400/30 text-xs leading-relaxed">
+                                <div className="font-bold text-cyan-300">
+                                    Règles Individuel Court (Méribel)
+                                </div>
+                                <div className="text-cyan-200/80 mt-0.5">
+                                    Ordre des tirs : <strong>Couché → Debout → Couché → Debout</strong> (20 balles). Pénalité fixe de <strong>+15 secondes par balle manquée</strong> (pas de tours de pénalité).
+                                </div>
+                            </div>
+                        )}
+
+                        {type === 'individual' && (
                             <label className="flex items-start gap-3 p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 cursor-pointer hover:bg-amber-500/15 transition-colors">
                                 <input
                                     type="checkbox"

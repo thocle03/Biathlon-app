@@ -56,22 +56,31 @@ export const ShootingTargetsMini = ({
     race,
     isIndividual,
     standingOnly = false,
+    shortIndividual = false,
     compact = false,
     showTotal = true,
 }: {
     race: Race;
     isIndividual: boolean;
     standingOnly?: boolean;
+    shortIndividual?: boolean;
     compact?: boolean;
     showTotal?: boolean;
 }) => {
     const stages = isIndividual
-        ? [
-            { label: standingOnly ? 'D1' : 'C', score: race.shooting1 },
-            { label: standingOnly ? 'D2' : 'C', score: race.shooting2 },
-            { label: standingOnly ? 'D3' : 'D', score: race.shooting3 },
-            { label: standingOnly ? 'D4' : 'D', score: race.shooting4 },
-        ]
+        ? shortIndividual
+            ? [
+                { label: 'C1', score: race.shooting1 },
+                { label: 'D1', score: race.shooting2 },
+                { label: 'C2', score: race.shooting3 },
+                { label: 'D2', score: race.shooting4 },
+            ]
+            : [
+                { label: standingOnly ? 'D1' : 'C', score: race.shooting1 },
+                { label: standingOnly ? 'D2' : 'C', score: race.shooting2 },
+                { label: standingOnly ? 'D3' : 'D', score: race.shooting3 },
+                { label: standingOnly ? 'D4' : 'D', score: race.shooting4 },
+            ]
         : [
             { label: standingOnly ? 'D1' : 'C', score: race.shooting1 },
             { label: standingOnly ? 'D2' : 'D', score: race.shooting2 },
