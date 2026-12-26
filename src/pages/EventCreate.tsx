@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { ArrowLeft, Save, Shuffle, Users, MapPin, Trophy, Timer } from 'lucide-react';
@@ -20,8 +20,21 @@ interface Duel {
 export const EventCreate = () => {
     const navigate = useNavigate();
     const { type: urlType } = useParams<{ type: RaceMode }>();
-    const type: RaceMode = urlType || 'sprint';
     const { location } = useLocation();
+    const isMeribel = isMeribelLocation(location);
+    const [indivVariant, setIndivVariant] = useState<'individual' | 'short_individual'>(
+        urlType === 'short_individual' ? 'short_individual' : 'individual'
+    );
+
+    useEffect(() => {
+        if (urlType === 'short_individual') setIndivVariant('short_individual');
+        else if (urlType === 'individual') setIndivVariant('individual');
+    }, [urlType]);
+
+    const type: RaceMode =
+        isMeribel && isIndividualLike(urlType)
+            ? indivVariant
+            : (urlType || 'sprint');
 
     const competitors = useLiveQuery(() => db.competitors.toArray());
     const allEvents = useLiveQuery(() => db.events.toArray());
@@ -317,13 +330,47 @@ export const EventCreate = () => {
 
                         <div>
                             <label className="block text-sm font-medium text-slate-400 mb-1">Type de course</label>
-                            <div className="w-full px-4 py-2 bg-slate-800/50 border border-white/10 rounded-lg text-slate-300">
-                                {type === 'sprint' && (isMeribelLocation(location) ? 'Sprint (Duel · 2 tirs debout)' : 'Sprint (Duel)')}
-                                {type === 'individual' && (isMeribelLocation(location) ? 'Individuel (Duel · 4 tirs debout)' : 'Individuel (Duel)')}
-                                {type === 'short_individual' && `${getDisciplineLabel('short_individual')} (Duel · Couché–Debout–Couché–Debout · +15s / faute · Méribel)`}
-                                {type === 'pursuit' && (isMeribelLocation(location) ? 'Poursuite (Départs décalés · 2 tirs debout)' : 'Poursuite (Départs décalés)')}
-                                {type === 'relay' && (isMeribelLocation(location) ? 'Relais (Équipes · Tir debout uniquement)' : 'Relais (Équipes)')}
-                            </div>
+                            {isMeribel && isIndividualLike(urlType) ? (
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setIndivVariant('individual')}
+                                        className={clsx(
+                                            'p-3 rounded-xl border text-left transition-all cursor-pointer',
+                                            type === 'individual'
+                                                ? 'bg-amber-500/20 border-amber-400 text-white shadow-lg shadow-amber-500/15'
+                                                : 'bg-slate-800/60 border-white/10 text-slate-400 hover:bg-slate-800 hover:text-white'
+                                        )}
+                                    >
+                                        <div className="font-black text-sm">Individuel Classique</div>
+                                        <div className="text-[11px] opacity-80 mt-0.5">Piste normale · 4 tirs debout</div>
+                                    </button>
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setIndivVariant('short_individual');
+                                            setUsePenaltyLoops(false);
+                                        }}
+                                        className={clsx(
+                                            'p-3 rounded-xl border text-left transition-all cursor-pointer',
+                                            type === 'short_individual'
+                                                ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-lg shadow-cyan-500/15'
+                                                : 'bg-slate-800/60 border-white/10 text-slate-400 hover:bg-slate-800 hover:text-white'
+                                        )}
+                                    >
+                                        <div className="font-black text-sm">🏔️ Individuel Court</div>
+                                        <div className="text-[11px] opacity-80 mt-0.5">Piste courte · C-D-C-D · +15s / faute</div>
+                                    </button>
+                                </div>
+                            ) : (
+                                <div className="w-full px-4 py-2 bg-slate-800/50 border border-white/10 rounded-lg text-slate-300">
+                                    {type === 'sprint' && (isMeribel ? 'Sprint (Duel · 2 tirs debout)' : 'Sprint (Duel)')}
+                                    {type === 'individual' && (isMeribel ? 'Individuel (Duel · 4 tirs debout)' : 'Individuel (Duel)')}
+                                    {type === 'short_individual' && `${getDisciplineLabel('short_individual')} (Duel · Couché–Debout–Couché–Debout · +15s / faute · Méribel)`}
+                                    {type === 'pursuit' && (isMeribel ? 'Poursuite (Départs décalés · 2 tirs debout)' : 'Poursuite (Départs décalés)')}
+                                    {type === 'relay' && (isMeribel ? 'Relais (Équipes · Tir debout uniquement)' : 'Relais (Équipes)')}
+                                </div>
+                            )}
                         </div>
 
                         <div>
