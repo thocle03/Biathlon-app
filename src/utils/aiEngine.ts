@@ -1,6 +1,6 @@
 import type { Competitor, BiathlonEvent, Race } from '../db/db';
 import { getFirstName } from './formatName';
-import { getShootingPosture, isIndividualLike, isMeribelLocation, isStandingOnlyEvent } from './raceRules';
+import { getShootingPosture, isIndividualLike, isMeribelLocation, isShortTrackType, isStandingOnlyEvent } from './raceRules';
 
 export interface EnrichedRace {
     raceId: number;
@@ -281,6 +281,7 @@ export function isExcludedFromAi(name: string | undefined): boolean {
 }
 
 function getPriorDisciplineLapFactor(type: string): number {
+    if (type === 'short_sprint') return 0.68;
     if (type === 'short_individual') return 0.72;
     if (type === 'individual') return 1.015;
     if (type === 'pursuit') return 1.04;
@@ -643,7 +644,7 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
 
     for (const loc of allLocs) {
         siteDiscLapFactorMap.set(`${loc}___sprint`, 1.0);
-        for (const t of ['pursuit', 'individual', 'short_individual']) {
+        for (const t of ['short_sprint', 'pursuit', 'individual', 'short_individual']) {
             const prior = getPriorDisciplineLapFactor(t);
             const pairRatios: number[] = [];
             for (const cid of athleteIds) {
@@ -678,8 +679,8 @@ export function buildEnrichedRaces(events: BiathlonEvent[], races: Race[]): Enri
             }
             if (pairRatios.length > 0) {
                 const emp = median(pairRatios);
-                const w = pairRatios.length / (pairRatios.length + (t === 'short_individual' ? 1.0 : 2.5));
-                const minClamp = t === 'short_individual' ? 0.30 : 0.97;
+                const w = pairRatios.length / (pairRatios.length + (isShortTrackType(t) ? 1.0 : 2.5));
+                const minClamp = isShortTrackType(t) ? 0.30 : 0.97;
                 siteDiscLapFactorMap.set(`${loc}___${t}`, clamp(emp * w + prior * (1 - w), minClamp, 1.14));
             } else {
                 siteDiscLapFactorMap.set(`${loc}___${t}`, prior);
@@ -1608,7 +1609,7 @@ export function predictRaceOutcome(
     if (selected.length === 0) return [];
 
     const isIndividual = isIndividualLike(type);
-    const isShortIndiv = type === 'short_individual';
+    const isShortTrack = isShortTrackType(type);
     const isMeribel = isMeribelLocation(location);
     const standOnly = isStandingOnlyEvent({ location, type });
     const lapCount = isIndividual ? 5 : 3;
@@ -1626,25 +1627,30 @@ export function predictRaceOutcome(
     const maxYear =
         activeEnriched.reduce((m, r) => Math.max(m, r.year), 0) || new Date().getFullYear();
 
-    // For Méribel Individuel Court, never mix its shorter track laps with regular Méribel Sprint/Individuel!
+    // For Méribel short-loop formats (Sprint Court & Individuel Court), keep short-loop laps strictly separated from regular long-loop Méribel!
     const siteRacesAll = activeEnriched.filter(r => r.location === location);
-    const siteRaces = isShortIndiv
-        ? siteRacesAll.filter(r => r.type === 'short_individual')
-        : siteRacesAll.filter(r => r.type !== 'short_individual');
+    const exactShortRaces = isShortTrack ? siteRacesAll.filter(r => r.type === type) : [];
+    const siteRaces = isShortTrack
+        ? (exactShortRaces.length > 0 ? exactShortRaces : siteRacesAll.filter(r => isShortTrackType(r.type)))
+        : siteRacesAll.filter(r => !isShortTrackType(r.type));
     const refPool = siteRaces.length > 0 ? siteRaces : (siteRacesAll.length > 0 ? siteRacesAll : activeEnriched);
 
     const calibratedRefLaps = refPool
         .filter(r => r.trackNormLapMs !== null && r.skiPaceIndex !== null && r.skiPaceIndex > 0)
         .map(r => r.trackNormLapMs! * (r.skiPaceIndex! / 100));
-    const refMedianLap = isShortIndiv && siteRaces.length > 0
-        ? (median(siteRaces.filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!)) || 60000)
+    const shortCrossPaceAdj =
+        isShortTrack && exactShortRaces.length === 0 && siteRaces.length > 0
+            ? (type === 'short_sprint' ? 0.96 : 1.04)
+            : 1.0;
+    const refMedianLap = isShortTrack && siteRaces.length > 0
+        ? ((median(siteRaces.filter(r => r.avgLapTime !== null).map(r => r.avgLapTime!)) || 55000) * shortCrossPaceAdj)
         : (median(calibratedRefLaps) ||
             median(refPool.filter(r => r.sprintEquivLapMs !== null).map(r => r.sprintEquivLapMs!)) ||
             80000);
 
     // Empirical discipline lap factor for this exact (location, type)
     const siteTypeMatch = siteRacesAll.find(r => r.type === type);
-    const discLapFactor = isShortIndiv && siteRaces.length > 0
+    const discLapFactor = isShortTrack && siteRaces.length > 0
         ? 1.0 // refMedianLap is already directly measured on the short track!
         : (siteTypeMatch?.siteDiscLapFactor ?? getPriorDisciplineLapFactor(type));
 
@@ -1725,7 +1731,9 @@ export function predictRaceOutcome(
         if (isMeribel) {
             const mLapItems = myMeribelTrackRaces
                 .map((r, idx) => {
-                    const lapVal = isShortIndiv ? r.avgLapTime : r.trackNormLapMs;
+                    const lapVal = isShortTrack
+                        ? (r.avgLapTime !== null ? r.avgLapTime * (r.type === type ? 1.0 : shortCrossPaceAdj) : null)
+                        : r.trackNormLapMs;
                     if (lapVal === null) return null;
                     const dist = (myMeribelTrackRaces.length - 1) - idx;
                     const yrGap = Math.max(0, maxYear - r.year);
@@ -1739,8 +1747,8 @@ export function predictRaceOutcome(
                 const mWeight = mLapItems.length / (mLapItems.length + 0.6);
                 expectedSprintLapMs = mAvgLap * mWeight + refMedianLap * (1 - mWeight);
                 confidence = mLapItems.length >= 2 ? 'Élevée' : 'Moyenne';
-            } else if (isShortIndiv && myMeribelAllRaces.length > 0) {
-                // Athlete raced regular Méribel but not yet Individuel Court -> scale Méribel pace to short track!
+            } else if (isShortTrack && myMeribelAllRaces.length > 0) {
+                // Athlete raced regular Méribel but not yet short-track -> scale Méribel pace to short track!
                 const regIdx = mean(myMeribelAllRaces.filter(r => r.skiPaceIndex !== null).map(r => r.skiPaceIndex!)) || 100;
                 expectedSprintLapMs = refMedianLap / (clamp(regIdx, 70, 125) / 100);
                 confidence = 'Moyenne';
@@ -2041,7 +2049,7 @@ export function predictDuel(
     };
 }
 
-const AI_CACHE_KEY = 'biathlon_ai_cache_v6';
+const AI_CACHE_KEY = 'biathlon_ai_cache_v7';
 
 export interface CachedAiResult {
     signature: string;
@@ -2076,7 +2084,7 @@ export function computeDataSignature(
         .sort()
         .join('|');
 
-    const payload = `v6#${competitors.length}#${events.length}#${races.length}#${compPart}#${evPart}#${racePart}`;
+    const payload = `v7#${competitors.length}#${events.length}#${races.length}#${compPart}#${evPart}#${racePart}`;
 
     let hash = 2166136261;
     for (let i = 0; i < payload.length; i++) {

@@ -49,6 +49,16 @@ const MODE_THEME: Record<RaceMode, {
         borderHover: 'hover:border-blue-500/50',
         btnGradient: 'from-blue-600 to-cyan-500 hover:from-blue-500 hover:to-cyan-400 shadow-blue-600/30',
     },
+    short_sprint: {
+        icon: Zap,
+        label: 'Sprint Court',
+        heroGlow: 'bg-sky-500/20',
+        heroGradient: 'from-slate-900/95 via-sky-950/55 to-slate-900/90',
+        pillCls: 'bg-sky-500/20 text-sky-300 border-sky-400/35',
+        accentText: 'text-sky-400',
+        borderHover: 'hover:border-sky-500/50',
+        btnGradient: 'from-sky-500 to-cyan-500 hover:from-sky-400 hover:to-cyan-400 shadow-sky-500/30',
+    },
     pursuit: {
         icon: Timer,
         label: 'Poursuite',

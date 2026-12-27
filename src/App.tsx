@@ -60,6 +60,16 @@ function App() {
             <Route path="events/relay" element={<RelayEvents />} />
             <Route path="events/individual" element={<IndividualEvents />} />
             <Route
+              path="events/short_sprint"
+              element={
+                <EventsByType
+                  type="short_sprint"
+                  title="Sprint Court"
+                  description="Format exclusif Méribel : petit tour, 1 tir couché + 1 tir debout (tours de pénalité)"
+                />
+              }
+            />
+            <Route
               path="events/short_individual"
               element={
                 <EventsByType

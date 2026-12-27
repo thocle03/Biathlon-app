@@ -132,7 +132,7 @@ export const LiveTvTelemetry = ({
 }: {
     enabled: boolean;
     race: Race;
-    mode: 'sprint' | 'pursuit' | 'individual' | 'short_individual';
+    mode: 'sprint' | 'short_sprint' | 'pursuit' | 'individual' | 'short_individual';
     hasPenaltyLoops?: boolean;
     compact?: boolean;
 }) => {

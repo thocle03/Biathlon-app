@@ -10,7 +10,7 @@ export interface Competitor {
 }
 
 export type EventStatus = 'active' | 'finished';
-export type RaceMode = 'sprint' | 'pursuit' | 'relay' | 'individual' | 'short_individual';
+export type RaceMode = 'sprint' | 'short_sprint' | 'pursuit' | 'relay' | 'individual' | 'short_individual';
 
 export interface BiathlonEvent {
     id?: number;

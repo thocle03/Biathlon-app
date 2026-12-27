@@ -22,13 +22,14 @@ import { getShootingPosture, getShootingStageLabel, isIndividualLike } from '../
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
     short_individual: 'Individuel Court',
     relay: 'Relais',
 };
 
-const DISCIPLINE_ORDER = ['sprint', 'pursuit', 'individual', 'short_individual'];
+const DISCIPLINE_ORDER = ['sprint', 'short_sprint', 'pursuit', 'individual', 'short_individual'];
 
 function getDuration(end: number | undefined, start: number): number | null {
     if (end === undefined) return null;

@@ -33,6 +33,7 @@ type HofTab = 'pantheon' | 'shooting' | 'speed' | 'seasonRecords' | 'streaks' | 
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
     short_individual: 'Individuel Court',

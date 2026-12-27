@@ -28,6 +28,13 @@ const MODE_THEME: Record<RaceMode, {
         pillActive: 'bg-blue-500 text-white border-blue-400',
         badge: 'bg-blue-500/20 text-blue-300 border-blue-400/35',
     },
+    short_sprint: {
+        icon: Zap,
+        heroBg: 'from-slate-900/95 via-sky-950/55 to-slate-900/90',
+        heroGlow: 'bg-sky-500/20',
+        pillActive: 'bg-sky-500 text-slate-950 border-sky-400 font-black',
+        badge: 'bg-sky-500/20 text-sky-300 border-sky-400/35',
+    },
     pursuit: {
         icon: Timer,
         heroBg: 'from-slate-900/95 via-purple-950/55 to-slate-900/90',

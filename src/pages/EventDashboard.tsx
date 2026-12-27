@@ -41,8 +41,10 @@ const POINTS_SYSTEM: Record<number, number[]> = {
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
+    short_individual: 'Individuel Court',
     relay: 'Relais',
 };
 

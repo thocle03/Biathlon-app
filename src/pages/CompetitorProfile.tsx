@@ -77,6 +77,7 @@ interface ComputedRaceMetrics {
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
     short_individual: 'Individuel Court',
@@ -89,6 +90,12 @@ const DISCIPLINE_STYLES: Record<string, { badge: string; text: string; border: s
         text: 'text-blue-400',
         border: 'border-blue-500/30',
         bg: 'from-blue-500/15 via-slate-900/80 to-slate-900/60',
+    },
+    short_sprint: {
+        badge: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+        text: 'text-sky-400',
+        border: 'border-sky-500/30',
+        bg: 'from-sky-500/15 via-slate-900/80 to-slate-900/60',
     },
     pursuit: {
         badge: 'bg-purple-500/20 text-purple-300 border-purple-500/30',

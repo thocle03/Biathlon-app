@@ -231,11 +231,15 @@ export const Layout = () => {
                         {isEventsOpen && (
                             <div className="mt-1 ml-3 pl-3 border-l border-white/10 space-y-1">
                                 <NavItem to="/events/sprint" icon={Timer} label="Sprint" onClick={() => setIsSidebarOpen(false)} />
+                                {isMeribelLocation(location) && (
+                                    <NavItem to="/events/short_sprint" icon={Timer} label="Sprint Court" onClick={() => setIsSidebarOpen(false)} />
+                                )}
                                 <NavItem to="/events/pursuit" icon={Timer} label="Poursuite" onClick={() => setIsSidebarOpen(false)} />
                                 <NavItem to="/events/relay" icon={Timer} label="Relais" onClick={() => setIsSidebarOpen(false)} />
-                                <NavItem to="/events/individual" icon={Timer} label="Individuel" onClick={() => setIsSidebarOpen(false)} />
-                                {isMeribelLocation(location) && (
+                                {isMeribelLocation(location) ? (
                                     <NavItem to="/events/short_individual" icon={Timer} label="Individuel Court" onClick={() => setIsSidebarOpen(false)} />
+                                ) : (
+                                    <NavItem to="/events/individual" icon={Timer} label="Individuel" onClick={() => setIsSidebarOpen(false)} />
                                 )}
                             </div>
                         )}

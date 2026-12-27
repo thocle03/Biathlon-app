@@ -31,13 +31,14 @@ import {
     type AthleteAiProfile,
     type TrendStatus,
 } from '../utils/aiEngine';
-import { isMeribelLocation } from '../utils/raceRules';
+import { getAvailableDisciplinesForLocation, isMeribelLocation } from '../utils/raceRules';
 import { AiVirtualTournamentTab } from '../components/AiVirtualTournamentTab';
 
 type AiTab = 'overview' | 'predictor' | 'sites' | 'trends' | 'duel' | 'tournament';
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
     short_individual: 'Individuel Court',
@@ -119,8 +120,18 @@ export const AiPredictions = () => {
     const effectiveDuelLoc = duelLocation || analysis?.availableLocations[0] || 'Feucherolles';
     const predIsMeribel = isMeribelLocation(effectivePredLoc);
     const duelIsMeribel = isMeribelLocation(effectiveDuelLoc);
-    const effectivePredType = predType === 'short_individual' && !predIsMeribel ? 'sprint' : predType;
-    const effectiveDuelType = duelType === 'short_individual' && !duelIsMeribel ? 'sprint' : duelType;
+    const predAvailableTypes = getAvailableDisciplinesForLocation(effectivePredLoc);
+    const duelAvailableTypes = getAvailableDisciplinesForLocation(effectiveDuelLoc);
+    const effectivePredType = (predAvailableTypes as string[]).includes(predType)
+        ? predType
+        : predType === 'individual' && predIsMeribel
+            ? 'short_individual'
+            : 'sprint';
+    const effectiveDuelType = (duelAvailableTypes as string[]).includes(duelType)
+        ? duelType
+        : duelType === 'individual' && duelIsMeribel
+            ? 'short_individual'
+            : 'sprint';
 
     const predPool = useMemo(() => {
         if (!analysis) return [];
@@ -685,10 +696,7 @@ export const AiPredictions = () => {
                                             2. Choisir le Format d'Épreuve
                                         </div>
                                         <div className="flex flex-wrap gap-2">
-                                            {(predIsMeribel
-                                                ? ['sprint', 'pursuit', 'individual', 'short_individual']
-                                                : ['sprint', 'pursuit', 'individual']
-                                            ).map(t => (
+                                            {predAvailableTypes.map(t => (
                                                 <button
                                                     key={t}
                                                     type="button"
@@ -710,8 +718,10 @@ export const AiPredictions = () => {
                                                 <span>
                                                     Modèle 100% exclusif Méribel (multi-saisons ·{' '}
                                                     {effectivePredType === 'short_individual'
-                                                        ? 'Individuel Court C-D-C-D · +15s/faute · Piste courte dédiée'
-                                                        : 'Tir debout uniquement'}
+                                                        ? 'Individuel Court C-D-C-D · +15s/faute · Petit tour'
+                                                        : effectivePredType === 'short_sprint'
+                                                            ? 'Sprint Court C-D · Tours de pénalité · Petit tour'
+                                                            : 'Grand tour · Tir debout uniquement'}
                                                     )
                                                 </span>
                                             </div>
@@ -1247,10 +1257,7 @@ export const AiPredictions = () => {
                                         onChange={e => setDuelType(e.target.value)}
                                         className="w-full px-3.5 py-2.5 rounded-xl bg-slate-800 border border-white/10 text-white font-bold focus:outline-none focus:border-violet-400"
                                     >
-                                        {(duelIsMeribel
-                                            ? ['sprint', 'pursuit', 'individual', 'short_individual']
-                                            : ['sprint', 'pursuit', 'individual']
-                                        ).map(t => (
+                                        {duelAvailableTypes.map(t => (
                                             <option key={t} value={t}>{DISCIPLINE_LABELS[t]}</option>
                                         ))}
                                     </select>

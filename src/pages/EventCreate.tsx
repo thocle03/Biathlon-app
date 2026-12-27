@@ -9,7 +9,7 @@ import { useLocation } from '../context/LocationContext';
 import toast from 'react-hot-toast';
 import { getFirstName } from '../utils/formatName';
 import { getCachedAiAnalysis } from '../utils/aiEngine';
-import { getDisciplineLabel, isIndividualLike, isMeribelLocation } from '../utils/raceRules';
+import { getDisciplineLabel, isIndividualLike, isMeribelLocation, isSprintLike } from '../utils/raceRules';
 import { goBack } from '../utils/navigation';
 
 interface Duel {
@@ -22,19 +22,23 @@ export const EventCreate = () => {
     const { type: urlType } = useParams<{ type: RaceMode }>();
     const { location } = useLocation();
     const isMeribel = isMeribelLocation(location);
-    const [indivVariant, setIndivVariant] = useState<'individual' | 'short_individual'>(
-        urlType === 'short_individual' ? 'short_individual' : 'individual'
+    const [sprintVariant, setSprintVariant] = useState<'sprint' | 'short_sprint'>(
+        urlType === 'short_sprint' ? 'short_sprint' : 'sprint'
     );
 
     useEffect(() => {
-        if (urlType === 'short_individual') setIndivVariant('short_individual');
-        else if (urlType === 'individual') setIndivVariant('individual');
+        if (urlType === 'short_sprint') setSprintVariant('short_sprint');
+        else if (urlType === 'sprint') setSprintVariant('sprint');
     }, [urlType]);
 
+    // At Méribel: classic Individual does not exist (always Individuel Court),
+    // and Sprint can toggle directly between Sprint (grand tour) & Sprint Court (petit tour).
     const type: RaceMode =
         isMeribel && isIndividualLike(urlType)
-            ? indivVariant
-            : (urlType || 'sprint');
+            ? 'short_individual'
+            : isMeribel && isSprintLike(urlType)
+                ? sprintVariant
+                : (urlType || 'sprint');
 
     const competitors = useLiveQuery(() => db.competitors.toArray());
     const allEvents = useLiveQuery(() => db.events.toArray());
@@ -80,11 +84,11 @@ export const EventCreate = () => {
         return m;
     }, [competitors, allEvents, allRaces, location]);
 
-    // Completed Sprints available to import start offsets for a Pursuit
+    // Completed Sprints (incl. Sprint Court) available to import start offsets for a Pursuit
     const availableSprints = useMemo(() => {
         if (type !== 'pursuit' || !allEvents || !allRaces) return [];
         return allEvents
-            .filter(e => (!e.type || e.type === 'sprint') && allRaces.some(r => r.eventId === e.id && r.totalTime && r.totalTime > 0))
+            .filter(e => isSprintLike(e.type) && allRaces.some(r => r.eventId === e.id && r.totalTime && r.totalTime > 0))
             .sort((a, b) => {
                 // Prefer current location first, then newest date
                 const locA = (a.location || 'Feucherolles') === location ? 1 : 0;
@@ -330,43 +334,41 @@ export const EventCreate = () => {
 
                         <div>
                             <label className="block text-sm font-medium text-slate-400 mb-1">Type de course</label>
-                            {isMeribel && isIndividualLike(urlType) ? (
+                            {isMeribel && isSprintLike(urlType) ? (
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                     <button
                                         type="button"
-                                        onClick={() => setIndivVariant('individual')}
+                                        onClick={() => setSprintVariant('sprint')}
                                         className={clsx(
                                             'p-3 rounded-xl border text-left transition-all cursor-pointer',
-                                            type === 'individual'
-                                                ? 'bg-amber-500/20 border-amber-400 text-white shadow-lg shadow-amber-500/15'
+                                            type === 'sprint'
+                                                ? 'bg-blue-500/20 border-blue-400 text-white shadow-lg shadow-blue-500/15'
                                                 : 'bg-slate-800/60 border-white/10 text-slate-400 hover:bg-slate-800 hover:text-white'
                                         )}
                                     >
-                                        <div className="font-black text-sm">Individuel Classique</div>
-                                        <div className="text-[11px] opacity-80 mt-0.5">Piste normale · 4 tirs debout</div>
+                                        <div className="font-black text-sm">Sprint Classique</div>
+                                        <div className="text-[11px] opacity-80 mt-0.5">Grand tour · 2 tirs debout · Tours pénalité</div>
                                     </button>
                                     <button
                                         type="button"
-                                        onClick={() => {
-                                            setIndivVariant('short_individual');
-                                            setUsePenaltyLoops(false);
-                                        }}
+                                        onClick={() => setSprintVariant('short_sprint')}
                                         className={clsx(
                                             'p-3 rounded-xl border text-left transition-all cursor-pointer',
-                                            type === 'short_individual'
-                                                ? 'bg-cyan-500/20 border-cyan-400 text-white shadow-lg shadow-cyan-500/15'
+                                            type === 'short_sprint'
+                                                ? 'bg-sky-500/20 border-sky-400 text-white shadow-lg shadow-sky-500/15'
                                                 : 'bg-slate-800/60 border-white/10 text-slate-400 hover:bg-slate-800 hover:text-white'
                                         )}
                                     >
-                                        <div className="font-black text-sm">🏔️ Individuel Court</div>
-                                        <div className="text-[11px] opacity-80 mt-0.5">Piste courte · C-D-C-D · +15s / faute</div>
+                                        <div className="font-black text-sm">🏔️ Sprint Court</div>
+                                        <div className="text-[11px] opacity-80 mt-0.5">Petit tour · Couché + Debout · Tours pénalité</div>
                                     </button>
                                 </div>
                             ) : (
                                 <div className="w-full px-4 py-2 bg-slate-800/50 border border-white/10 rounded-lg text-slate-300">
                                     {type === 'sprint' && (isMeribel ? 'Sprint (Duel · 2 tirs debout)' : 'Sprint (Duel)')}
-                                    {type === 'individual' && (isMeribel ? 'Individuel (Duel · 4 tirs debout)' : 'Individuel (Duel)')}
-                                    {type === 'short_individual' && `${getDisciplineLabel('short_individual')} (Duel · Couché–Debout–Couché–Debout · +15s / faute · Méribel)`}
+                                    {type === 'short_sprint' && `${getDisciplineLabel('short_sprint')} (Duel · Petit tour · Couché + Debout · Tours de pénalité)`}
+                                    {type === 'individual' && 'Individuel (Duel)'}
+                                    {type === 'short_individual' && `${getDisciplineLabel('short_individual')} (Duel · Petit tour · C–D–C–D · +15s / faute · Méribel)`}
                                     {type === 'pursuit' && (isMeribel ? 'Poursuite (Départs décalés · 2 tirs debout)' : 'Poursuite (Départs décalés)')}
                                     {type === 'relay' && (isMeribel ? 'Relais (Équipes · Tir debout uniquement)' : 'Relais (Équipes)')}
                                 </div>
@@ -491,8 +493,8 @@ export const EventCreate = () => {
                                 })}
                             </div>
 
-                            {/* Pairing Mode Selector for Duels (Sprint / Individual / Short Individual) */}
-                            {(type === 'sprint' || isIndividualLike(type)) && (
+                            {/* Pairing Mode Selector for Duels (Sprint / Short Sprint / Individual / Short Individual) */}
+                            {(isSprintLike(type) || isIndividualLike(type)) && (
                                 <div className="mt-5 p-3 rounded-xl bg-slate-900/60 border border-white/10 space-y-2">
                                     <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
                                         Mode de tirage des duels

@@ -303,7 +303,11 @@ const RacerColumn = ({ racer, competitor, event, now, tvHudEnabled, onSplit, onS
             </div>
 
             {/* Optional Read-Only Live TV Telemetry HUD (OFF by default) */}
-            <LiveTvTelemetry enabled={tvHudEnabled} race={racer} mode="sprint" />
+            <LiveTvTelemetry
+                enabled={tvHudEnabled}
+                race={racer}
+                mode={event?.type === 'short_sprint' ? 'short_sprint' : 'sprint'}
+            />
 
             {/* Split Button */}
             {phase !== 'done' && (

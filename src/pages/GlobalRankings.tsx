@@ -68,10 +68,11 @@ function extractValidLaps(race: Race, isIndiv: boolean): { lapNum: number; time:
     return laps;
 }
 
-const DISCIPLINE_ORDER = ['sprint', 'pursuit', 'individual', 'relay'] as const;
+const DISCIPLINE_ORDER = ['sprint', 'short_sprint', 'pursuit', 'individual', 'short_individual', 'relay'] as const;
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
     short_individual: 'Individuel Court',

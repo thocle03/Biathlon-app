@@ -21,8 +21,10 @@ import { isIndividualLike } from '../utils/raceRules';
 
 const DISC_META: Record<string, { label: string; badge: string }> = {
     sprint: { label: 'Sprint', badge: 'bg-blue-500/20 text-blue-300 border-blue-500/35' },
+    short_sprint: { label: 'Sprint Court', badge: 'bg-sky-500/20 text-sky-300 border-sky-500/35' },
     pursuit: { label: 'Poursuite', badge: 'bg-purple-500/20 text-purple-300 border-purple-500/35' },
     individual: { label: 'Individuel', badge: 'bg-amber-500/20 text-amber-300 border-amber-500/35' },
+    short_individual: { label: 'Individuel Court', badge: 'bg-cyan-500/20 text-cyan-300 border-cyan-500/35' },
     relay: { label: 'Relais', badge: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' },
 };
 

@@ -63,6 +63,16 @@ const DISCIPLINE_META: Record<string, {
         badgeCls: 'bg-blue-500/20 text-blue-300 border-blue-500/30',
         gradient: 'from-blue-500/20 via-cyan-500/10 to-transparent',
     },
+    short_sprint: {
+        label: 'Sprint Court',
+        shortDesc: 'Exclusif Méribel · Petit tour · C–D · Pénalités',
+        icon: Zap,
+        accentText: 'text-sky-400',
+        accentBg: 'bg-sky-500/15',
+        accentBorder: 'border-sky-500/30',
+        badgeCls: 'bg-sky-500/20 text-sky-300 border-sky-500/30',
+        gradient: 'from-sky-500/20 via-cyan-500/10 to-transparent',
+    },
     pursuit: {
         label: 'Poursuite',
         shortDesc: 'Départs décalés · Confrontation directe',
@@ -333,6 +343,7 @@ export const Home = () => {
             recentEvents,
             counts: {
                 sprint: locationEvents.filter(e => !e.type || e.type === 'sprint').length,
+                short_sprint: locationEvents.filter(e => e.type === 'short_sprint').length,
                 pursuit: locationEvents.filter(e => e.type === 'pursuit').length,
                 individual: locationEvents.filter(e => e.type === 'individual').length,
                 short_individual: locationEvents.filter(e => e.type === 'short_individual').length,
@@ -348,8 +359,8 @@ export const Home = () => {
     const hottestAthlete = aiData?.analysis.highlights.hottestAthlete || null;
     const siteAiPrediction = aiData?.analysis.sitePredictions.find(s => s.location === location) || null;
 
-    const disciplinesToShow: Array<'sprint' | 'pursuit' | 'individual' | 'short_individual' | 'relay'> = isMeribelLocation(location)
-        ? ['sprint', 'pursuit', 'individual', 'short_individual', 'relay']
+    const disciplinesToShow: Array<'sprint' | 'short_sprint' | 'pursuit' | 'individual' | 'short_individual' | 'relay'> = isMeribelLocation(location)
+        ? ['sprint', 'short_sprint', 'pursuit', 'short_individual', 'relay']
         : ['sprint', 'pursuit', 'individual', 'relay'];
 
     return (

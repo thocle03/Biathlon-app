@@ -24,10 +24,11 @@ import {
     type AthleteAiProfile,
     type EnrichedRace,
 } from '../utils/aiEngine';
-import { isIndividualLike, isMeribelLocation, isShortIndividual, isStandingOnlyEvent } from '../utils/raceRules';
+import { getAvailableDisciplinesForLocation, isIndividualLike, isMeribelLocation, isShortIndividual, isStandingOnlyEvent } from '../utils/raceRules';
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
     short_individual: 'Individuel Court',
@@ -131,7 +132,12 @@ export const AiVirtualTournamentTab = ({
     const profileMap = useMemo(() => new Map(profiles.map(p => [p.id, p])), [profiles]);
 
     const locIsMeribel = isMeribelLocation(location);
-    const effectiveDiscipline = discipline === 'short_individual' && !locIsMeribel ? 'sprint' : discipline;
+    const availableDiscs = getAvailableDisciplinesForLocation(location);
+    const effectiveDiscipline = (availableDiscs as string[]).includes(discipline)
+        ? discipline
+        : discipline === 'individual' && locIsMeribel
+            ? 'short_individual'
+            : 'sprint';
 
     const basePredMap = useMemo(() => {
         const preds = predictRaceOutcome(
@@ -578,10 +584,7 @@ export const AiVirtualTournamentTab = ({
                             <Zap className="w-3.5 h-3.5" /> Discipline
                         </label>
                         <div className="flex flex-wrap gap-1.5">
-                            {(locIsMeribel
-                                ? (['sprint', 'pursuit', 'individual', 'short_individual'] as const)
-                                : (['sprint', 'pursuit', 'individual'] as const)
-                            ).map(d => (
+                            {availableDiscs.map(d => (
                                 <button
                                     key={d}
                                     type="button"
@@ -599,7 +602,13 @@ export const AiVirtualTournamentTab = ({
                         </div>
                         {locIsMeribel && (
                             <div className="text-[10px] text-cyan-300 font-bold mt-1.5">
-                                🏔️ {isShortIndividual(effectiveDiscipline) ? 'Individuel Court : C-D-C-D (+15s/faute)' : 'Méribel : 100% Tir Debout'} · Modèle exclusif Méribel
+                                🏔️{' '}
+                                {isShortIndividual(effectiveDiscipline)
+                                    ? 'Individuel Court : C-D-C-D (+15s/faute · Petit tour)'
+                                    : effectiveDiscipline === 'short_sprint'
+                                        ? 'Sprint Court : C-D (Tours de pénalité · Petit tour)'
+                                        : 'Méribel Grand tour : 100% Tir Debout'}{' '}
+                                · Modèle exclusif Méribel
                             </div>
                         )}
                     </div>

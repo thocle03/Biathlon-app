@@ -56,6 +56,7 @@ function isAfterBulletCutoff(dateVal: Date | string): boolean {
 
 const DISC_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
     short_individual: 'Individuel Court',
@@ -63,6 +64,7 @@ const DISC_LABELS: Record<string, string> = {
 
 const DISC_ACCENTS: Record<string, string> = {
     sprint: 'border-blue-500/30 from-blue-950/35 via-slate-900/90 to-slate-900',
+    short_sprint: 'border-sky-500/30 from-sky-950/35 via-slate-900/90 to-slate-900',
     pursuit: 'border-purple-500/30 from-purple-950/35 via-slate-900/90 to-slate-900',
     individual: 'border-emerald-500/30 from-emerald-950/35 via-slate-900/90 to-slate-900',
     short_individual: 'border-cyan-500/30 from-cyan-950/35 via-slate-900/90 to-slate-900',
@@ -318,7 +320,7 @@ export const CompetitorShootingAnalysis = ({
             }))
             .sort((a, b) => b.athlete.races - a.athlete.races);
 
-        const discOrder = ['sprint', 'pursuit', 'individual', 'short_individual'];
+        const discOrder = ['sprint', 'short_sprint', 'pursuit', 'individual', 'short_individual'];
         const disciplines = Array.from(athleteByDisc.entries())
             .map(([disc, ath]) => ({
                 disc,
