@@ -10,9 +10,10 @@ import {
     X,
 } from 'lucide-react';
 import { db, type BiathlonEvent, type Race } from '../db/db';
-import type { CompetitorGlobeStats, GlobeAward } from '../utils/globes';
+import type { CompetitorGlobeStats, GlobeAward, GrosGlobePodiumAward } from '../utils/globes';
 import type { CompetitorBibSummary } from '../utils/bibs';
 import { getFirstName } from '../utils/formatName';
+import { isIndividualLike } from '../utils/raceRules';
 import {
     LocationVictoryTrophySvg,
     PrestigeBiathlonBibSvg,
@@ -25,7 +26,7 @@ import {
     UnifiedTrophyShowcaseCabinet,
     type InspectedBibKind,
 } from './UnifiedTrophyShowcaseCabinet';
-import { GlobeConquestModal } from '../pages/CrystalGlobes';
+import { GlobeConquestModal, GrosGlobePodiumModal } from '../pages/CrystalGlobes';
 
 interface CompetitorTrophyRoomProps {
     compId: number;
@@ -83,8 +84,10 @@ type HistoricalRecordItem = ShowcaseRecordItem;
 
 const DISC_LABELS: Record<string, string> = {
     sprint: 'Sprint',
+    short_sprint: 'Sprint Court',
     pursuit: 'Poursuite',
     individual: 'Individuel',
+    short_individual: 'Individuel Court',
     relay: 'Relais',
 };
 
@@ -162,6 +165,7 @@ export const CompetitorTrophyRoom = ({
     }, [allCompetitors]);
 
     const [inspectedGlobe, setInspectedGlobe] = useState<GlobeAward | null>(null);
+    const [inspectedGrosPodium, setInspectedGrosPodium] = useState<GrosGlobePodiumAward | null>(null);
     const [inspectedVictory, setInspectedVictory] = useState<VictoryTrophyItem | null>(null);
     const [inspectedMedal, setInspectedMedal] = useState<PodiumMedalItem | null>(null);
     const [inspectedRecord, setInspectedRecord] = useState<HistoricalRecordItem | null>(null);
@@ -288,7 +292,7 @@ export const CompetitorTrophyRoom = ({
             const loc = ev.location || 'Feucherolles';
             const disc = ev.type || 'sprint';
             const isRelay = disc === 'relay';
-            const isIndiv = disc === 'individual';
+            const isIndiv = isIndividualLike(disc);
             const totalShots = isIndiv ? 20 : 10;
             const expectedLaps = isIndiv ? 5 : 3;
             const evDate = new Date(ev.date);
@@ -451,10 +455,16 @@ export const CompetitorTrophyRoom = ({
         });
     }, [globeStats]);
 
+    const grosGlobePodiums = useMemo(() => {
+        const list = globeStats?.grosGlobePodiums || [];
+        return [...list].sort((a, b) => a.rank - b.rank || b.year - a.year);
+    }, [globeStats]);
+
     const silverAndBronzeCount = medals.filter(m => m.rank === 2 || m.rank === 3).length;
 
     const totalPieces =
         wonGlobes.length +
+        grosGlobePodiums.length +
         victories.length +
         silverAndBronzeCount +
         cleanShoots.length +
@@ -479,12 +489,14 @@ export const CompetitorTrophyRoom = ({
                 <UnifiedTrophyShowcaseCabinet
                     athleteName={getFirstName(competitorName)}
                     globes={wonGlobes}
+                    grosGlobePodiums={grosGlobePodiums}
                     victories={victories}
                     podiumMedals={medals}
                     activeRecords={activeRecords}
                     cleanShoots={cleanShoots}
                     bibTotals={bibTotals}
                     onInspectGlobe={setInspectedGlobe}
+                    onInspectGrosGlobePodium={setInspectedGrosPodium}
                     onInspectVictory={setInspectedVictory}
                     onInspectMedal={setInspectedMedal}
                     onInspectRecord={setInspectedRecord}
@@ -505,6 +517,24 @@ export const CompetitorTrophyRoom = ({
                         }}
                         onNavigateEvent={(eventId) => {
                             setInspectedGlobe(null);
+                            navigate(`/events/${eventId}`);
+                        }}
+                    />
+                )}
+            </AnimatePresence>
+
+            {/* Gros Globe Podium (#2 Argent / #3 Bronze) Inspector Modal */}
+            <AnimatePresence>
+                {inspectedGrosPodium && (
+                    <GrosGlobePodiumModal
+                        award={inspectedGrosPodium}
+                        onClose={() => setInspectedGrosPodium(null)}
+                        onNavigateAthlete={(id) => {
+                            setInspectedGrosPodium(null);
+                            navigate(`/competitors/${id}?tab=trophies`);
+                        }}
+                        onNavigateEvent={(eventId) => {
+                            setInspectedGrosPodium(null);
                             navigate(`/events/${eventId}`);
                         }}
                     />

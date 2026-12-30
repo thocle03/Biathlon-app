@@ -8,6 +8,7 @@ import { useLocation } from '../context/LocationContext';
 import { getFirstName } from '../utils/formatName';
 import { computeBibCarries, computeSeasonProgression } from '../utils/bibs';
 import { SeasonProgressionChart } from '../components/SeasonProgressionChart';
+import { getSpecialtyDiscipline, isIndividualLike } from '../utils/raceRules';
 
 interface StatsByTypeProps {
     type: RaceMode;
@@ -114,7 +115,7 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
             } else {
                 const scale = POINTS_SYSTEM[event.level as keyof typeof POINTS_SYSTEM] || [];
                 points = scale[rank - 1] || 0;
-                if (event.type === 'individual') points = Math.ceil(points * 1.5);
+                if (isIndividualLike(event.type)) points = Math.ceil(points * 1.5);
             }
             return { competitorId: race.competitorId, rank, points };
         });
@@ -194,7 +195,7 @@ export const StatsByType = ({ type, title }: StatsByTypeProps) => {
         const summary = selectedYear === 'all'
             ? siteBibs.totalsByCompetitor.get(compId)
             : siteBibs.bySeason.get(selectedYear)?.byCompetitor.get(compId);
-        return summary?.redBibByDiscipline[type] || 0;
+        return summary?.redBibByDiscipline[getSpecialtyDiscipline(type)] || 0;
     };
     const progressionData = selectedYear !== 'all'
         ? computeSeasonProgression(filteredEvents, allRaces, 7)

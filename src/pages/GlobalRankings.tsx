@@ -5,7 +5,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Race } from '../db/db';
 import clsx from 'clsx';
 import { getFirstName } from '../utils/formatName';
-import { getShootingPosture, isIndividualLike } from '../utils/raceRules';
+import { getShootingPosture, getSpecialtyDiscipline, isIndividualLike } from '../utils/raceRules';
 import { computeBibCarries, computeSeasonProgression } from '../utils/bibs';
 import { SeasonProgressionChart } from '../components/SeasonProgressionChart';
 import { AnimatedNumber } from '../components/AnimatedNumber';
@@ -68,7 +68,7 @@ function extractValidLaps(race: Race, isIndiv: boolean): { lapNum: number; time:
     return laps;
 }
 
-const DISCIPLINE_ORDER = ['sprint', 'short_sprint', 'pursuit', 'individual', 'short_individual', 'relay'] as const;
+const DISCIPLINE_ORDER = ['sprint', 'pursuit', 'individual', 'relay'] as const;
 
 const DISCIPLINE_LABELS: Record<string, string> = {
     sprint: 'Sprint',
@@ -108,7 +108,8 @@ export const GlobalRankings = () => {
     const allRaces = useLiveQuery(() => db.races.toArray());
 
     const paramLoc = searchParams.get('location');
-    const paramType = searchParams.get('type');
+    const rawParamType = searchParams.get('type');
+    const paramType = rawParamType && rawParamType !== 'all' ? getSpecialtyDiscipline(rawParamType) : rawParamType;
 
     // null means "use default (most recent year with completed races)"
     const [selectedYear, setSelectedYear] = useState<number | 'all' | null>(
@@ -116,6 +117,7 @@ export const GlobalRankings = () => {
     );
     const [selectedLocation, setSelectedLocation] = useState<string>(paramLoc || 'all');
     const [selectedType, setSelectedType] = useState<string>(paramType || 'all');
+    const [selectedChronoFormat, setSelectedChronoFormat] = useState<string | null>(null);
 
     useEffect(() => {
         if (paramLoc || paramType) {
@@ -184,10 +186,10 @@ export const GlobalRankings = () => {
         ? eventsForYear
         : eventsForYear.filter(e => (e.location || 'Feucherolles') === effectiveLocation);
 
-    // 3. Available Event Types for that year + location
+    // 3. Available Specialties for that year + location (short_sprint -> sprint, short_individual -> individual)
     const typeCounts = new Map<string, number>();
     eventsForYearAndLoc.forEach(e => {
-        const t = e.type || 'sprint';
+        const t = getSpecialtyDiscipline(e.type);
         typeCounts.set(t, (typeCounts.get(t) || 0) + 1);
     });
     const availableTypes = Array.from(typeCounts.keys()).sort((a, b) => {
@@ -204,10 +206,10 @@ export const GlobalRankings = () => {
             ? selectedType
             : 'all';
 
-    // Final filtered events
+    // Final filtered events (grouped by specialty: sprint includes short_sprint, individual includes short_individual)
     const filteredEvents = effectiveType === 'all'
         ? eventsForYearAndLoc
-        : eventsForYearAndLoc.filter(e => (e.type || 'sprint') === effectiveType);
+        : eventsForYearAndLoc.filter(e => getSpecialtyDiscipline(e.type) === effectiveType);
 
     // Bib carries (Yellow for general, Red for specific discipline) & Season Progression Chart
     const compNameMap = new Map<number, string>();
@@ -232,10 +234,11 @@ export const GlobalRankings = () => {
         if (!summary) return 0;
         if (bibScope === 'yellow') return summary.yellowBibRaces;
         if (bibScope === 'violet') return summary.violetBibByLocation[effectiveLocation] || 0;
+        const specType = getSpecialtyDiscipline(effectiveType);
         if (effectiveLocation !== 'all') {
-            return summary.redBibByLocationDiscipline[`${effectiveLocation}___${effectiveType}`] || 0;
+            return summary.redBibByLocationDiscipline[`${effectiveLocation}___${specType}`] || 0;
         }
-        return summary.redBibByDiscipline[effectiveType] || 0;
+        return summary.redBibByDiscipline[specType] || 0;
     };
 
     const progressionData = effectiveYear !== 'all'
@@ -957,12 +960,30 @@ export const GlobalRankings = () => {
                             effectiveType !== 'all' &&
                             effectiveType !== 'relay';
 
+                        const distinctRawFormats = Array.from(
+                            new Set<string>(
+                                filteredEvents
+                                    .filter(e => e.type !== 'relay')
+                                    .map(e => e.type || 'sprint')
+                            )
+                        );
+                        const activeChronoFormat =
+                            distinctRawFormats.length > 1
+                                ? (selectedChronoFormat && distinctRawFormats.includes(selectedChronoFormat)
+                                    ? selectedChronoFormat
+                                    : distinctRawFormats[0])
+                                : (distinctRawFormats[0] || effectiveType);
+
+                        const chronoRaces = distinctRawFormats.length > 1
+                            ? periodNonRelayRaces.filter(r => (eventMap.get(r.eventId)?.type || 'sprint') === activeChronoFormat)
+                            : periodNonRelayRaces;
+
                         const isIndiv = isIndividualLike(effectiveType);
                         const expectedLaps = isIndiv ? 5 : 3;
 
-                        // 2, 3, 4. Total Times, Best Laps, Best Lap Averages (only when location + discipline are both selected!)
+                        // 2, 3, 4. Total Times, Best Laps, Best Lap Averages (apples-to-apples track format!)
                         const bestTotalTimes = showTrackTimeStats
-                            ? periodNonRelayRaces
+                            ? chronoRaces
                                 .filter(r => r.totalTime && r.totalTime > 0)
                                 .sort((a, b) => (a.totalTime || 0) - (b.totalTime || 0))
                                 .slice(0, 5)
@@ -972,7 +993,7 @@ export const GlobalRankings = () => {
                         const bestAvgs: { competitorId: number; raceId: number; eventId: number; avgTime: number }[] = [];
 
                         if (showTrackTimeStats) {
-                            for (const r of periodNonRelayRaces) {
+                            for (const r of chronoRaces) {
                                 if (!r.id) continue;
                                 const laps = extractValidLaps(r, isIndiv);
                                 for (const l of laps) {
@@ -1017,13 +1038,34 @@ export const GlobalRankings = () => {
                                             <Target className="w-6 h-6 text-cyan-400" />
                                             <span>
                                                 {showTrackTimeStats
-                                                    ? `Performances & Chronos — ${DISCIPLINE_LABELS[effectiveType] || effectiveType} ${effectiveLocation}`
+                                                    ? `Performances & Chronos — ${DISCIPLINE_LABELS[activeChronoFormat] || activeChronoFormat} ${effectiveLocation}`
                                                     : 'Précision au Tir de la Sélection'}
                                             </span>
                                         </h2>
                                         <p className="text-xs text-slate-400 mt-0.5">{scopeSubtitle}</p>
                                     </div>
-                                    {!showTrackTimeStats && effectiveType !== 'relay' && (
+                                    {showTrackTimeStats && distinctRawFormats.length > 1 ? (
+                                        <div className="flex items-center gap-1.5 bg-slate-900/80 p-1 rounded-xl border border-white/10 self-start sm:self-auto">
+                                            <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 px-2">
+                                                Chronos :
+                                            </span>
+                                            {distinctRawFormats.map(fmt => (
+                                                <button
+                                                    key={fmt}
+                                                    type="button"
+                                                    onClick={() => setSelectedChronoFormat(fmt)}
+                                                    className={clsx(
+                                                        'px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer',
+                                                        activeChronoFormat === fmt
+                                                            ? 'bg-emerald-500 text-slate-950 font-black'
+                                                            : 'text-slate-400 hover:text-white hover:bg-white/5'
+                                                    )}
+                                                >
+                                                    {DISCIPLINE_LABELS[fmt] || fmt}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    ) : !showTrackTimeStats && effectiveType !== 'relay' && (
                                         <span className="text-[11px] text-slate-400 bg-white/5 border border-white/10 px-3 py-1.5 rounded-xl self-start sm:self-auto">
                                             Filtre sur un <strong className="text-slate-200">lieu</strong> + une <strong className="text-slate-200">épreuve</strong> pour afficher les chronos & tours
                                         </span>

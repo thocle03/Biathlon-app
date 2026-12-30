@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import clsx from 'clsx';
 import { Crown, Sparkles } from 'lucide-react';
-import type { GlobeAward } from '../utils/globes';
+import type { GlobeAward, GrosGlobePodiumAward } from '../utils/globes';
 import type { CompetitorBibSummary } from '../utils/bibs';
 import {
     CrystalGlobeSvg,
+    GrosGlobePodiumTrophySvg,
     LocationVictoryTrophySvg,
     PrestigeBiathlonBibSvg,
     SiteRecordTrophySvg,
@@ -459,12 +460,14 @@ type StandingDistinctionEntry =
 export const UnifiedTrophyShowcaseCabinet = ({
     athleteName,
     globes,
+    grosGlobePodiums = [],
     victories,
     podiumMedals,
     activeRecords,
     cleanShoots,
     bibTotals,
     onInspectGlobe,
+    onInspectGrosGlobePodium,
     onInspectVictory,
     onInspectMedal,
     onInspectRecord,
@@ -473,12 +476,14 @@ export const UnifiedTrophyShowcaseCabinet = ({
 }: {
     athleteName: string;
     globes: GlobeAward[];
+    grosGlobePodiums?: GrosGlobePodiumAward[];
     victories: ShowcaseVictoryCup[];
     podiumMedals: ShowcaseMedalItem[]; // Silver (#2) & Bronze (#3) ONLY
     activeRecords: ShowcaseRecordItem[];
     cleanShoots: ShowcaseCleanShootItem[];
     bibTotals?: CompetitorBibSummary | null;
     onInspectGlobe: (g: GlobeAward) => void;
+    onInspectGrosGlobePodium?: (p: GrosGlobePodiumAward) => void;
     onInspectVictory: (v: ShowcaseVictoryCup) => void;
     onInspectMedal: (m: ShowcaseMedalItem) => void;
     onInspectRecord: (r: ShowcaseRecordItem) => void;
@@ -490,12 +495,14 @@ export const UnifiedTrophyShowcaseCabinet = ({
 
     // Real comfortable slot widths (in px) matching each sculpted 3D trophy's footprint
     const GLOBE_SLOT_PX = 104;
+    const GROS_PODIUM_SLOT_PX = 104;
     const CUP_SLOT_PX = 94;
     const MEDAL_SLOT_PX = 82;
     const DIST_SLOT_PX = 96;
     const PAIR_DIVIDER_PX = 52;
 
     const globesPerShelf = Math.max(2, Math.floor(innerWidth / GLOBE_SLOT_PX));
+    const grosPodiumsPerShelf = Math.max(2, Math.floor(innerWidth / GROS_PODIUM_SLOT_PX));
     const cupsPerShelf = Math.max(2, Math.floor(innerWidth / CUP_SLOT_PX));
     const medalsPerShelf = Math.max(3, Math.floor(innerWidth / MEDAL_SLOT_PX));
     const distPerShelf = Math.max(2, Math.floor(innerWidth / DIST_SLOT_PX));
@@ -543,6 +550,29 @@ export const UnifiedTrophyShowcaseCabinet = ({
                 onClick={() => onInspectGlobe(g)}
             >
                 <CrystalGlobeSvg variant={variant} year={g.year} size={size} />
+            </FlushTrophySlot>
+        );
+    };
+
+    const renderGrosPodiumNode = (p: GrosGlobePodiumAward) => {
+        const isSilver = p.rank === 2;
+        const size = isSilver ? 100 : 96;
+        const spot = isSilver ? 'rgba(226,232,240,0.26)' : 'rgba(245,158,11,0.24)';
+        const glow = isSilver ? 'rgba(226,232,240,0.40)' : 'rgba(217,119,6,0.42)';
+        const label = isSilver
+            ? `2e du Gros Globe (${p.year}) · Vice-Champion Mondial`
+            : `3e du Gros Globe (${p.year}) · Podium Mondial`;
+        return (
+            <FlushTrophySlot
+                key={p.id}
+                ariaLabel={label}
+                spotlightColor={spot}
+                hoverGlow={glow}
+                shadowWidth={isSilver ? 68 : 64}
+                maxWidth={122}
+                onClick={() => onInspectGrosGlobePodium?.(p)}
+            >
+                <GrosGlobePodiumTrophySvg rank={p.rank} year={p.year} size={size} />
             </FlushTrophySlot>
         );
     };
@@ -667,7 +697,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
     // Build ordered non-empty shelf categories and auto-pair consecutive categories
     // onto the same beveled glass shelf whenever both fit comfortably side by side!
     interface ShelfCategorySpec {
-        id: 'globes' | 'victories' | 'medals' | 'distinctions';
+        id: 'globes' | 'grosPodiums' | 'victories' | 'medals' | 'distinctions';
         tag: string;
         shortTag: string;
         count: number;
@@ -688,6 +718,18 @@ export const UnifiedTrophyShowcaseCabinet = ({
             perShelf: globesPerShelf,
             tone: globes.some(g => g.type === 'gros') ? 'gold' : 'crystal',
             nodes: globes.map(renderGlobeNode),
+        });
+    }
+    if (grosGlobePodiums.length > 0) {
+        activeCategories.push({
+            id: 'grosPodiums',
+            tag: 'Podiums du Gros Globe (2e & 3e Mondial)',
+            shortTag: 'Podiums Gros Globe',
+            count: grosGlobePodiums.length,
+            slotPx: GROS_PODIUM_SLOT_PX,
+            perShelf: grosPodiumsPerShelf,
+            tone: 'gold',
+            nodes: grosGlobePodiums.map(renderGrosPodiumNode),
         });
     }
     if (victories.length > 0) {
@@ -768,7 +810,12 @@ export const UnifiedTrophyShowcaseCabinet = ({
     }
 
     const totalExposed =
-        bibCount + globes.length + victories.length + silverAndBronze.length + standingDistinctions.length;
+        bibCount +
+        globes.length +
+        grosGlobePodiums.length +
+        victories.length +
+        silverAndBronze.length +
+        standingDistinctions.length;
 
     if (totalExposed === 0) return null;
 
@@ -826,6 +873,12 @@ export const UnifiedTrophyShowcaseCabinet = ({
                             <span className="w-2 h-2 rounded-full bg-amber-400 shadow-[0_0_6px_#facc15]" />
                             Globes ({globes.length})
                         </span>
+                        {grosGlobePodiums.length > 0 && (
+                            <span className="inline-flex items-center gap-1.5">
+                                <span className="w-2 h-2 rounded-full bg-amber-600 shadow-[0_0_6px_#d97706]" />
+                                Podiums Gros Globe ({grosGlobePodiums.length})
+                            </span>
+                        )}
                         <span className="inline-flex items-center gap-1.5">
                             <span className="w-2 h-2 rounded-full bg-sky-400 shadow-[0_0_6px_#38bdf8]" />
                             Coupes ({victories.length})

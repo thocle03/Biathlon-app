@@ -1,5 +1,6 @@
 import type { BiathlonEvent, Race } from '../db/db';
 import { getEventPoints } from './globes';
+import { getSpecialtyDiscipline } from './raceRules';
 
 export type BibColor = 'yellow' | 'violet' | 'red';
 
@@ -310,7 +311,7 @@ export function computeBibCarries(
         yearEvents.forEach(ev => {
             const evId = ev.id!;
             const loc = ev.location || 'Feucherolles';
-            const disc = ev.type || 'sprint';
+            const disc = getSpecialtyDiscipline(ev.type);
             const locDiscKey = `${loc}___${disc}`;
             const evRaces = racesByEvent.get(evId) || [];
             const participants = new Set(evRaces.map(r => r.competitorId));
@@ -613,7 +614,6 @@ export function getEventBibWearers(
         if (!allEvents.some(e => e.id === evId)) {
             effectiveEvents = [...allEvents, targetEvent];
         }
-        // Provide placeholder entries so computeBibCarries evaluates who enters this event wearing bibs
         const syntheticRaces = targetEventRaces.map(r => ({
             ...r,
             rank: r.rank ?? 999,

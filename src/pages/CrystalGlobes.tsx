@@ -20,10 +20,10 @@ import {
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import clsx from 'clsx';
-import { computeAllGlobes, type GlobeAward } from '../utils/globes';
+import { computeAllGlobes, type GlobeAward, type GrosGlobePodiumAward } from '../utils/globes';
 import { getFirstName } from '../utils/formatName';
 import { DistinctiveBibsTab } from '../components/DistinctiveBibsTab';
-import { CrystalGlobeSvg, type CrystalGlobeVariant } from '../components/TrophyArtworks';
+import { CrystalGlobeSvg, GrosGlobePodiumTrophySvg, type CrystalGlobeVariant } from '../components/TrophyArtworks';
 import { goBack } from '../utils/navigation';
 
 function getGlobeVariant(g: GlobeAward): CrystalGlobeVariant {
@@ -45,6 +45,7 @@ export const CrystalGlobes = () => {
     const [activeTab, setActiveTab] = useState<'globes' | 'bibs'>(initialTab);
     const [selectedYear, setSelectedYear] = useState<number | 'all'>('all');
     const [inspectedGlobe, setInspectedGlobe] = useState<GlobeAward | null>(null);
+    const [inspectedGrosPodium, setInspectedGrosPodium] = useState<GrosGlobePodiumAward | null>(null);
 
     useEffect(() => {
         const param = searchParams.get('tab');
@@ -70,7 +71,7 @@ export const CrystalGlobes = () => {
         );
     }
 
-    const { pastYears, allGlobes, globesByYear, competitorStats } = globesResult;
+    const { pastYears, allGlobes, globesByYear, grosGlobePodiumsByYear, competitorStats } = globesResult;
     const displayYears = selectedYear === 'all' ? pastYears : pastYears.filter(y => y === selectedYear);
     const rankedCompetitors = competitorStats.filter(c => c.totalGlobes > 0 || c.totalWins > 0);
     const globeWinners = competitorStats.filter(c => c.totalGlobes > 0);
@@ -442,6 +443,7 @@ export const CrystalGlobes = () => {
                             <div className="space-y-8">
                                 {displayYears.map(year => {
                                     const yearGlobes = globesByYear[year] || [];
+                                    const yearGrosPodiums = grosGlobePodiumsByYear[year] || [];
                                     const gros = yearGlobes.find(g => g.type === 'gros');
                                     const locGlobes = yearGlobes.filter(g => g.category === 'location');
                                     const discGlobes = yearGlobes.filter(g => g.category === 'discipline');
@@ -520,6 +522,55 @@ export const CrystalGlobes = () => {
                                                         <ChevronRight className="w-4 h-4" />
                                                     </div>
                                                 </button>
+                                            )}
+
+                                            {/* Gros Globe Podium Trophies (#2 Argent & #3 Bronze) */}
+                                            {yearGrosPodiums.length > 0 && (
+                                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                                    {yearGrosPodiums.map(pod => {
+                                                        const isSilver = pod.rank === 2;
+                                                        return (
+                                                            <button
+                                                                key={pod.id}
+                                                                type="button"
+                                                                onClick={() => setInspectedGrosPodium(pod)}
+                                                                className={clsx(
+                                                                    'p-4 rounded-2xl border text-left flex items-center gap-4 transition-all hover:-translate-y-1 group relative overflow-hidden cursor-pointer',
+                                                                    isSilver
+                                                                        ? 'bg-gradient-to-br from-slate-200/15 via-slate-900/85 to-slate-950 border-slate-300/35 hover:border-slate-200/70'
+                                                                        : 'bg-gradient-to-br from-amber-700/20 via-slate-900/85 to-slate-950 border-amber-600/40 hover:border-amber-400/75'
+                                                                )}
+                                                            >
+                                                                <div className="shrink-0 transition-transform duration-300 group-hover:scale-110 drop-shadow-[0_0_16px_rgba(255,255,255,0.18)]">
+                                                                    <GrosGlobePodiumTrophySvg rank={pod.rank} year={pod.year} size={62} />
+                                                                </div>
+                                                                <div className="min-w-0 flex-1">
+                                                                    <div
+                                                                        className={clsx(
+                                                                            'text-[11px] font-black uppercase tracking-wider truncate',
+                                                                            isSilver ? 'text-slate-200' : 'text-amber-400'
+                                                                        )}
+                                                                    >
+                                                                        {isSilver ? '🥈 2e du Gros Globe · Vice-Champion' : '🥉 3e du Gros Globe · Podium Mondial'}
+                                                                    </div>
+                                                                    <div className="text-lg font-black text-white group-hover:text-amber-200 transition-colors truncate mt-0.5">
+                                                                        {getFirstName(pod.competitorName)}
+                                                                    </div>
+                                                                    <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] font-mono text-slate-400">
+                                                                        <span className="text-slate-100 font-bold">{pod.points} pts</span>
+                                                                        {pod.gapToWinner > 0 && (
+                                                                            <span className="text-rose-300">(-{pod.gapToWinner} pts)</span>
+                                                                        )}
+                                                                        {pod.podiums > 0 && (
+                                                                            <span>· {pod.podiums} pod.</span>
+                                                                        )}
+                                                                    </div>
+                                                                </div>
+                                                                <ChevronRight className="w-4 h-4 text-slate-500 group-hover:text-white shrink-0 transition-transform group-hover:translate-x-0.5" />
+                                                            </button>
+                                                        );
+                                                    })}
+                                                </div>
                                             )}
 
                                             {/* Small Globes Illuminated Glass Shelves */}
@@ -679,6 +730,24 @@ export const CrystalGlobes = () => {
                         }}
                         onNavigateEvent={(eventId) => {
                             setInspectedGlobe(null);
+                            navigate(`/events/${eventId}`);
+                        }}
+                    />
+                )}
+            </AnimatePresence>
+
+            {/* Interactive Gros Globe Podium (#2 / #3) Modal */}
+            <AnimatePresence>
+                {inspectedGrosPodium && (
+                    <GrosGlobePodiumModal
+                        award={inspectedGrosPodium}
+                        onClose={() => setInspectedGrosPodium(null)}
+                        onNavigateAthlete={(id) => {
+                            setInspectedGrosPodium(null);
+                            navigate(`/competitors/${id}?tab=trophies`);
+                        }}
+                        onNavigateEvent={(eventId) => {
+                            setInspectedGrosPodium(null);
                             navigate(`/events/${eventId}`);
                         }}
                     />
@@ -849,7 +918,8 @@ export const GlobeConquestModal = ({
                         </div>
                         <div className="space-y-1.5">
                             {globe.standingsTop3.map((row, idx) => {
-                                const gap = idx === 0 ? 0 : globe.standingsTop3![0].points - row.points;
+                                const displayRank = row.rank ?? idx + 1;
+                                const gap = displayRank === 1 ? 0 : globe.standingsTop3![0].points - row.points;
                                 return (
                                     <button
                                         key={row.id}
@@ -857,13 +927,13 @@ export const GlobeConquestModal = ({
                                         onClick={() => onNavigateAthlete(row.id)}
                                         className={clsx(
                                             'w-full flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer',
-                                            idx === 0
+                                            displayRank === 1
                                                 ? 'bg-amber-500/15 border-amber-400/35 hover:bg-amber-500/20'
                                                 : 'bg-white/[0.03] border-white/5 hover:bg-white/10'
                                         )}
                                     >
                                         <div className="flex items-center gap-3">
-                                            <span className="text-base">{idx === 0 ? '🥇' : idx === 1 ? '🥈' : '🥉'}</span>
+                                            <span className="text-base">{displayRank === 1 ? '🥇' : displayRank === 2 ? '🥈' : '🥉'}</span>
                                             <div className="text-left">
                                                 <div className="font-black text-white text-sm">{getFirstName(row.name)}</div>
                                                 <div className="text-[11px] text-slate-400">
@@ -873,7 +943,7 @@ export const GlobeConquestModal = ({
                                         </div>
                                         <div className="text-right font-mono">
                                             <div className="font-black text-white text-sm">{row.points} pts</div>
-                                            {idx > 0 && (
+                                            {gap > 0 && (
                                                 <div className="text-[10px] text-rose-300">-{gap} pts</div>
                                             )}
                                         </div>
@@ -904,6 +974,210 @@ export const GlobeConquestModal = ({
                                 </div>
                                 <div className="text-[11px] text-slate-400">
                                     {globe.decisiveEvent.location} · {globe.decisiveEvent.date} · #{globe.decisiveEvent.winnerRank} (+{globe.decisiveEvent.winnerPoints} pts)
+                                </div>
+                            </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-cyan-300 shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                    </button>
+                )}
+            </motion.div>
+        </motion.div>
+    );
+};
+
+export const GrosGlobePodiumModal = ({
+    award,
+    onClose,
+    onNavigateAthlete,
+    onNavigateEvent,
+}: {
+    award: GrosGlobePodiumAward;
+    onClose: () => void;
+    onNavigateAthlete: (id: number) => void;
+    onNavigateEvent: (eventId: number) => void;
+}) => {
+    const isSilver = award.rank === 2;
+
+    return (
+        <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            onClick={onClose}
+            className="fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4"
+        >
+            <motion.div
+                initial={{ opacity: 0, scale: 0.92, y: 20 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                exit={{ opacity: 0, scale: 0.94, y: 12 }}
+                onClick={e => e.stopPropagation()}
+                className={clsx(
+                    'w-full max-w-xl rounded-3xl border bg-gradient-to-b from-slate-900 via-slate-950 to-slate-950 p-6 sm:p-7 shadow-2xl relative overflow-hidden space-y-6',
+                    isSilver
+                        ? 'border-slate-300/50 shadow-slate-300/15'
+                        : 'border-amber-500/50 shadow-amber-600/20'
+                )}
+            >
+                <button
+                    type="button"
+                    onClick={onClose}
+                    className="absolute top-4 right-4 p-2 rounded-xl bg-white/5 hover:bg-white/15 text-slate-400 hover:text-white transition-colors cursor-pointer"
+                    aria-label="Fermer"
+                >
+                    <X className="w-5 h-5" />
+                </button>
+
+                {/* Header with Hero 3D Podium Trophy */}
+                <div className="flex flex-col sm:flex-row items-center gap-5 pt-1">
+                    <div
+                        className={clsx(
+                            'shrink-0',
+                            isSilver
+                                ? 'drop-shadow-[0_0_28px_rgba(226,232,240,0.42)]'
+                                : 'drop-shadow-[0_0_28px_rgba(245,158,11,0.42)]'
+                        )}
+                    >
+                        <GrosGlobePodiumTrophySvg rank={award.rank} year={award.year} size={118} />
+                    </div>
+                    <div className="text-center sm:text-left">
+                        <span
+                            className={clsx(
+                                'inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider border mb-2',
+                                isSilver
+                                    ? 'bg-slate-200/15 text-slate-100 border-slate-300/45'
+                                    : 'bg-amber-600/20 text-amber-300 border-amber-500/45'
+                            )}
+                        >
+                            {isSilver ? '🥈 Vice-Champion Mondial · 2e Place' : '🥉 Podium Mondial · 3e Place'}
+                        </span>
+                        <h3 className="text-2xl font-black text-white">
+                            Podium du Gros Globe {award.year}
+                        </h3>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                            Classement Général Mondial {award.year} · {award.totalParticipants} athlètes classés
+                        </p>
+                        <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2 mt-3">
+                            <button
+                                type="button"
+                                onClick={() => onNavigateAthlete(award.competitorId)}
+                                className={clsx(
+                                    'px-3.5 py-1 rounded-xl font-black text-sm inline-flex items-center gap-1.5 transition-colors cursor-pointer',
+                                    isSilver
+                                        ? 'bg-slate-200 hover:bg-white text-slate-950'
+                                        : 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950'
+                                )}
+                            >
+                                <Award className="w-3.5 h-3.5" />
+                                <span>{getFirstName(award.competitorName)}</span>
+                            </button>
+                            {award.isTie && (
+                                <span className="px-2.5 py-1 rounded-xl bg-white/10 text-slate-200 text-xs font-bold">
+                                    Ex-æquo #{award.rank}
+                                </span>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                {/* Key Season Metrics */}
+                <div className="grid grid-cols-3 gap-3 text-center">
+                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                        <div className="text-[10px] uppercase font-bold text-slate-400">Points</div>
+                        <div className={clsx('text-xl font-black font-mono mt-0.5', isSilver ? 'text-slate-100' : 'text-amber-300')}>
+                            {award.points}
+                        </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                        <div className="text-[10px] uppercase font-bold text-slate-400">Écart sur #1</div>
+                        <div className="text-xl font-black text-rose-300 font-mono mt-0.5">
+                            {award.gapToWinner > 0 ? `-${award.gapToWinner}` : '0'}
+                        </div>
+                    </div>
+                    <div className="p-3 rounded-2xl bg-white/5 border border-white/10">
+                        <div className="text-[10px] uppercase font-bold text-slate-400">Podiums / Vict.</div>
+                        <div className="text-xl font-black text-cyan-300 font-mono mt-0.5">
+                            {award.podiums}
+                            <span className="text-xs text-slate-400"> ({award.wins}v)</span>
+                        </div>
+                    </div>
+                </div>
+
+                {/* Full Final Podium of the Gros Globe */}
+                {award.standingsTop3 && award.standingsTop3.length > 0 && (
+                    <div className="space-y-2">
+                        <div className="text-xs font-black uppercase tracking-wider text-slate-400">
+                            Podium Final du Gros Globe {award.year}
+                        </div>
+                        <div className="space-y-1.5">
+                            {award.standingsTop3.map((row, idx) => {
+                                const displayRank = row.rank ?? idx + 1;
+                                const gap = displayRank === 1 ? 0 : award.winnerPoints - row.points;
+                                const isTarget = row.id === award.competitorId;
+                                return (
+                                    <button
+                                        key={row.id}
+                                        type="button"
+                                        onClick={() => onNavigateAthlete(row.id)}
+                                        className={clsx(
+                                            'w-full flex items-center justify-between p-3 rounded-xl border transition-all cursor-pointer',
+                                            isTarget
+                                                ? isSilver
+                                                    ? 'bg-slate-200/15 border-slate-300/45 hover:bg-slate-200/20'
+                                                    : 'bg-amber-600/20 border-amber-500/45 hover:bg-amber-600/25'
+                                                : displayRank === 1
+                                                    ? 'bg-amber-500/10 border-amber-400/25 hover:bg-amber-500/15'
+                                                    : 'bg-white/[0.03] border-white/5 hover:bg-white/10'
+                                        )}
+                                    >
+                                        <div className="flex items-center gap-3">
+                                            <span className="text-base">{displayRank === 1 ? '🥇' : displayRank === 2 ? '🥈' : '🥉'}</span>
+                                            <div className="text-left">
+                                                <div className="font-black text-white text-sm flex items-center gap-2">
+                                                    <span>{getFirstName(row.name)}</span>
+                                                    {isTarget && (
+                                                        <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/15 text-slate-200 uppercase">
+                                                            Trophée
+                                                        </span>
+                                                    )}
+                                                </div>
+                                                <div className="text-[11px] text-slate-400">
+                                                    {row.wins} vict. · {row.podiums} pod.
+                                                </div>
+                                            </div>
+                                        </div>
+                                        <div className="text-right font-mono">
+                                            <div className="font-black text-white text-sm">{row.points} pts</div>
+                                            {gap > 0 && (
+                                                <div className="text-[10px] text-rose-300">-{gap} pts</div>
+                                            )}
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+
+                {/* Best Race of this Athlete in that Season */}
+                {award.bestEvent && (
+                    <button
+                        type="button"
+                        onClick={() => onNavigateEvent(award.bestEvent!.id)}
+                        className="w-full p-4 rounded-2xl bg-cyan-500/10 hover:bg-cyan-500/15 border border-cyan-400/30 flex items-center justify-between gap-3 text-left transition-all cursor-pointer group"
+                    >
+                        <div className="flex items-center gap-3">
+                            <div className="w-10 h-10 rounded-xl bg-cyan-500/20 border border-cyan-400/35 flex items-center justify-center shrink-0">
+                                <Flame className="w-5 h-5 text-cyan-300" />
+                            </div>
+                            <div>
+                                <div className="text-[10px] font-black uppercase tracking-wider text-cyan-300">
+                                    Meilleure Étape de la Saison {award.year}
+                                </div>
+                                <div className="font-bold text-white text-sm group-hover:text-cyan-200">
+                                    {award.bestEvent.name}
+                                </div>
+                                <div className="text-[11px] text-slate-400">
+                                    {award.bestEvent.location} · {award.bestEvent.date} · #{award.bestEvent.winnerRank} (+{award.bestEvent.winnerPoints} pts)
                                 </div>
                             </div>
                         </div>

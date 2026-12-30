@@ -1,4 +1,4 @@
-import { getDisciplineLabel, isIndividualLike } from './raceRules';
+import { getDisciplineLabel, getSpecialtyDiscipline, isIndividualLike } from './raceRules';
 
 export interface Competitor {
     id?: number;
@@ -52,6 +52,7 @@ export function getEventPoints(event: { level: number; type?: string }, rank: nu
 export interface GlobeStandingEntry {
     id: number;
     name: string;
+    rank?: number;
     points: number;
     wins: number;
     podiums: number;
@@ -64,6 +65,25 @@ export interface GlobeDecisiveEvent {
     location: string;
     winnerPoints: number;
     winnerRank: number;
+}
+
+export interface GrosGlobePodiumAward {
+    id: string;
+    year: number;
+    rank: 2 | 3;
+    competitorId: number;
+    competitorName: string;
+    points: number;
+    winnerPoints: number;
+    gapToWinner: number;
+    wins: number;
+    podiums: number;
+    racesCount: number;
+    eventsCount: number;
+    totalParticipants: number;
+    isTie: boolean;
+    standingsTop3: GlobeStandingEntry[];
+    bestEvent?: GlobeDecisiveEvent | null;
 }
 
 export interface GlobeAward {
@@ -116,6 +136,9 @@ export interface CompetitorGlobeStats {
     grosGlobesCount: number;
     petitsGlobesCount: number;
     totalGlobes: number;
+    grosGlobeSilverCount: number;
+    grosGlobeBronzeCount: number;
+    grosGlobePodiums: GrosGlobePodiumAward[];
     totalWins: number;
     totalPodiums: number;
     totalRaces: number;
@@ -127,6 +150,8 @@ export interface GlobesComputationResult {
     pastYears: number[];
     allGlobes: GlobeAward[];
     globesByYear: { [year: number]: GlobeAward[] };
+    allGrosGlobePodiums: GrosGlobePodiumAward[];
+    grosGlobePodiumsByYear: { [year: number]: GrosGlobePodiumAward[] };
     competitorStats: CompetitorGlobeStats[];
     getCompetitorStats: (competitorId: number) => CompetitorGlobeStats | undefined;
 }
@@ -149,6 +174,8 @@ export function computeAllGlobes(
 
     const allGlobes: GlobeAward[] = [];
     const globesByYear: { [year: number]: GlobeAward[] } = {};
+    const allGrosGlobePodiums: GrosGlobePodiumAward[] = [];
+    const grosGlobePodiumsByYear: { [year: number]: GrosGlobePodiumAward[] } = {};
 
     // Map to accumulate yearly competitor details
     const competitorYearDetails = new Map<number, Map<number, YearRankingDetail>>();
@@ -200,6 +227,7 @@ export function computeAllGlobes(
     // Process each past year
     pastYears.forEach(year => {
         globesByYear[year] = [];
+        grosGlobePodiumsByYear[year] = [];
         const yearEvents = events.filter(e => new Date(e.date).getFullYear() === year);
         if (yearEvents.length === 0) return;
 
@@ -220,7 +248,7 @@ export function computeAllGlobes(
 
         yearEvents.forEach(event => {
             const location = event.location || 'Feucherolles';
-            const discipline = event.type || 'sprint';
+            const discipline = getSpecialtyDiscipline(event.type);
             const eventRaces = races.filter(r => r.eventId === event.id && r.totalTime !== undefined);
 
             if (event.type !== 'relay') {
@@ -248,18 +276,46 @@ export function computeAllGlobes(
 
         const eventLookup = new Map(yearEvents.map(e => [e.id!, e]));
 
+        const buildBestEvent = (
+            scopeScores: EventScore[],
+            targetCompId: number
+        ): GlobeDecisiveEvent | null => {
+            const cScores = scopeScores.filter(s => s.competitorId === targetCompId);
+            if (cScores.length === 0) return null;
+            const sortedBest = [...cScores].sort((a, b) => {
+                if (b.points !== a.points) return b.points - a.points;
+                if (a.rank !== b.rank) return a.rank - b.rank;
+                const da = new Date(eventLookup.get(a.eventId)?.date || 0).getTime();
+                const db = new Date(eventLookup.get(b.eventId)?.date || 0).getTime();
+                return db - da;
+            });
+            const top = sortedBest[0];
+            const ev = eventLookup.get(top.eventId);
+            if (!ev) return null;
+            return {
+                id: top.eventId,
+                name: ev.name,
+                date: new Date(ev.date).toLocaleDateString('fr-FR'),
+                location: ev.location || 'Feucherolles',
+                winnerPoints: top.points,
+                winnerRank: top.rank,
+            };
+        };
+
         const buildConquestDetails = (
-            rankData: { list: [number, number][] },
+            rankData: { list: [number, number][]; ranks: Map<number, { rank: number; points: number }> },
             scopeScores: EventScore[],
             primaryWinnerId: number
         ) => {
             const scopeEventsCount = new Set(scopeScores.map(s => s.eventId)).size;
-            const standingsTop3: GlobeStandingEntry[] = rankData.list.slice(0, 3).map(([cid, pts]) => {
+            const podiumList = rankData.list.filter(([cid]) => (rankData.ranks.get(cid)?.rank || 99) <= 3);
+            const standingsTop3: GlobeStandingEntry[] = podiumList.map(([cid, pts]) => {
                 const comp = competitors.find(c => c.id === cid);
                 const cScores = scopeScores.filter(s => s.competitorId === cid);
                 return {
                     id: cid,
                     name: comp ? comp.name : `Athlète #${cid}`,
+                    rank: rankData.ranks.get(cid)?.rank,
                     points: pts,
                     wins: cScores.filter(s => s.rank === 1).length,
                     podiums: cScores.filter(s => s.rank <= 3).length,
@@ -272,30 +328,7 @@ export function computeAllGlobes(
             const wScores = scopeScores.filter(s => s.competitorId === primaryWinnerId);
             const winnerWins = wScores.filter(s => s.rank === 1).length;
             const winnerPodiums = wScores.filter(s => s.rank <= 3).length;
-
-            // Most decisive event = highest points scored by winner (tiebreak: best rank, then latest date)
-            let decisiveEvent: GlobeDecisiveEvent | null = null;
-            if (wScores.length > 0) {
-                const sortedBest = [...wScores].sort((a, b) => {
-                    if (b.points !== a.points) return b.points - a.points;
-                    if (a.rank !== b.rank) return a.rank - b.rank;
-                    const da = new Date(eventLookup.get(a.eventId)?.date || 0).getTime();
-                    const db = new Date(eventLookup.get(b.eventId)?.date || 0).getTime();
-                    return db - da;
-                });
-                const top = sortedBest[0];
-                const ev = eventLookup.get(top.eventId);
-                if (ev) {
-                    decisiveEvent = {
-                        id: top.eventId,
-                        name: ev.name,
-                        date: new Date(ev.date).toLocaleDateString('fr-FR'),
-                        location: ev.location || 'Feucherolles',
-                        winnerPoints: top.points,
-                        winnerRank: top.rank,
-                    };
-                }
-            }
+            const decisiveEvent = buildBestEvent(scopeScores, primaryWinnerId);
 
             return {
                 standingsTop3,
@@ -324,6 +357,8 @@ export function computeAllGlobes(
                     return { id: cid, name: comp ? comp.name : `Athlète #${cid}` };
                 });
 
+                const globalDetails = buildConquestDetails(globalRanking, scores, winners[0].id);
+
                 const grosGlobe: GlobeAward = {
                     id: `gros-globe-${year}`,
                     year,
@@ -334,11 +369,51 @@ export function computeAllGlobes(
                     points: maxPts,
                     winners,
                     isTie: winners.length > 1,
-                    ...buildConquestDetails(globalRanking, scores, winners[0].id),
+                    ...globalDetails,
                 };
 
                 allGlobes.push(grosGlobe);
                 globesByYear[year].push(grosGlobe);
+
+                // Podium trophies for #2 (Argent) and #3 (Bronze) of the Gros Globe each completed year
+                const podiumEntries = globalRanking.list.filter(([cid]) => {
+                    const r = globalRanking.ranks.get(cid)?.rank;
+                    return r === 2 || r === 3;
+                });
+                const rankCounts = new Map<number, number>();
+                podiumEntries.forEach(([cid]) => {
+                    const r = globalRanking.ranks.get(cid)!.rank;
+                    rankCounts.set(r, (rankCounts.get(r) || 0) + 1);
+                });
+
+                podiumEntries.forEach(([cid, pts]) => {
+                    const r = globalRanking.ranks.get(cid)!.rank as 2 | 3;
+                    const comp = competitors.find(c => c.id === cid);
+                    const compName = comp ? comp.name : `Athlète #${cid}`;
+                    const cScores = scores.filter(s => s.competitorId === cid);
+
+                    const podiumAward: GrosGlobePodiumAward = {
+                        id: `gros-globe-podium-${year}-r${r}-${cid}`,
+                        year,
+                        rank: r,
+                        competitorId: cid,
+                        competitorName: compName,
+                        points: pts,
+                        winnerPoints: maxPts,
+                        gapToWinner: Math.max(0, maxPts - pts),
+                        wins: cScores.filter(s => s.rank === 1).length,
+                        podiums: cScores.filter(s => s.rank <= 3).length,
+                        racesCount: yearRacesByComp.get(cid) || 0,
+                        eventsCount: globalDetails.eventsCount,
+                        totalParticipants: globalRanking.list.length,
+                        isTie: (rankCounts.get(r) || 0) > 1,
+                        standingsTop3: globalDetails.standingsTop3,
+                        bestEvent: buildBestEvent(scores, cid),
+                    };
+
+                    allGrosGlobePodiums.push(podiumAward);
+                    grosGlobePodiumsByYear[year].push(podiumAward);
+                });
             }
         }
 
@@ -388,7 +463,7 @@ export function computeAllGlobes(
         const locDiscPairs: { location: string; discipline: string }[] = [];
         yearEvents.forEach(e => {
             const loc = e.location || 'Feucherolles';
-            const disc = e.type || 'sprint';
+            const disc = getSpecialtyDiscipline(e.type);
             if (!locDiscPairs.some(p => p.location === loc && p.discipline === disc)) {
                 locDiscPairs.push({ location: loc, discipline: disc });
             }
@@ -495,6 +570,12 @@ export function computeAllGlobes(
         const petitsGlobesCount = wonGlobes.filter(g => g.type === 'petit').length;
         const totalGlobes = wonGlobes.length;
 
+        const grosGlobePodiums = allGrosGlobePodiums
+            .filter(p => p.competitorId === cid)
+            .sort((a, b) => a.rank - b.rank || b.year - a.year);
+        const grosGlobeSilverCount = grosGlobePodiums.filter(p => p.rank === 2).length;
+        const grosGlobeBronzeCount = grosGlobePodiums.filter(p => p.rank === 3).length;
+
         const yearDetailsMap = competitorYearDetails.get(cid) || new Map();
         const yearlyRankings = Array.from(yearDetailsMap.values()).sort((a, b) => b.year - a.year);
 
@@ -504,6 +585,9 @@ export function computeAllGlobes(
             grosGlobesCount,
             petitsGlobesCount,
             totalGlobes,
+            grosGlobeSilverCount,
+            grosGlobeBronzeCount,
+            grosGlobePodiums,
             totalWins: competitorWins.get(cid) || 0,
             totalPodiums: competitorPodiums.get(cid) || 0,
             totalRaces: competitorRaces.get(cid) || 0,
@@ -524,6 +608,8 @@ export function computeAllGlobes(
         pastYears,
         allGlobes,
         globesByYear,
+        allGrosGlobePodiums,
+        grosGlobePodiumsByYear,
         competitorStats,
         getCompetitorStats: (cid: number) => competitorStats.find(s => s.competitorId === cid)
     };

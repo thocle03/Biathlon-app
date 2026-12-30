@@ -43,6 +43,7 @@ import { computeBibCarries, type BibHistoryBySeason, type CompetitorBibSummary }
 import { CompetitorShootingAnalysis } from '../components/CompetitorShootingAnalysis';
 import { CompetitorClutchCard } from '../components/CompetitorClutchCard';
 import { CompetitorTrophyRoom } from '../components/CompetitorTrophyRoom';
+import { GrosGlobePodiumTrophySvg } from '../components/TrophyArtworks';
 
 interface ComputedRaceMetrics {
     race: Race;
@@ -2210,6 +2211,7 @@ const CompetitorPalmaresView = ({
     const winsCount = globeStats?.totalWins || 0;
     const podiumsCount = globeStats?.totalPodiums || 0;
     const wonGlobes = globeStats?.wonGlobes || [];
+    const grosGlobePodiums = globeStats?.grosGlobePodiums || [];
     const yearlyRankings = globeStats?.yearlyRankings || [];
     const yellowTotal = bibTotals?.yellowBibRaces || 0;
     const violetTotal = bibTotals?.violetBibRaces || 0;
@@ -2493,6 +2495,73 @@ const CompetitorPalmaresView = ({
                     </div>
                 )}
             </div>
+
+            {/* Gros Globe Podiums (#2 Argent & #3 Bronze) Section */}
+            {grosGlobePodiums.length > 0 && (
+                <div className="space-y-4">
+                    <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-3">
+                            <Medal className="w-6 h-6 text-slate-200" />
+                            <h2 className="text-2xl font-black text-white">Podiums du Gros Globe (2e &amp; 3e Mondial)</h2>
+                        </div>
+                        <button
+                            onClick={() => navigate(`/competitors/${competitor.id}?tab=trophies`)}
+                            className="text-xs font-bold text-amber-400 hover:text-amber-300 transition-colors flex items-center gap-1.5"
+                        >
+                            <span>Voir dans la Vitrine Trophées</span>
+                            <span>→</span>
+                        </button>
+                    </div>
+
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        {grosGlobePodiums.map(pod => {
+                            const isSilver = pod.rank === 2;
+                            return (
+                                <div
+                                    key={pod.id}
+                                    onClick={() => navigate(`/competitors/${competitor.id}?tab=trophies`)}
+                                    className={clsx(
+                                        "p-5 rounded-3xl border relative overflow-hidden transition-all hover:scale-[1.02] cursor-pointer flex items-center gap-4",
+                                        isSilver
+                                            ? "border-slate-300/45 bg-gradient-to-br from-slate-200/15 via-slate-900/90 to-slate-950 shadow-xl shadow-slate-300/5"
+                                            : "border-amber-600/45 bg-gradient-to-br from-amber-700/20 via-slate-900/90 to-slate-950 shadow-xl shadow-amber-700/10"
+                                    )}
+                                >
+                                    <div className="shrink-0">
+                                        <GrosGlobePodiumTrophySvg rank={pod.rank} year={pod.year} size={64} />
+                                    </div>
+                                    <div className="min-w-0 flex-1 space-y-1">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span
+                                                className={clsx(
+                                                    "px-2.5 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider",
+                                                    isSilver
+                                                        ? "bg-slate-200/20 text-slate-100 border border-slate-300/40"
+                                                        : "bg-amber-600/20 text-amber-300 border border-amber-500/40"
+                                                )}
+                                            >
+                                                {isSilver ? '🥈 2e Mondial' : '🥉 3e Mondial'}
+                                            </span>
+                                            <span className="font-mono font-black text-xs text-slate-400">
+                                                {pod.year}
+                                            </span>
+                                        </div>
+                                        <h3 className="text-lg font-black text-white truncate">
+                                            Podium Gros Globe {pod.year}
+                                        </h3>
+                                        <div className="flex items-center justify-between text-xs pt-1 border-t border-white/10">
+                                            <span className="font-mono font-black text-white">{pod.points} pts</span>
+                                            {pod.gapToWinner > 0 && (
+                                                <span className="font-mono text-rose-300">-{pod.gapToWinner} pts sur #1</span>
+                                            )}
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            )}
 
             {/* Yearly Rankings History */}
             <div className="space-y-4">

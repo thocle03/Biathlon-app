@@ -29,6 +29,20 @@ export function isSprintLike(type?: string | null): boolean {
 }
 
 /**
+ * Canonical specialty family for Red Bibs (Dossard Rouge) and Specialty Crystal Globes (Petits Globes):
+ * - `short_sprint` counts in the `sprint` specialty
+ * - `short_individual` counts in the `individual` specialty
+ * Keeps distinct formats separate for track records, shooting postures, and event listings.
+ */
+export function getSpecialtyDiscipline(type?: string | null): 'sprint' | 'pursuit' | 'individual' | 'relay' {
+    if (type === 'short_sprint' || type === 'sprint' || !type) return 'sprint';
+    if (type === 'short_individual' || type === 'individual') return 'individual';
+    if (type === 'pursuit') return 'pursuit';
+    if (type === 'relay') return 'relay';
+    return 'sprint';
+}
+
+/**
  * At Méribel (past and future races), Sprint (grand tour), Poursuite, and Relais
  * have NO prone shooting (100% Standing / Debout).
  * Exception: Méribel short-loop formats:

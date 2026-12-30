@@ -334,6 +334,378 @@ export const CrystalGlobeSvg = ({
 };
 
 /* ============================================================================
+ * 1B. GROS GLOBE PODIUM TROPHY SVG (Vice-Champion #2 Argent · 3e Mondial #3 Bronze)
+ *     3D Bohemian Cut Crystal Globe cradled inside sculpted Sterling Silver or
+ *     Burnished Bronze Laurel Wings, with a front bullion rank medallion (#2/#3)
+ *     and beveled obsidian marble plinth engraved with the season year.
+ * ==========================================================================*/
+export const GrosGlobePodiumTrophySvg = ({
+    rank,
+    year,
+    size = 100,
+    className = '',
+}: {
+    rank: 2 | 3;
+    year?: number | string;
+    size?: number;
+    className?: string;
+}) => {
+    const uid = useId().replace(/:/g, '');
+    const isSilver = rank === 2;
+
+    const palette = isSilver
+        ? {
+            ambientGlow: '#e2e8f0',
+            glassHighlight: '#ffffff',
+            glassMid: '#e2e8f0',
+            glassEdge: '#475569',
+            causticColor: '#94a3b8',
+            causticGlow: '#f8fafc',
+            rimStroke: '#f1f5f9',
+            metalHi: '#ffffff',
+            metalTop: '#f1f5f9',
+            metalMid: '#94a3b8',
+            metalDeep: '#334155',
+            accentBand: '#cbd5e1',
+            accentGlow: '#f8fafc',
+            plinthTop: '#1e293b',
+            plinthFront: '#0c111d',
+            plinthSide: '#060911',
+            plaqueBg: '#cbd5e1',
+            plaqueBorder: '#ffffff',
+            plaqueText: '#0f172a',
+            sealBg: '#e2e8f0',
+            sealDeep: '#475569',
+            sealText: '#0f172a',
+        }
+        : {
+            ambientGlow: '#f59e0b',
+            glassHighlight: '#fffbeb',
+            glassMid: '#fed7aa',
+            glassEdge: '#7c2d12',
+            causticColor: '#c2410c',
+            causticGlow: '#fdba74',
+            rimStroke: '#fed7aa',
+            metalHi: '#ffedd5',
+            metalTop: '#fdba74',
+            metalMid: '#c2410c',
+            metalDeep: '#431407',
+            accentBand: '#b45309',
+            accentGlow: '#fb923c',
+            plinthTop: '#291c15',
+            plinthFront: '#140d09',
+            plinthSide: '#0a0604',
+            plaqueBg: '#b45309',
+            plaqueBorder: '#fed7aa',
+            plaqueText: '#fff7ed',
+            sealBg: '#f59e0b',
+            sealDeep: '#7c2d12',
+            sealText: '#291002',
+        };
+
+    const r = isSilver ? 35 : 33.5;
+
+    return (
+        <svg
+            width={size}
+            height={Math.round(size * 1.24)}
+            viewBox="0 0 128 158"
+            fill="none"
+            className={className}
+            aria-hidden="true"
+        >
+            <defs>
+                {/* Ambient Museum Aura */}
+                <radialGradient id={`ggp-halo-${uid}`} cx="50%" cy="40%" r="50%">
+                    <stop offset="0%" stopColor={palette.ambientGlow} stopOpacity={isSilver ? '0.26' : '0.28'} />
+                    <stop offset="65%" stopColor={palette.ambientGlow} stopOpacity="0.06" />
+                    <stop offset="100%" stopColor={palette.ambientGlow} stopOpacity="0" />
+                </radialGradient>
+
+                {/* 3D Cut Crystal Sphere Gradient */}
+                <radialGradient id={`ggp-glass-${uid}`} cx="32%" cy="25%" r="72%">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.98" />
+                    <stop offset="20%" stopColor={palette.glassHighlight} stopOpacity="0.92" />
+                    <stop offset="56%" stopColor={palette.glassMid} stopOpacity="0.80" />
+                    <stop offset="86%" stopColor={palette.glassEdge} stopOpacity="0.88" />
+                    <stop offset="100%" stopColor="#0f172a" stopOpacity="0.95" />
+                </radialGradient>
+
+                {/* Internal Metallic Caustic Refraction */}
+                <radialGradient id={`ggp-caustic-${uid}`} cx="68%" cy="76%" r="54%">
+                    <stop offset="0%" stopColor={palette.causticGlow} stopOpacity="0.58" />
+                    <stop offset="50%" stopColor={palette.causticColor} stopOpacity="0.26" />
+                    <stop offset="100%" stopColor={palette.causticColor} stopOpacity="0" />
+                </radialGradient>
+
+                {/* Top-Left Specular Window Reflection */}
+                <linearGradient id={`ggp-spec-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                    <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+                    <stop offset="55%" stopColor="#ffffff" stopOpacity="0.20" />
+                    <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                </linearGradient>
+
+                {/* Brushed Bullion Silver / Bronze Gradient */}
+                <linearGradient id={`ggp-metal-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                    <stop offset="0%" stopColor={palette.metalDeep} />
+                    <stop offset="24%" stopColor={palette.metalTop} />
+                    <stop offset="50%" stopColor={palette.metalHi} />
+                    <stop offset="76%" stopColor={palette.metalMid} />
+                    <stop offset="100%" stopColor={palette.metalDeep} />
+                </linearGradient>
+
+                {/* Sculpted Laurel Wing Vertical Sheen */}
+                <linearGradient id={`ggp-wing-${uid}`} x1="0" y1="0" x2="0.4" y2="1">
+                    <stop offset="0%" stopColor={palette.metalHi} />
+                    <stop offset="40%" stopColor={palette.metalTop} />
+                    <stop offset="75%" stopColor={palette.metalMid} />
+                    <stop offset="100%" stopColor={palette.metalDeep} />
+                </linearGradient>
+
+                {/* Front Rank Bullion Medallion */}
+                <radialGradient id={`ggp-seal-${uid}`} cx="35%" cy="30%" r="72%">
+                    <stop offset="0%" stopColor={palette.metalHi} />
+                    <stop offset="45%" stopColor={palette.sealBg} />
+                    <stop offset="100%" stopColor={palette.sealDeep} />
+                </radialGradient>
+
+                {/* Obsidian Plinth Gradient */}
+                <linearGradient id={`ggp-plinth-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={palette.plinthTop} />
+                    <stop offset="100%" stopColor={palette.plinthFront} />
+                </linearGradient>
+
+                <clipPath id={`ggp-clip-${uid}`}>
+                    <circle cx="64" cy="56" r={r} />
+                </clipPath>
+            </defs>
+
+            {/* Ambient Halo */}
+            <circle cx="64" cy="56" r="56" fill={`url(#ggp-halo-${uid})`} />
+
+            {/* Sculpted 3D Brushed Metal Laurel Wings Cradling the Crystal Globe */}
+            {/* Left Laurel Arc & Leaves */}
+            <g>
+                <path
+                    d="M44 96 C22 86, 15 62, 23 36 C25 30, 29 26, 33 23 C28 33, 26 48, 30 62 C33 74, 41 84, 52 90 Z"
+                    fill={`url(#ggp-wing-${uid})`}
+                    stroke={palette.metalHi}
+                    strokeOpacity="0.6"
+                    strokeWidth="0.8"
+                    strokeLinejoin="round"
+                />
+                {/* Sculpted Outer Laurel Leaves — Left */}
+                <path d="M22 46 C15 41, 14 34, 21 34 C23 38, 23 42, 22 46 Z" fill={`url(#ggp-wing-${uid})`} stroke={palette.metalHi} strokeOpacity="0.55" strokeWidth="0.6" />
+                <path d="M21 62 C13 58, 12 50, 19 50 C22 54, 22 58, 21 62 Z" fill={`url(#ggp-wing-${uid})`} stroke={palette.metalHi} strokeOpacity="0.55" strokeWidth="0.6" />
+                <path d="M26 77 C18 75, 16 68, 23 66 C26 70, 27 73, 26 77 Z" fill={`url(#ggp-wing-${uid})`} stroke={palette.metalHi} strokeOpacity="0.55" strokeWidth="0.6" />
+                <path d="M35 89 C27 89, 24 83, 30 80 C34 83, 36 86, 35 89 Z" fill={`url(#ggp-wing-${uid})`} stroke={palette.metalHi} strokeOpacity="0.55" strokeWidth="0.6" />
+                {/* Inner Highlight Spine */}
+                <path d="M27 32 C21 53, 25 76, 44 90" stroke={palette.metalHi} strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" fill="none" />
+            </g>
+
+            {/* Right Laurel Arc & Leaves */}
+            <g>
+                <path
+                    d="M84 96 C106 86, 113 62, 105 36 C103 30, 99 26, 95 23 C100 33, 102 48, 98 62 C95 74, 87 84, 76 90 Z"
+                    fill={`url(#ggp-wing-${uid})`}
+                    stroke={palette.metalHi}
+                    strokeOpacity="0.6"
+                    strokeWidth="0.8"
+                    strokeLinejoin="round"
+                />
+                {/* Sculpted Outer Laurel Leaves — Right */}
+                <path d="M106 46 C113 41, 114 34, 107 34 C105 38, 105 42, 106 46 Z" fill={`url(#ggp-wing-${uid})`} stroke={palette.metalHi} strokeOpacity="0.55" strokeWidth="0.6" />
+                <path d="M107 62 C115 58, 116 50, 109 50 C106 54, 106 58, 107 62 Z" fill={`url(#ggp-wing-${uid})`} stroke={palette.metalHi} strokeOpacity="0.55" strokeWidth="0.6" />
+                <path d="M102 77 C110 75, 112 68, 105 66 C102 70, 101 73, 102 77 Z" fill={`url(#ggp-wing-${uid})`} stroke={palette.metalHi} strokeOpacity="0.55" strokeWidth="0.6" />
+                <path d="M93 89 C101 89, 104 83, 98 80 C94 83, 92 86, 93 89 Z" fill={`url(#ggp-wing-${uid})`} stroke={palette.metalHi} strokeOpacity="0.55" strokeWidth="0.6" />
+                {/* Inner Highlight Spine */}
+                <path d="M101 32 C107 53, 103 76, 84 90" stroke={palette.metalHi} strokeOpacity="0.7" strokeWidth="1" strokeLinecap="round" fill="none" />
+            </g>
+
+            {/* Sleek Top Podium Star Crest Above Globe */}
+            <g>
+                <polygon
+                    points="64,7 66.4,13 72.8,13.4 67.8,17.4 69.4,23.5 64,20 58.6,23.5 60.2,17.4 55.2,13.4 61.6,13"
+                    fill={`url(#ggp-metal-${uid})`}
+                    stroke={palette.metalHi}
+                    strokeWidth="0.8"
+                    strokeLinejoin="round"
+                />
+                <circle cx="64" cy="15.5" r="1.6" fill="#ffffff" />
+            </g>
+
+            {/* Main 3D Bohemian Crystal Globe Sphere */}
+            <circle
+                cx="64"
+                cy="56"
+                r={r}
+                fill={`url(#ggp-glass-${uid})`}
+                stroke={palette.rimStroke}
+                strokeOpacity="0.75"
+                strokeWidth="1.4"
+            />
+
+            {/* Internal Crystal Cut Facets, Meridians & Targets */}
+            <g clipPath={`url(#ggp-clip-${uid})`}>
+                <circle cx="64" cy="56" r={r} fill={`url(#ggp-caustic-${uid})`} />
+
+                {/* Cut Diamond Facets */}
+                <polygon points="64,20 84,38 64,55 44,38" fill="#ffffff" fillOpacity="0.24" />
+                <polygon points="44,38 64,55 34,62 26,44" fill="#ffffff" fillOpacity="0.14" />
+                <polygon points="84,38 102,44 94,62 64,55" fill="#0f172a" fillOpacity="0.18" />
+                <polygon points="64,55 94,62 82,88 64,92" fill="#0f172a" fillOpacity="0.28" />
+                <polygon points="64,55 34,62 46,88 64,92" fill="#0f172a" fillOpacity="0.16" />
+
+                {/* Frosted Globe Meridians & Parallels */}
+                <ellipse cx="64" cy="56" rx="16" ry={r} stroke="rgba(255,255,255,0.46)" strokeWidth="0.9" fill="none" />
+                <ellipse cx="64" cy="56" rx="27" ry={r} stroke="rgba(255,255,255,0.22)" strokeWidth="0.75" fill="none" />
+                <ellipse cx="64" cy="56" rx={r} ry="11.5" stroke="rgba(255,255,255,0.40)" strokeWidth="0.9" fill="none" />
+                <ellipse cx="64" cy="40" rx={r * 0.86} ry="6.5" stroke="rgba(255,255,255,0.24)" strokeWidth="0.75" fill="none" />
+                <ellipse cx="64" cy="72" rx={r * 0.86} ry="6.5" stroke="rgba(255,255,255,0.24)" strokeWidth="0.75" fill="none" />
+
+                {/* 5 Etched Biathlon Targets across equator */}
+                {[-14, -7, 0, 7, 14].map((dx, i) => (
+                    <g key={i}>
+                        <circle cx={64 + dx} cy="56" r="2.3" fill="#ffffff" fillOpacity="0.92" />
+                        <circle cx={64 + dx} cy="56" r="3.2" stroke={palette.accentGlow} strokeOpacity="0.6" strokeWidth="0.55" fill="none" />
+                    </g>
+                ))}
+
+                {/* Specular Window Reflection */}
+                <ellipse
+                    cx="48"
+                    cy="38"
+                    rx="14.5"
+                    ry="8"
+                    transform="rotate(-34 48 38)"
+                    fill={`url(#ggp-spec-${uid})`}
+                />
+                {/* Bottom Caustic Rim Bounce */}
+                <path
+                    d="M44 83 Q64 91 84 82"
+                    stroke={palette.accentGlow}
+                    strokeOpacity="0.78"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    fill="none"
+                />
+            </g>
+
+            {/* Crisp Specular Glint */}
+            <path d="M85 28 L86.8 32.2 L91 34 L86.8 35.8 L85 40 L83.2 35.8 L79 34 L83.2 32.2 Z" fill="#ffffff" opacity="0.92" />
+
+            {/* Sculpted 3D Brushed Metal Cradle & Pedestal Neck */}
+            <path
+                d="M43 90 Q64 97 85 90 L79 107 Q64 111 49 107 Z"
+                fill={`url(#ggp-metal-${uid})`}
+                stroke={palette.metalHi}
+                strokeOpacity="0.45"
+                strokeWidth="0.7"
+            />
+            {/* Metallic Collar Ring */}
+            <rect
+                x="45"
+                y="106"
+                width="38"
+                height="5.5"
+                rx="2.75"
+                fill={`url(#ggp-metal-${uid})`}
+                stroke={palette.accentGlow}
+                strokeOpacity="0.75"
+                strokeWidth="0.75"
+            />
+
+            {/* Front Bullion Rank Seal Medallion (#2 Argent / #3 Bronze) */}
+            <g>
+                <circle cx="64" cy="98" r="12" fill={palette.metalDeep} />
+                <circle
+                    cx="64"
+                    cy="97.2"
+                    r="11.2"
+                    fill={`url(#ggp-seal-${uid})`}
+                    stroke={palette.metalHi}
+                    strokeWidth="1.4"
+                />
+                <circle
+                    cx="64"
+                    cy="97.2"
+                    r="8.8"
+                    fill="none"
+                    stroke={palette.metalDeep}
+                    strokeOpacity="0.45"
+                    strokeWidth="0.8"
+                    strokeDasharray="2 1.5"
+                />
+                <text
+                    x="64"
+                    y="102.3"
+                    textAnchor="middle"
+                    fill={palette.sealText}
+                    fontSize="14"
+                    fontWeight="900"
+                    fontFamily="system-ui, sans-serif"
+                >
+                    {rank}
+                </text>
+            </g>
+
+            {/* 3D Beveled Obsidian Marble Plinth (Flush at bottom y=152.5) */}
+            <polygon
+                points="38,113 90,113 98,120 30,120"
+                fill={palette.plinthTop}
+                stroke="#ffffff"
+                strokeOpacity="0.16"
+                strokeWidth="0.8"
+            />
+            <polygon
+                points="30,120 98,120 103,146 25,146"
+                fill={`url(#ggp-plinth-${uid})`}
+                stroke="#ffffff"
+                strokeOpacity="0.12"
+                strokeWidth="0.9"
+            />
+            <line x1="30" y1="120" x2="98" y2="120" stroke={palette.accentGlow} strokeOpacity="0.9" strokeWidth="1.6" />
+
+            {/* Plinth Foot Step */}
+            <rect
+                x="20"
+                y="145"
+                width="88"
+                height="7.5"
+                rx="3"
+                fill={palette.plinthSide}
+                stroke={palette.metalMid}
+                strokeOpacity="0.55"
+                strokeWidth="1"
+            />
+
+            {/* Engraved Metallic Season Year Nameplate */}
+            <rect
+                x="41"
+                y="126"
+                width="46"
+                height="14"
+                rx="2.5"
+                fill={palette.plaqueBg}
+                stroke={palette.plaqueBorder}
+                strokeWidth="1"
+            />
+            <text
+                x="64"
+                y="136.2"
+                textAnchor="middle"
+                fill={palette.plaqueText}
+                fontSize="9.5"
+                fontWeight="900"
+                fontFamily="ui-monospace, SFMono-Regular, monospace"
+            >
+                {year ?? (isSilver ? '2e' : '3e')}
+            </text>
+        </svg>
+    );
+};
+
+/* ============================================================================
  * 2. LOCATION-THEMED VICTORY TROPHY SVG
  *    - Méribel: Alpine Snow Peak Ice-Gold Chalice
  *    - Le Home: Coastal Ocean Wave & Lighthouse Gold-Teal Cup
