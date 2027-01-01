@@ -523,17 +523,33 @@ export const UnifiedTrophyShowcaseCabinet = ({
     const renderGlobeNode = (g: GlobeAward) => {
         const variant = getGlobeVariant(g);
         const isBig = g.type === 'gros';
-        const size = isBig ? 114 : 92;
+        const size = isBig ? 114 : variant === 'location' ? 98 : 92;
+        const locLow = (g.location || '').toLowerCase();
+        const isMeribel = variant === 'location' && (locLow.includes('meribel') || locLow.includes('méribel'));
+        const isLeHome = variant === 'location' && locLow.includes('home');
+        const isFeucherolles = variant === 'location' && locLow.includes('feucherolles');
         const spot = isBig
             ? 'rgba(253,224,71,0.24)'
-            : variant === 'location'
-                ? 'rgba(216,180,254,0.18)'
-                : 'rgba(253,164,175,0.18)';
+            : isMeribel
+                ? 'rgba(56,189,248,0.22)'
+                : isLeHome
+                    ? 'rgba(45,212,191,0.22)'
+                    : isFeucherolles
+                        ? 'rgba(52,211,153,0.22)'
+                        : variant === 'location'
+                            ? 'rgba(216,180,254,0.18)'
+                            : 'rgba(253,164,175,0.18)';
         const glow = isBig
             ? 'rgba(250,204,21,0.38)'
-            : variant === 'location'
-                ? 'rgba(192,132,252,0.32)'
-                : 'rgba(251,113,133,0.32)';
+            : isMeribel
+                ? 'rgba(56,189,248,0.40)'
+                : isLeHome
+                    ? 'rgba(45,212,191,0.40)'
+                    : isFeucherolles
+                        ? 'rgba(52,211,153,0.40)'
+                        : variant === 'location'
+                            ? 'rgba(192,132,252,0.32)'
+                            : 'rgba(251,113,133,0.32)';
         const globeTitle = isBig
             ? `Gros Globe Général (${g.year})`
             : g.category === 'location'
@@ -545,11 +561,11 @@ export const UnifiedTrophyShowcaseCabinet = ({
                 ariaLabel={globeTitle}
                 spotlightColor={spot}
                 hoverGlow={glow}
-                shadowWidth={isBig ? 76 : 62}
+                shadowWidth={isBig ? 76 : 64}
                 maxWidth={128}
                 onClick={() => onInspectGlobe(g)}
             >
-                <CrystalGlobeSvg variant={variant} year={g.year} size={size} />
+                <CrystalGlobeSvg variant={variant} year={g.year} location={g.location} size={size} />
             </FlushTrophySlot>
         );
     };
@@ -675,20 +691,21 @@ export const UnifiedTrophyShowcaseCabinet = ({
             );
         }
 
+        const isPerfect20 = entry.data.totalShots >= 20;
         return (
             <FlushTrophySlot
                 key={entry.key}
-                ariaLabel={`Sans-Faute ${entry.data.totalShots}/${entry.data.totalShots} · ${entry.data.eventName} (${entry.data.year})`}
-                spotlightColor="rgba(250,204,21,0.24)"
-                hoverGlow="rgba(250,204,21,0.36)"
-                shadowWidth={66}
-                maxWidth={114}
+                ariaLabel={`${isPerfect20 ? 'Cible d\'Or Suprême' : 'Sans-Faute'} ${entry.data.totalShots}/${entry.data.totalShots} · ${entry.data.eventName} (${entry.data.year})`}
+                spotlightColor={isPerfect20 ? 'rgba(253,224,71,0.34)' : 'rgba(250,204,21,0.24)'}
+                hoverGlow={isPerfect20 ? 'rgba(250,204,21,0.55)' : 'rgba(250,204,21,0.36)'}
+                shadowWidth={isPerfect20 ? 78 : 66}
+                maxWidth={isPerfect20 ? 128 : 114}
                 onClick={() => onInspectCleanShoot(entry.data)}
             >
                 <SpecialTrophySvg
                     kind="clean_shoot"
                     label={`${entry.data.totalShots}/${entry.data.totalShots}`}
-                    size={94}
+                    size={isPerfect20 ? 110 : 94}
                 />
             </FlushTrophySlot>
         );

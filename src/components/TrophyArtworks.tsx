@@ -3,7 +3,11 @@ import { useId } from 'react';
 /* ============================================================================
  * 1. CRYSTAL GLOBE SVG (Bohemian 3D Crystal — Clear Cut Glass + Refined Accents)
  *    - gros: Champagne-Gold Clear Crystal & Gold Crown
- *    - location: Pure Icy-White Crystal with refined Violet collar & caustic glint
+ *    - location: Bespoke site-themed 3D Crystal Globe per site:
+ *        * Méribel: Alpine Glacier Peak Crystal Massif + Ice-Star Crest + Platinum
+ *        * Feucherolles: Royal Emerald & 24k Gold Oak/Laurel Branches + Crown Leaf
+ *        * Le Home: Sculpted Turquoise Crystal Ocean Waves + Golden Coastal Sun
+ *        * Default: Pure Icy-White Crystal with refined Violet collar
  *    - discipline: Pure Icy-White Crystal with refined Ruby-Red collar & caustic glint
  * ==========================================================================*/
 export type CrystalGlobeVariant = 'gros' | 'location' | 'discipline' | 'cyan';
@@ -11,16 +15,628 @@ export type CrystalGlobeVariant = 'gros' | 'location' | 'discipline' | 'cyan';
 export const CrystalGlobeSvg = ({
     variant = 'gros',
     year,
+    location,
     size = 110,
     className = '',
 }: {
     variant?: CrystalGlobeVariant;
     year?: number | string;
+    location?: string;
     size?: number;
     className?: string;
 }) => {
     const uid = useId().replace(/:/g, '');
     const isBig = variant === 'gros';
+
+    // Bespoke site-specific 3D Crystal Globes for Petits Globes de Lieu
+    const locLow = (location || '').toLowerCase();
+    const locTheme =
+        variant === 'location'
+            ? locLow.includes('meribel') || locLow.includes('méribel')
+                ? 'meribel'
+                : locLow.includes('home')
+                    ? 'le_home'
+                    : locLow.includes('feucherolles')
+                        ? 'feucherolles'
+                        : null
+            : null;
+
+    if (locTheme === 'meribel') {
+        // =====================================================================
+        // MÉRIBEL — « Globe de Cristal Alpin »
+        // Bohemian Ice Crystal Sphere cradled by a 3D Faceted Alpine Glacier
+        // Massif, crowned by a sculpted Ice-Star Snowflake & Platinum Plinth.
+        // =====================================================================
+        const r = 36;
+        return (
+            <svg
+                width={size}
+                height={Math.round(size * 1.24)}
+                viewBox="0 0 128 158"
+                fill="none"
+                className={className}
+                aria-hidden="true"
+            >
+                <defs>
+                    <radialGradient id={`cgm-halo-${uid}`} cx="50%" cy="40%" r="52%">
+                        <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.34" />
+                        <stop offset="55%" stopColor="#a855f7" stopOpacity="0.12" />
+                        <stop offset="100%" stopColor="#0284c7" stopOpacity="0" />
+                    </radialGradient>
+                    <radialGradient id={`cgm-glass-${uid}`} cx="32%" cy="24%" r="74%">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.99" />
+                        <stop offset="20%" stopColor="#f0f9ff" stopOpacity="0.94" />
+                        <stop offset="56%" stopColor="#bae6fd" stopOpacity="0.80" />
+                        <stop offset="86%" stopColor="#0369a1" stopOpacity="0.88" />
+                        <stop offset="100%" stopColor="#0c192f" stopOpacity="0.96" />
+                    </radialGradient>
+                    <radialGradient id={`cgm-caustic-${uid}`} cx="68%" cy="74%" r="54%">
+                        <stop offset="0%" stopColor="#7dd3fc" stopOpacity="0.62" />
+                        <stop offset="50%" stopColor="#818cf8" stopOpacity="0.28" />
+                        <stop offset="100%" stopColor="#38bdf8" stopOpacity="0" />
+                    </radialGradient>
+                    <linearGradient id={`cgm-spec-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.96" />
+                        <stop offset="55%" stopColor="#ffffff" stopOpacity="0.22" />
+                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                    </linearGradient>
+                    <linearGradient id={`cgm-peak-lit-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="40%" stopColor="#e0f2fe" />
+                        <stop offset="100%" stopColor="#38bdf8" />
+                    </linearGradient>
+                    <linearGradient id={`cgm-peak-shd-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#38bdf8" />
+                        <stop offset="55%" stopColor="#0369a1" />
+                        <stop offset="100%" stopColor="#0f172a" />
+                    </linearGradient>
+                    <linearGradient id={`cgm-plat-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#334155" />
+                        <stop offset="28%" stopColor="#f8fafc" />
+                        <stop offset="52%" stopColor="#94a3b8" />
+                        <stop offset="78%" stopColor="#f1f5f9" />
+                        <stop offset="100%" stopColor="#1e293b" />
+                    </linearGradient>
+                    <linearGradient id={`cgm-band-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#0c4a6e" />
+                        <stop offset="25%" stopColor="#0ea5e9" />
+                        <stop offset="50%" stopColor="#a855f7" />
+                        <stop offset="75%" stopColor="#38bdf8" />
+                        <stop offset="100%" stopColor="#0c4a6e" />
+                    </linearGradient>
+                    <linearGradient id={`cgm-plinth-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#17253a" />
+                        <stop offset="100%" stopColor="#070c16" />
+                    </linearGradient>
+                    <clipPath id={`cgm-clip-${uid}`}>
+                        <circle cx="64" cy="57" r={r} />
+                    </clipPath>
+                </defs>
+
+                {/* Glacier-Aurora Halo */}
+                <circle cx="64" cy="57" r="57" fill={`url(#cgm-halo-${uid})`} />
+
+                {/* Sculpted 6-Pointed Alpine Ice-Crystal Star Crest */}
+                <g>
+                    <polygon
+                        points="64,3 66.2,10.5 73.5,8.5 68.5,14 73.5,19.5 66.2,17.5 64,23 61.8,17.5 54.5,19.5 59.5,14 54.5,8.5 61.8,10.5"
+                        fill={`url(#cgm-peak-lit-${uid})`}
+                        stroke="#ffffff"
+                        strokeWidth="0.7"
+                        strokeLinejoin="round"
+                    />
+                    <circle cx="64" cy="14" r="2" fill="#ffffff" />
+                </g>
+
+                {/* Main 3D Ice Crystal Sphere */}
+                <circle
+                    cx="64"
+                    cy="57"
+                    r={r}
+                    fill={`url(#cgm-glass-${uid})`}
+                    stroke="#bae6fd"
+                    strokeOpacity="0.82"
+                    strokeWidth="1.4"
+                />
+
+                {/* Internal Crystal Facets, Etched Meridians & Subtle Interior Alpine Ridge */}
+                <g clipPath={`url(#cgm-clip-${uid})`}>
+                    <circle cx="64" cy="57" r={r} fill={`url(#cgm-caustic-${uid})`} />
+                    <polygon points="64,20 86,38 64,55 42,38" fill="#ffffff" fillOpacity="0.26" />
+                    <polygon points="42,38 64,55 32,63 24,44" fill="#ffffff" fillOpacity="0.14" />
+                    <polygon points="86,38 104,44 96,63 64,55" fill="#0f172a" fillOpacity="0.18" />
+
+                    {/* Frosted Globe Meridians */}
+                    <ellipse cx="64" cy="57" rx="16" ry={r} stroke="rgba(255,255,255,0.44)" strokeWidth="0.9" fill="none" />
+                    <ellipse cx="64" cy="57" rx="28" ry={r} stroke="rgba(255,255,255,0.22)" strokeWidth="0.75" fill="none" />
+                    <ellipse cx="64" cy="57" rx={r} ry="12" stroke="rgba(255,255,255,0.38)" strokeWidth="0.9" fill="none" />
+                    <ellipse cx="64" cy="40" rx={r * 0.86} ry="6.5" stroke="rgba(255,255,255,0.24)" strokeWidth="0.75" fill="none" />
+
+                    {/* 5 Etched Biathlon Targets */}
+                    {[-14, -7, 0, 7, 14].map((dx, i) => (
+                        <g key={i}>
+                            <circle cx={64 + dx} cy="54" r="2.3" fill="#ffffff" fillOpacity="0.95" />
+                            <circle cx={64 + dx} cy="54" r="3.3" stroke="#7dd3fc" strokeOpacity="0.7" strokeWidth="0.55" fill="none" />
+                        </g>
+                    ))}
+
+                    {/* Specular Window Reflection */}
+                    <ellipse cx="47" cy="37" rx="15" ry="8" transform="rotate(-34 47 37)" fill={`url(#cgm-spec-${uid})`} />
+                </g>
+
+                {/* SIGNATURE 3D FACETED ALPINE GLACIER MASSIF CRADLING THE SPHERE */}
+                {/* Left Alpine Crystal Peak */}
+                <polygon points="18,96 36,56 44,96" fill={`url(#cgm-peak-lit-${uid})`} stroke="#e0f2fe" strokeWidth="0.8" strokeLinejoin="round" />
+                <polygon points="36,56 49,78 44,96" fill={`url(#cgm-peak-shd-${uid})`} stroke="#7dd3fc" strokeOpacity="0.45" strokeWidth="0.7" strokeLinejoin="round" />
+                <polygon points="36,56 30,68 36,65 40,69" fill="#ffffff" fillOpacity="0.95" />
+
+                {/* Right Alpine Crystal Peak */}
+                <polygon points="84,96 92,56 79,78" fill={`url(#cgm-peak-lit-${uid})`} stroke="#e0f2fe" strokeWidth="0.8" strokeLinejoin="round" />
+                <polygon points="92,56 110,96 84,96" fill={`url(#cgm-peak-shd-${uid})`} stroke="#7dd3fc" strokeOpacity="0.45" strokeWidth="0.7" strokeLinejoin="round" />
+                <polygon points="92,56 87,68 92,65 97,69" fill="#ffffff" fillOpacity="0.95" />
+
+                {/* Center Low Glacier Saddle Peak Hugging the Bottom Curve */}
+                <polygon points="44,96 64,69 64,96" fill={`url(#cgm-peak-lit-${uid})`} stroke="#ffffff" strokeWidth="0.9" strokeLinejoin="round" />
+                <polygon points="64,69 84,96 64,96" fill={`url(#cgm-peak-shd-${uid})`} stroke="#7dd3fc" strokeOpacity="0.6" strokeWidth="0.8" strokeLinejoin="round" />
+                <polygon points="64,69 57,80 61,78 64,81 67,78 71,80" fill="#ffffff" fillOpacity="0.96" />
+
+                {/* Crisp Specular Glint */}
+                <path d="M88 26 L89.8 30.2 L94 32 L89.8 33.8 L88 38 L86.2 33.8 L82 32 L86.2 30.2 Z" fill="#ffffff" opacity="0.94" />
+
+                {/* Brushed Platinum Cradle & Glacier-Aurora Enamel Collar */}
+                <path
+                    d="M36 96 L92 96 L81 107 Q64 111 47 107 Z"
+                    fill={`url(#cgm-plat-${uid})`}
+                    stroke="#ffffff"
+                    strokeOpacity="0.45"
+                    strokeWidth="0.7"
+                />
+                <rect
+                    x="46"
+                    y="107"
+                    width="36"
+                    height="5.5"
+                    rx="2.75"
+                    fill={`url(#cgm-band-${uid})`}
+                    stroke="#bae6fd"
+                    strokeOpacity="0.75"
+                    strokeWidth="0.7"
+                />
+
+                {/* 3D Beveled Obsidian-Glacier Marble Plinth */}
+                <polygon points="38,113 90,113 98,120 30,120" fill="#1e293b" stroke="#bae6fd" strokeOpacity="0.28" strokeWidth="0.8" />
+                <polygon points="30,120 98,120 103,146 25,146" fill={`url(#cgm-plinth-${uid})`} stroke="#38bdf8" strokeOpacity="0.25" strokeWidth="0.9" />
+                <line x1="30" y1="120" x2="98" y2="120" stroke="#7dd3fc" strokeOpacity="0.95" strokeWidth="1.6" />
+                <rect x="20" y="145" width="88" height="7.5" rx="3" fill="#050912" stroke="#38bdf8" strokeOpacity="0.5" strokeWidth="1" />
+
+                {/* Micro Engraved Alpine Peaks on Plinth Sides */}
+                <path d="M29 138 L33.5 131 L36.5 135 L39 132 L41.5 138 Z" fill="#38bdf8" opacity="0.6" />
+                <path d="M86.5 138 L90 132 L92.5 135 L95.5 131 L99 138 Z" fill="#38bdf8" opacity="0.6" />
+
+                {/* Engraved Glacial Nameplate */}
+                <rect x="42" y="126" width="44" height="14" rx="2.5" fill="#0c2d48" stroke="#7dd3fc" strokeWidth="1" />
+                <text
+                    x="64"
+                    y="136.2"
+                    textAnchor="middle"
+                    fill="#e0f2fe"
+                    fontSize="9.5"
+                    fontWeight="900"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                >
+                    {year ?? 'MER'}
+                </text>
+            </svg>
+        );
+    }
+
+    if (locTheme === 'feucherolles') {
+        // =====================================================================
+        // FEUCHEROLLES — « Globe Royal des Chênes & Lauriers »
+        // Bohemian Clear-Emerald Crystal Sphere embraced by sculpted 3D 24k Gold
+        // Oak & Laurel Botanical Branches, Royal Forest Crest & Emerald Plinth.
+        // =====================================================================
+        const r = 36;
+        return (
+            <svg
+                width={size}
+                height={Math.round(size * 1.24)}
+                viewBox="0 0 128 158"
+                fill="none"
+                className={className}
+                aria-hidden="true"
+            >
+                <defs>
+                    <radialGradient id={`cgf-halo-${uid}`} cx="50%" cy="40%" r="52%">
+                        <stop offset="0%" stopColor="#10b981" stopOpacity="0.32" />
+                        <stop offset="55%" stopColor="#facc15" stopOpacity="0.14" />
+                        <stop offset="100%" stopColor="#059669" stopOpacity="0" />
+                    </radialGradient>
+                    <radialGradient id={`cgf-glass-${uid}`} cx="32%" cy="24%" r="74%">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.99" />
+                        <stop offset="20%" stopColor="#ecfdf5" stopOpacity="0.93" />
+                        <stop offset="58%" stopColor="#a7f3d0" stopOpacity="0.78" />
+                        <stop offset="86%" stopColor="#065f46" stopOpacity="0.88" />
+                        <stop offset="100%" stopColor="#041c15" stopOpacity="0.96" />
+                    </radialGradient>
+                    <radialGradient id={`cgf-caustic-${uid}`} cx="68%" cy="75%" r="54%">
+                        <stop offset="0%" stopColor="#34d399" stopOpacity="0.62" />
+                        <stop offset="50%" stopColor="#facc15" stopOpacity="0.24" />
+                        <stop offset="100%" stopColor="#059669" stopOpacity="0" />
+                    </radialGradient>
+                    <linearGradient id={`cgf-spec-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.96" />
+                        <stop offset="55%" stopColor="#ffffff" stopOpacity="0.22" />
+                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                    </linearGradient>
+                    <linearGradient id={`cgf-gold-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#78350f" />
+                        <stop offset="25%" stopColor="#fef08a" />
+                        <stop offset="52%" stopColor="#f59e0b" />
+                        <stop offset="78%" stopColor="#fde68a" />
+                        <stop offset="100%" stopColor="#78350f" />
+                    </linearGradient>
+                    <linearGradient id={`cgf-leaf-${uid}`} x1="0" y1="0" x2="0.5" y2="1">
+                        <stop offset="0%" stopColor="#fef9c3" />
+                        <stop offset="42%" stopColor="#facc15" />
+                        <stop offset="100%" stopColor="#92400e" />
+                    </linearGradient>
+                    <linearGradient id={`cgf-band-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#022c22" />
+                        <stop offset="25%" stopColor="#059669" />
+                        <stop offset="50%" stopColor="#34d399" />
+                        <stop offset="75%" stopColor="#059669" />
+                        <stop offset="100%" stopColor="#022c22" />
+                    </linearGradient>
+                    <linearGradient id={`cgf-plinth-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#142921" />
+                        <stop offset="100%" stopColor="#060f0c" />
+                    </linearGradient>
+                    <clipPath id={`cgf-clip-${uid}`}>
+                        <circle cx="64" cy="58" r={r} />
+                    </clipPath>
+                </defs>
+
+                {/* Emerald-Gold Forest Halo */}
+                <circle cx="64" cy="58" r="57" fill={`url(#cgf-halo-${uid})`} />
+
+                {/* Sculpted Royal Botanical Oak-Fleur Crest at Summit */}
+                <g>
+                    <path
+                        d="M64 3 C67.5 8, 68.5 14, 64 19 C59.5 14, 60.5 8, 64 3 Z"
+                        fill={`url(#cgf-leaf-${uid})`}
+                        stroke="#fef9c3"
+                        strokeWidth="0.7"
+                    />
+                    <path
+                        d="M52 10 C57 10, 61 13, 63 18 C57 17, 53 14, 52 10 Z"
+                        fill={`url(#cgf-leaf-${uid})`}
+                        stroke="#fef9c3"
+                        strokeWidth="0.6"
+                    />
+                    <path
+                        d="M76 10 C71 10, 67 13, 65 18 C71 17, 75 14, 76 10 Z"
+                        fill={`url(#cgf-leaf-${uid})`}
+                        stroke="#fef9c3"
+                        strokeWidth="0.6"
+                    />
+                    <circle cx="64" cy="14.5" r="2.2" fill="#10b981" stroke="#fef9c3" strokeWidth="0.7" />
+                </g>
+
+                {/* SIGNATURE TWIN SCULPTED 24K GOLD BOTANICAL OAK/LAUREL BRANCHES */}
+                {/* Left Golden Branch */}
+                <g>
+                    <path
+                        d="M46 97 C23 89, 14 66, 20 39 C22 33, 25 28, 29 25 C25 36, 24 51, 29 66 C34 79, 42 88, 53 93 Z"
+                        fill={`url(#cgf-leaf-${uid})`}
+                        stroke="#fef08a"
+                        strokeOpacity="0.65"
+                        strokeWidth="0.8"
+                    />
+                    <path d="M19 49 C11 45, 11 37, 19 37 C21 41, 21 45, 19 49 Z" fill={`url(#cgf-leaf-${uid})`} stroke="#fef9c3" strokeWidth="0.55" />
+                    <path d="M19 66 C11 63, 10 55, 18 54 C21 58, 21 62, 19 66 Z" fill={`url(#cgf-leaf-${uid})`} stroke="#fef9c3" strokeWidth="0.55" />
+                    <path d="M25 82 C17 80, 15 72, 23 70 C26 74, 27 78, 25 82 Z" fill={`url(#cgf-leaf-${uid})`} stroke="#fef9c3" strokeWidth="0.55" />
+                    <circle cx="24" cy="54" r="2.3" fill="#10b981" stroke="#fef08a" strokeWidth="0.7" />
+                    <circle cx="29" cy="74" r="2.3" fill="#10b981" stroke="#fef08a" strokeWidth="0.7" />
+                </g>
+                {/* Right Golden Branch */}
+                <g>
+                    <path
+                        d="M82 97 C105 89, 114 66, 108 39 C106 33, 103 28, 99 25 C103 36, 104 51, 99 66 C94 79, 86 88, 75 93 Z"
+                        fill={`url(#cgf-leaf-${uid})`}
+                        stroke="#fef08a"
+                        strokeOpacity="0.65"
+                        strokeWidth="0.8"
+                    />
+                    <path d="M109 49 C117 45, 117 37, 109 37 C107 41, 107 45, 109 49 Z" fill={`url(#cgf-leaf-${uid})`} stroke="#fef9c3" strokeWidth="0.55" />
+                    <path d="M109 66 C117 63, 118 55, 110 54 C107 58, 107 62, 109 66 Z" fill={`url(#cgf-leaf-${uid})`} stroke="#fef9c3" strokeWidth="0.55" />
+                    <path d="M103 82 C111 80, 113 72, 105 70 C102 74, 101 78, 103 82 Z" fill={`url(#cgf-leaf-${uid})`} stroke="#fef9c3" strokeWidth="0.55" />
+                    <circle cx="104" cy="54" r="2.3" fill="#10b981" stroke="#fef08a" strokeWidth="0.7" />
+                    <circle cx="99" cy="74" r="2.3" fill="#10b981" stroke="#fef08a" strokeWidth="0.7" />
+                </g>
+
+                {/* Main 3D Bohemian Emerald-Clear Crystal Sphere */}
+                <circle
+                    cx="64"
+                    cy="58"
+                    r={r}
+                    fill={`url(#cgf-glass-${uid})`}
+                    stroke="#a7f3d0"
+                    strokeOpacity="0.8"
+                    strokeWidth="1.4"
+                />
+
+                {/* Internal Crystal Facets, Meridians & Targets */}
+                <g clipPath={`url(#cgf-clip-${uid})`}>
+                    <circle cx="64" cy="58" r={r} fill={`url(#cgf-caustic-${uid})`} />
+                    <polygon points="64,21 86,39 64,56 42,39" fill="#ffffff" fillOpacity="0.25" />
+                    <polygon points="42,39 64,56 32,64 24,45" fill="#ffffff" fillOpacity="0.14" />
+                    <polygon points="86,39 104,45 96,64 64,56" fill="#022c22" fillOpacity="0.18" />
+                    <polygon points="64,56 96,64 84,90 64,96" fill="#022c22" fillOpacity="0.26" />
+
+                    <ellipse cx="64" cy="58" rx="16" ry={r} stroke="rgba(255,255,255,0.46)" strokeWidth="0.9" fill="none" />
+                    <ellipse cx="64" cy="58" rx="28" ry={r} stroke="rgba(255,255,255,0.22)" strokeWidth="0.75" fill="none" />
+                    <ellipse cx="64" cy="58" rx={r} ry="12" stroke="rgba(255,255,255,0.40)" strokeWidth="0.9" fill="none" />
+                    <ellipse cx="64" cy="41" rx={r * 0.86} ry="6.5" stroke="rgba(255,255,255,0.24)" strokeWidth="0.75" fill="none" />
+                    <ellipse cx="64" cy="75" rx={r * 0.86} ry="6.5" stroke="rgba(255,255,255,0.24)" strokeWidth="0.75" fill="none" />
+
+                    {[-14, -7, 0, 7, 14].map((dx, i) => (
+                        <g key={i}>
+                            <circle cx={64 + dx} cy="58" r="2.4" fill="#ffffff" fillOpacity="0.94" />
+                            <circle cx={64 + dx} cy="58" r="3.4" stroke="#fde047" strokeOpacity="0.65" strokeWidth="0.55" fill="none" />
+                        </g>
+                    ))}
+
+                    <ellipse cx="47" cy="38" rx="15" ry="8" transform="rotate(-34 47 38)" fill={`url(#cgf-spec-${uid})`} />
+                    <path d="M44 86 Q64 94 86 84" stroke="#34d399" strokeOpacity="0.78" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+                </g>
+
+                {/* Crisp Specular Glint */}
+                <path d="M87 28 L88.8 32.2 L93 34 L88.8 35.8 L87 40 L85.2 35.8 L81 34 L85.2 32.2 Z" fill="#ffffff" opacity="0.92" />
+
+                {/* Brushed Gold Chalice Cradle + Emerald Enamel Collar */}
+                <path
+                    d="M44 94 Q64 101 84 94 L77 107 Q64 111 51 107 Z"
+                    fill={`url(#cgf-gold-${uid})`}
+                    stroke="#fef9c3"
+                    strokeOpacity="0.45"
+                    strokeWidth="0.7"
+                />
+                <rect
+                    x="46"
+                    y="107"
+                    width="36"
+                    height="5.5"
+                    rx="2.75"
+                    fill={`url(#cgf-band-${uid})`}
+                    stroke="#6ee7b7"
+                    strokeOpacity="0.75"
+                    strokeWidth="0.7"
+                />
+
+                {/* 3D Beveled Obsidian-Emerald Marble Plinth */}
+                <polygon points="38,113 90,113 98,120 30,120" fill="#182e25" stroke="#fef08a" strokeOpacity="0.25" strokeWidth="0.8" />
+                <polygon points="30,120 98,120 103,146 25,146" fill={`url(#cgf-plinth-${uid})`} stroke="#10b981" strokeOpacity="0.25" strokeWidth="0.9" />
+                <line x1="30" y1="120" x2="98" y2="120" stroke="#facc15" strokeOpacity="0.92" strokeWidth="1.6" />
+                <rect x="20" y="145" width="88" height="7.5" rx="3" fill="#040b08" stroke="#10b981" strokeOpacity="0.55" strokeWidth="1" />
+
+                {/* Micro Forest Pines / Leaves on Plinth Sides */}
+                <path d="M31 138 L35 131 L39 138 M33 135 L35 132 L37 135" stroke="#34d399" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                <path d="M89 138 L93 131 L97 138 M91 135 L93 132 L95 135" stroke="#34d399" strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+
+                {/* Engraved Emerald & Gold Nameplate */}
+                <rect x="42" y="126" width="44" height="14" rx="2.5" fill="#064e3b" stroke="#fde047" strokeWidth="1" />
+                <text
+                    x="64"
+                    y="136.2"
+                    textAnchor="middle"
+                    fill="#fef9c3"
+                    fontSize="9.5"
+                    fontWeight="900"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                >
+                    {year ?? 'FEU'}
+                </text>
+            </svg>
+        );
+    }
+
+    if (locTheme === 'le_home') {
+        // =====================================================================
+        // LE HOME — « Globe Marin des Vagues & du Soleil »
+        // Bohemian Lagoon-Turquoise Crystal Sphere wrapped in 3D Curling
+        // Crystal Ocean Waves, Golden Coastal Sun Crest & Deep-Teal Plinth.
+        // =====================================================================
+        const r = 36;
+        return (
+            <svg
+                width={size}
+                height={Math.round(size * 1.24)}
+                viewBox="0 0 128 158"
+                fill="none"
+                className={className}
+                aria-hidden="true"
+            >
+                <defs>
+                    <radialGradient id={`cgh-halo-${uid}`} cx="50%" cy="40%" r="52%">
+                        <stop offset="0%" stopColor="#2dd4bf" stopOpacity="0.34" />
+                        <stop offset="55%" stopColor="#f59e0b" stopOpacity="0.12" />
+                        <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
+                    </radialGradient>
+                    <radialGradient id={`cgh-glass-${uid}`} cx="32%" cy="24%" r="74%">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.99" />
+                        <stop offset="20%" stopColor="#f0fdfa" stopOpacity="0.94" />
+                        <stop offset="56%" stopColor="#99f6e4" stopOpacity="0.78" />
+                        <stop offset="86%" stopColor="#0f766e" stopOpacity="0.88" />
+                        <stop offset="100%" stopColor="#042f2e" stopOpacity="0.96" />
+                    </radialGradient>
+                    <radialGradient id={`cgh-caustic-${uid}`} cx="68%" cy="76%" r="54%">
+                        <stop offset="0%" stopColor="#2dd4bf" stopOpacity="0.64" />
+                        <stop offset="50%" stopColor="#fbbf24" stopOpacity="0.22" />
+                        <stop offset="100%" stopColor="#0d9488" stopOpacity="0" />
+                    </radialGradient>
+                    <linearGradient id={`cgh-spec-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.96" />
+                        <stop offset="55%" stopColor="#ffffff" stopOpacity="0.22" />
+                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                    </linearGradient>
+                    <linearGradient id={`cgh-wave-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ccfbf1" />
+                        <stop offset="38%" stopColor="#2dd4bf" />
+                        <stop offset="78%" stopColor="#0d9488" />
+                        <stop offset="100%" stopColor="#134e4a" />
+                    </linearGradient>
+                    <linearGradient id={`cgh-wave-deep-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#14b8a6" />
+                        <stop offset="100%" stopColor="#042f2e" />
+                    </linearGradient>
+                    <linearGradient id={`cgh-gold-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#78350f" />
+                        <stop offset="28%" stopColor="#fef08a" />
+                        <stop offset="52%" stopColor="#f59e0b" />
+                        <stop offset="78%" stopColor="#fde68a" />
+                        <stop offset="100%" stopColor="#78350f" />
+                    </linearGradient>
+                    <linearGradient id={`cgh-band-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor="#042f2e" />
+                        <stop offset="25%" stopColor="#0d9488" />
+                        <stop offset="50%" stopColor="#5eead4" />
+                        <stop offset="75%" stopColor="#0d9488" />
+                        <stop offset="100%" stopColor="#042f2e" />
+                    </linearGradient>
+                    <linearGradient id={`cgh-plinth-${uid}`} x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#0f2c2b" />
+                        <stop offset="100%" stopColor="#041010" />
+                    </linearGradient>
+                    <clipPath id={`cgh-clip-${uid}`}>
+                        <circle cx="64" cy="58" r={r} />
+                    </clipPath>
+                </defs>
+
+                {/* Lagoon-Sun Halo */}
+                <circle cx="64" cy="58" r="57" fill={`url(#cgh-halo-${uid})`} />
+
+                {/* Sculpted Golden Coastal Sun & Beacon Ray Crest at Summit */}
+                <g>
+                    <path d="M51 17 A13 13 0 0 1 77 17" stroke="#fde68a" strokeOpacity="0.6" strokeWidth="1.2" strokeDasharray="2.5 2.5" fill="none" />
+                    <line x1="64" y1="3" x2="64" y2="7" stroke="#fef08a" strokeWidth="1.4" strokeLinecap="round" />
+                    <line x1="54" y1="7" x2="56.5" y2="10" stroke="#fde68a" strokeWidth="1.2" strokeLinecap="round" />
+                    <line x1="74" y1="7" x2="71.5" y2="10" stroke="#fde68a" strokeWidth="1.2" strokeLinecap="round" />
+                    <circle cx="64" cy="14.5" r="5.5" fill={`url(#cgh-gold-${uid})`} stroke="#fef9c3" strokeWidth="0.9" />
+                    <circle cx="62.4" cy="13" r="1.5" fill="#ffffff" opacity="0.85" />
+                </g>
+
+                {/* Main 3D Bohemian Lagoon-Crystal Sphere */}
+                <circle
+                    cx="64"
+                    cy="58"
+                    r={r}
+                    fill={`url(#cgh-glass-${uid})`}
+                    stroke="#99f6e4"
+                    strokeOpacity="0.82"
+                    strokeWidth="1.4"
+                />
+
+                {/* Internal Crystal Facets, Meridians & Targets */}
+                <g clipPath={`url(#cgh-clip-${uid})`}>
+                    <circle cx="64" cy="58" r={r} fill={`url(#cgh-caustic-${uid})`} />
+                    <polygon points="64,21 86,39 64,56 42,39" fill="#ffffff" fillOpacity="0.25" />
+                    <polygon points="42,39 64,56 32,64 24,45" fill="#ffffff" fillOpacity="0.14" />
+                    <polygon points="86,39 104,45 96,64 64,56" fill="#042f2e" fillOpacity="0.18" />
+
+                    <ellipse cx="64" cy="58" rx="16" ry={r} stroke="rgba(255,255,255,0.46)" strokeWidth="0.9" fill="none" />
+                    <ellipse cx="64" cy="58" rx="28" ry={r} stroke="rgba(255,255,255,0.22)" strokeWidth="0.75" fill="none" />
+                    <ellipse cx="64" cy="58" rx={r} ry="12" stroke="rgba(255,255,255,0.40)" strokeWidth="0.9" fill="none" />
+                    <ellipse cx="64" cy="41" rx={r * 0.86} ry="6.5" stroke="rgba(255,255,255,0.24)" strokeWidth="0.75" fill="none" />
+
+                    {[-14, -7, 0, 7, 14].map((dx, i) => (
+                        <g key={i}>
+                            <circle cx={64 + dx} cy="55" r="2.4" fill="#ffffff" fillOpacity="0.95" />
+                            <circle cx={64 + dx} cy="55" r="3.4" stroke="#5eead4" strokeOpacity="0.7" strokeWidth="0.55" fill="none" />
+                        </g>
+                    ))}
+
+                    <ellipse cx="47" cy="38" rx="15" ry="8" transform="rotate(-34 47 38)" fill={`url(#cgh-spec-${uid})`} />
+                </g>
+
+                {/* SIGNATURE 3D CURLING TURQUOISE CRYSTAL OCEAN WAVES EMBRACING THE GLOBE */}
+                {/* Left Sweeping Wave Crest */}
+                <path
+                    d="M42 96 C20 88, 12 63, 25 43 C20 58, 26 73, 44 79 C36 84, 38 91, 48 96 Z"
+                    fill={`url(#cgh-wave-deep-${uid})`}
+                    stroke="#5eead4"
+                    strokeOpacity="0.75"
+                    strokeWidth="0.9"
+                />
+                {/* Foreground Hero Curling Ocean Wave Wrapping Bottom & Right */}
+                <path
+                    d="M32 96 C28 80, 44 72, 66 74 C86 76, 99 61, 95 42 C110 56, 108 84, 86 96 Z"
+                    fill={`url(#cgh-wave-${uid})`}
+                    stroke="#ccfbf1"
+                    strokeWidth="1.1"
+                    strokeLinejoin="round"
+                />
+                {/* Glowing Sea-Foam Specular Ridge */}
+                <path
+                    d="M41 92 C43 81, 56 77, 72 78 C88 79, 98 69, 99 56"
+                    stroke="#ffffff"
+                    strokeOpacity="0.88"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    fill="none"
+                />
+                {/* Subtle Golden Coastal Sand Ribbon along Wave Base */}
+                <path d="M36 96 Q64 87 92 96 Z" fill={`url(#cgh-gold-${uid})`} stroke="#fef08a" strokeOpacity="0.7" strokeWidth="0.7" />
+
+                {/* Crisp Specular Glint */}
+                <path d="M87 28 L88.8 32.2 L93 34 L88.8 35.8 L87 40 L85.2 35.8 L81 34 L85.2 32.2 Z" fill="#ffffff" opacity="0.94" />
+
+                {/* Brushed Champagne-Gold Cradle & Sea-Glass Enamel Collar */}
+                <path
+                    d="M42 96 Q64 102 86 96 L78 107 Q64 111 50 107 Z"
+                    fill={`url(#cgh-gold-${uid})`}
+                    stroke="#fef9c3"
+                    strokeOpacity="0.45"
+                    strokeWidth="0.7"
+                />
+                <rect
+                    x="46"
+                    y="107"
+                    width="36"
+                    height="5.5"
+                    rx="2.75"
+                    fill={`url(#cgh-band-${uid})`}
+                    stroke="#99f6e4"
+                    strokeOpacity="0.78"
+                    strokeWidth="0.7"
+                />
+
+                {/* 3D Beveled Obsidian-Teal Marble Plinth */}
+                <polygon points="38,113 90,113 98,120 30,120" fill="#113837" stroke="#99f6e4" strokeOpacity="0.3" strokeWidth="0.8" />
+                <polygon points="30,120 98,120 103,146 25,146" fill={`url(#cgh-plinth-${uid})`} stroke="#2dd4bf" strokeOpacity="0.28" strokeWidth="0.9" />
+                <line x1="30" y1="120" x2="98" y2="120" stroke="#2dd4bf" strokeOpacity="0.95" strokeWidth="1.6" />
+                <rect x="20" y="145" width="88" height="7.5" rx="3" fill="#030b0c" stroke="#f59e0b" strokeOpacity="0.5" strokeWidth="1" />
+
+                {/* Micro Engraved Ocean Waves on Plinth Sides */}
+                <path d="M28 135 Q32 131 35 135 T41 134" stroke="#2dd4bf" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+                <path d="M87 135 Q91 131 94 135 T100 134" stroke="#2dd4bf" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+
+                {/* Engraved Coastal Lagoon & Gold Nameplate */}
+                <rect x="42" y="126" width="44" height="14" rx="2.5" fill="#042f2e" stroke="#fde68a" strokeWidth="1" />
+                <text
+                    x="64"
+                    y="136.2"
+                    textAnchor="middle"
+                    fill="#ccfbf1"
+                    fontSize="9.5"
+                    fontWeight="900"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                >
+                    {year ?? 'HOM'}
+                </text>
+            </svg>
+        );
+    }
 
     // Pure crystal glass body + refined colored accents (never garish full-colored balls!)
     const palette =
@@ -1163,7 +1779,221 @@ export const SpecialTrophySvg = ({
     const uid = useId().replace(/:/g, '');
 
     if (kind === 'clean_shoot') {
-        // 3D Sculpted Golden 5-Target Museum Plaque on Obsidian Beveled Plinth
+        const isPerfect20 = typeof label === 'string' && label.startsWith('20/');
+
+        if (isPerfect20) {
+            // =========================================================================
+            // CIBLE D'OR SUPRÊME 20/20 — 24k Gold Crowned & Winged 4x5 Target Monument
+            // Precision engraved golden bullseye crosshair + 4 gleaming rows of 5
+            // white-gold targets (20/20), sculpted golden wings, royal crown & plinth.
+            // =========================================================================
+            return (
+                <svg
+                    width={size}
+                    height={Math.round(size * 1.08)}
+                    viewBox="0 0 136 146"
+                    fill="none"
+                    className={className}
+                    aria-hidden="true"
+                >
+                    <defs>
+                        <radialGradient id={`cs20-halo-${uid}`} cx="50%" cy="44%" r="50%">
+                            <stop offset="0%" stopColor="#fde047" stopOpacity="0.38" />
+                            <stop offset="60%" stopColor="#f59e0b" stopOpacity="0.12" />
+                            <stop offset="100%" stopColor="#f59e0b" stopOpacity="0" />
+                        </radialGradient>
+                        <linearGradient id={`cs20-gold-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stopColor="#fffbeb" />
+                            <stop offset="22%" stopColor="#fef08a" />
+                            <stop offset="52%" stopColor="#facc15" />
+                            <stop offset="78%" stopColor="#d97706" />
+                            <stop offset="100%" stopColor="#78350f" />
+                        </linearGradient>
+                        <linearGradient id={`cs20-gold-h-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                            <stop offset="0%" stopColor="#78350f" />
+                            <stop offset="22%" stopColor="#fef08a" />
+                            <stop offset="50%" stopColor="#fffbeb" />
+                            <stop offset="76%" stopColor="#f59e0b" />
+                            <stop offset="100%" stopColor="#78350f" />
+                        </linearGradient>
+                        <linearGradient id={`cs20-wing-${uid}`} x1="0" y1="0" x2="0.4" y2="1">
+                            <stop offset="0%" stopColor="#fef9c3" />
+                            <stop offset="38%" stopColor="#facc15" />
+                            <stop offset="78%" stopColor="#b45309" />
+                            <stop offset="100%" stopColor="#451a03" />
+                        </linearGradient>
+                        <radialGradient id={`cs20-plate-${uid}`} cx="50%" cy="45%" r="65%">
+                            <stop offset="0%" stopColor="#261f10" />
+                            <stop offset="55%" stopColor="#11131d" />
+                            <stop offset="100%" stopColor="#03050a" />
+                        </radialGradient>
+                        <linearGradient id={`cs20-sheen-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.34" />
+                            <stop offset="42%" stopColor="#fef9c3" stopOpacity="0.07" />
+                            <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                        </linearGradient>
+                        <radialGradient id={`cs20-tgt-${uid}`} cx="36%" cy="30%" r="70%">
+                            <stop offset="0%" stopColor="#ffffff" />
+                            <stop offset="58%" stopColor="#fef9c3" />
+                            <stop offset="100%" stopColor="#eab308" />
+                        </radialGradient>
+                    </defs>
+
+                    {/* Radiant 24k Gold Prestige Halo */}
+                    <ellipse cx="68" cy="60" rx="62" ry="52" fill={`url(#cs20-halo-${uid})`} />
+
+                    {/* Sculpted 24k Gold Imperial Crown Crest at Top */}
+                    <g>
+                        <path
+                            d="M48 21 L52 9 L60 15 L68 5 L76 15 L84 9 L88 21 Z"
+                            fill={`url(#cs20-gold-h-${uid})`}
+                            stroke="#fef9c3"
+                            strokeWidth="1"
+                            strokeLinejoin="round"
+                        />
+                        <circle cx="68" cy="5" r="2.1" fill="#ffffff" />
+                        <circle cx="52" cy="9" r="1.5" fill="#fef9c3" />
+                        <circle cx="84" cy="9" r="1.5" fill="#fef9c3" />
+                        <rect x="46" y="19.5" width="44" height="3.2" rx="1.6" fill={`url(#cs20-gold-h-${uid})`} stroke="#fef9c3" strokeWidth="0.6" />
+                    </g>
+
+                    {/* Twin Sculpted 3D Golden Victory Wings Flanking the Monument */}
+                    {/* Left Wing */}
+                    <g>
+                        <path
+                            d="M24 31 C10 27, 4 38, 12 46 C7 49, 6 58, 14 63 C10 68, 12 76, 20 79 C17 85, 22 92, 31 94 L27 83 L24 31 Z"
+                            fill={`url(#cs20-wing-${uid})`}
+                            stroke="#fef08a"
+                            strokeOpacity="0.7"
+                            strokeWidth="0.8"
+                            strokeLinejoin="round"
+                        />
+                        <path d="M21 37 C13 36, 11 41, 17 45" stroke="#fef9c3" strokeOpacity="0.65" strokeWidth="0.9" strokeLinecap="round" fill="none" />
+                        <path d="M22 52 C14 52, 13 57, 19 60" stroke="#fef9c3" strokeOpacity="0.65" strokeWidth="0.9" strokeLinecap="round" fill="none" />
+                        <path d="M23 67 C16 68, 16 73, 22 76" stroke="#fef9c3" strokeOpacity="0.65" strokeWidth="0.9" strokeLinecap="round" fill="none" />
+                    </g>
+                    {/* Right Wing */}
+                    <g>
+                        <path
+                            d="M112 31 C126 27, 132 38, 124 46 C129 49, 130 58, 122 63 C126 68, 124 76, 116 79 C119 85, 114 92, 105 94 L109 83 L112 31 Z"
+                            fill={`url(#cs20-wing-${uid})`}
+                            stroke="#fef08a"
+                            strokeOpacity="0.7"
+                            strokeWidth="0.8"
+                            strokeLinejoin="round"
+                        />
+                        <path d="M115 37 C123 36, 125 41, 119 45" stroke="#fef9c3" strokeOpacity="0.65" strokeWidth="0.9" strokeLinecap="round" fill="none" />
+                        <path d="M114 52 C122 52, 123 57, 117 60" stroke="#fef9c3" strokeOpacity="0.65" strokeWidth="0.9" strokeLinecap="round" fill="none" />
+                        <path d="M113 67 C120 68, 120 73, 114 76" stroke="#fef9c3" strokeOpacity="0.65" strokeWidth="0.9" strokeLinecap="round" fill="none" />
+                    </g>
+
+                    {/* 3D Side Thickness Shadow of Grand Monument Frame */}
+                    <rect x="24" y="25" width="92" height="75" rx="13" fill="#451a03" opacity="0.88" />
+                    {/* Outer Sculpted Double-Bevel 24k Gold Frame */}
+                    <rect
+                        x="22"
+                        y="22"
+                        width="92"
+                        height="75"
+                        rx="13"
+                        fill={`url(#cs20-plate-${uid})`}
+                        stroke={`url(#cs20-gold-${uid})`}
+                        strokeWidth="3.6"
+                    />
+                    {/* Inner Engraved Golden Hairline Border */}
+                    <rect
+                        x="27.5"
+                        y="27.5"
+                        width="81"
+                        height="64"
+                        rx="8.5"
+                        fill="#07090f"
+                        stroke="#fde047"
+                        strokeOpacity="0.5"
+                        strokeWidth="1"
+                    />
+
+                    {/* HERO SCULPTED 3D 24K GOLD GRAND BULLSEYE TARGET */}
+                    <g>
+                        {/* Outer 3D Recessed Shadow & Brushed Gold Bezel Ring */}
+                        <circle cx="69" cy="60.5" r="25.5" fill="#020408" opacity="0.85" />
+                        <circle cx="68" cy="59.5" r="25" fill="#0b0f19" stroke={`url(#cs20-gold-${uid})`} strokeWidth="3.4" />
+                        {/* Subtle Precision Degree Ring */}
+                        <circle cx="68" cy="59.5" r="20.2" fill="none" stroke="#fde047" strokeOpacity="0.38" strokeWidth="0.9" strokeDasharray="2.5 3" />
+                        {/* Middle Sculpted 24k Gold Target Ring */}
+                        <circle cx="68" cy="59.5" r="15.5" fill="#12141e" stroke={`url(#cs20-gold-h-${uid})`} strokeWidth="2.4" />
+                        {/* Glowing White-Gold Bullseye Core */}
+                        <circle cx="68" cy="59.5" r="8.6" fill={`url(#cs20-tgt-${uid})`} stroke="#fef9c3" strokeWidth="1.2" />
+                        <circle cx="68" cy="59.5" r="3.2" fill="#ffffff" stroke="#d97706" strokeWidth="0.7" />
+                        {/* Precision Gold Crosshair Arms (4 Cardinal Sighting Ticks = 4 Perfect Stages) */}
+                        <line x1="68" y1="30.5" x2="68" y2="48.5" stroke="#fef08a" strokeWidth="1.4" strokeLinecap="round" />
+                        <line x1="68" y1="70.5" x2="68" y2="88.5" stroke="#fef08a" strokeWidth="1.4" strokeLinecap="round" />
+                        <line x1="39" y1="59.5" x2="57" y2="59.5" stroke="#fef08a" strokeWidth="1.4" strokeLinecap="round" />
+                        <line x1="79" y1="59.5" x2="97" y2="59.5" stroke="#fef08a" strokeWidth="1.4" strokeLinecap="round" />
+                        {/* 4 Cardinal White-Gold Diamond Gems Marking the 4 Clean Shoots */}
+                        <polygon points="68,31.5 70,34 68,36.5 66,34" fill="#fffbeb" stroke="#d97706" strokeWidth="0.5" />
+                        <polygon points="68,82.5 70,85 68,87.5 66,85" fill="#fffbeb" stroke="#d97706" strokeWidth="0.5" />
+                        <polygon points="40,59.5 42.5,57.5 45,59.5 42.5,61.5" fill="#fffbeb" stroke="#d97706" strokeWidth="0.5" />
+                        <polygon points="91,59.5 93.5,57.5 96,59.5 93.5,61.5" fill="#fffbeb" stroke="#d97706" strokeWidth="0.5" />
+                        {/* Subtle Corner Rivets */}
+                        <circle cx="33.5" cy="33.5" r="1.4" fill="#facc15" opacity="0.7" />
+                        <circle cx="102.5" cy="33.5" r="1.4" fill="#facc15" opacity="0.7" />
+                        <circle cx="33.5" cy="85.5" r="1.4" fill="#facc15" opacity="0.7" />
+                        <circle cx="102.5" cy="85.5" r="1.4" fill="#facc15" opacity="0.7" />
+                    </g>
+
+                    {/* Diagonal Museum Glass Reflection Sheen */}
+                    <path d="M29 28 L79 28 L46 91 L29 91 Z" fill={`url(#cs20-sheen-${uid})`} />
+
+                    {/* Crisp Diamond Star Sparkles on Upper Corners */}
+                    <path d="M107 24 L108.6 27.6 L112.2 29.2 L108.6 30.8 L107 34.4 L105.4 30.8 L101.8 29.2 L105.4 27.6 Z" fill="#ffffff" opacity="0.95" />
+                    <path d="M28 84 L29 86.2 L31.2 87.2 L29 88.2 L28 90.4 L27 88.2 L24.8 87.2 L27 86.2 Z" fill="#fef08a" opacity="0.85" />
+
+                    {/* Sculpted Fluted 24k Gold Pedestal Neck + Center Diamond Boss */}
+                    <path
+                        d="M51 97 L85 97 L91 112 L45 112 Z"
+                        fill={`url(#cs20-gold-h-${uid})`}
+                        stroke="#fef08a"
+                        strokeOpacity="0.55"
+                        strokeWidth="0.8"
+                    />
+                    <polygon points="68,99.5 72.5,104.5 68,109.5 63.5,104.5" fill="#fffbeb" stroke="#b45309" strokeWidth="0.8" />
+
+                    {/* Double-Stepped Luxury Obsidian & 24k Gold Museum Plinth (Flush at bottom y=142) */}
+                    <polygon points="34,112 102,112 110,118.5 26,118.5" fill="#292524" stroke="#fde047" strokeOpacity="0.35" strokeWidth="0.8" />
+                    <polygon
+                        points="26,118.5 110,118.5 116,136 20,136"
+                        fill="#0a0908"
+                        stroke="#facc15"
+                        strokeOpacity="0.65"
+                        strokeWidth="1"
+                    />
+                    <line x1="26" y1="118.5" x2="110" y2="118.5" stroke="#fef08a" strokeWidth="1.8" />
+                    {/* Plinth Base Step */}
+                    <rect x="16" y="135.5" width="104" height="6.5" rx="3" fill="#050404" stroke="#f59e0b" strokeOpacity="0.6" strokeWidth="1" />
+
+                    {/* Flanking Micro Gold Stars on Plinth */}
+                    <polygon points="34,124 35,126.2 37.3,126.5 35.6,128 36,130.3 34,129.1 32,130.3 32.4,128 30.7,126.5 33,126.2" fill="#fde047" />
+                    <polygon points="102,124 103,126.2 105.3,126.5 103.6,128 104,130.3 102,129.1 100,130.3 100.4,128 98.7,126.5 101,126.2" fill="#fde047" />
+
+                    {/* Solid Brushed 24k Gold Engraved 20/20 Nameplate */}
+                    <rect x="44" y="122" width="48" height="11.5" rx="2.5" fill={`url(#cs20-gold-h-${uid})`} stroke="#fef9c3" strokeWidth="0.9" />
+                    <text
+                        x="68"
+                        y="130.3"
+                        textAnchor="middle"
+                        fill="#1c1917"
+                        fontSize="9"
+                        fontWeight="900"
+                        fontFamily="ui-monospace, SFMono-Regular, monospace"
+                    >
+                        {label}
+                    </text>
+                </svg>
+            );
+        }
+
+        // 3D Sculpted Golden 5-Target Museum Plaque on Obsidian Beveled Plinth (10/10 — unchanged!)
         return (
             <svg width={size} height={Math.round(size * 1.02)} viewBox="0 0 112 114" fill="none" className={className} aria-hidden="true">
                 <defs>

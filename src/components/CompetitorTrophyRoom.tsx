@@ -873,15 +873,17 @@ export const CompetitorTrophyRoom = ({
                             </button>
 
                             <div className="flex flex-col items-center text-center pt-2">
-                                <div className="drop-shadow-[0_0_28px_rgba(250,204,21,0.40)]">
+                                <div className="drop-shadow-[0_0_32px_rgba(250,204,21,0.48)]">
                                     <SpecialTrophySvg
                                         kind="clean_shoot"
                                         label={`${inspectedCleanShoot.totalShots}/${inspectedCleanShoot.totalShots}`}
-                                        size={156}
+                                        size={inspectedCleanShoot.totalShots >= 20 ? 174 : 156}
                                     />
                                 </div>
                                 <span className="mt-3 px-3 py-0.5 rounded-full text-[11px] font-black uppercase tracking-wider bg-amber-500/20 text-amber-300 border border-amber-400/40">
-                                    🎯 Cible d&apos;Or · Tir Parfait {inspectedCleanShoot.totalShots}/{inspectedCleanShoot.totalShots}
+                                    {inspectedCleanShoot.totalShots >= 20
+                                        ? `👑 Cible d'Or Suprême · Grand Chelem ${inspectedCleanShoot.totalShots}/${inspectedCleanShoot.totalShots}`
+                                        : `🎯 Cible d'Or · Tir Parfait ${inspectedCleanShoot.totalShots}/${inspectedCleanShoot.totalShots}`}
                                 </span>
                                 <h3 className="text-xl font-black text-white mt-2">{inspectedCleanShoot.eventName}</h3>
                                 <div className="text-xs text-slate-400 flex items-center gap-2 mt-1">
