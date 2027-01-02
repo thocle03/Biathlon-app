@@ -806,28 +806,8 @@ export const CrystalGlobeSvg = ({
                     plaqueBorder: '#c084fc',
                     plaqueText: '#f3e8ff',
                 }
-                : variant === 'discipline'
-                    ? {
-                        ambientGlow: '#f43f5e',
-                        glassHighlight: '#ffffff',
-                        glassMid: '#e2e8f0',
-                        glassEdge: '#475569',
-                        causticColor: '#e11d48',
-                        rimStroke: '#fecdd3',
-                        metalTop: '#f8fafc',
-                        metalMid: '#94a3b8',
-                        metalDark: '#334155',
-                        accentBand: '#e11d48',
-                        accentGlow: '#fb7185',
-                        plinthTop: '#26141c',
-                        plinthFront: '#120b10',
-                        plinthSide: '#090508',
-                        plaqueBg: '#4c0519',
-                        plaqueBorder: '#fb7185',
-                        plaqueText: '#ffe4e6',
-                    }
-                    : {
-                        ambientGlow: '#38bdf8',
+                : {
+                    ambientGlow: '#38bdf8',
                         glassHighlight: '#ffffff',
                         glassMid: '#e0f2fe',
                         glassEdge: '#334155',
