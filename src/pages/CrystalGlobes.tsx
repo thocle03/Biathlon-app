@@ -306,12 +306,20 @@ export const CrystalGlobes = () => {
                                             {/* Glowing Crystal Globe Centerpiece */}
                                             <div className="relative my-3 flex flex-col items-center">
                                                 <div className="transition-transform duration-500 group-hover:scale-110 drop-shadow-[0_0_24px_rgba(250,204,21,0.35)]">
-                                                    <CrystalGlobeSvg
-                                                        variant={comp.grosGlobesCount > 0 ? 'gros' : 'location'}
-                                                        year={comp.grosGlobesCount > 0 ? `×${comp.grosGlobesCount}` : `×${comp.petitsGlobesCount}`}
-                                                        location={comp.grosGlobesCount === 0 ? comp.wonGlobes.find(g => g.category === 'location')?.location : undefined}
-                                                        size={isFirst ? 108 : 88}
-                                                    />
+                                                    {(() => {
+                                                        const firstLoc = comp.wonGlobes.find(g => g.category === 'location');
+                                                        const firstDisc = comp.wonGlobes.find(g => g.category === 'discipline');
+                                                        const topVariant = comp.grosGlobesCount > 0 ? 'gros' : firstLoc ? 'location' : 'discipline';
+                                                        return (
+                                                            <CrystalGlobeSvg
+                                                                variant={topVariant}
+                                                                year={comp.grosGlobesCount > 0 ? `×${comp.grosGlobesCount}` : `×${comp.petitsGlobesCount}`}
+                                                                location={topVariant === 'location' ? firstLoc?.location : topVariant === 'discipline' ? firstDisc?.location : undefined}
+                                                                discipline={topVariant === 'discipline' ? firstDisc?.discipline : undefined}
+                                                                size={isFirst ? 108 : 88}
+                                                            />
+                                                        );
+                                                    })()}
                                                 </div>
                                                 <h3 className="text-2xl font-black text-white group-hover:text-amber-300 transition-colors mt-2">
                                                     {getFirstName(comp.competitorName)}
@@ -784,7 +792,7 @@ const GlobeShelfCard = ({ globe, onInspect }: { globe: GlobeAward; onInspect: ()
             )}
         >
             <div className="shrink-0 transition-transform duration-300 group-hover:scale-110">
-                <CrystalGlobeSvg variant={variant} year={globe.year} location={globe.location} size={isLoc ? 66 : 58} />
+                <CrystalGlobeSvg variant={variant} year={globe.year} location={globe.location} discipline={globe.discipline} size={66} />
             </div>
             <div className="min-w-0 flex-1">
                 <div className={clsx('text-[11px] font-black uppercase tracking-wider truncate', isLoc ? 'text-violet-300' : 'text-rose-300')}>
@@ -853,7 +861,7 @@ export const GlobeConquestModal = ({
                 {/* Header with Hero Crystal Globe */}
                 <div className="flex flex-col sm:flex-row items-center gap-5 pt-1">
                     <div className="shrink-0 drop-shadow-[0_0_28px_rgba(250,204,21,0.45)]">
-                        <CrystalGlobeSvg variant={variant} year={globe.year} location={globe.location} size={116} />
+                        <CrystalGlobeSvg variant={variant} year={globe.year} location={globe.location} discipline={globe.discipline} size={116} />
                     </div>
                     <div className="text-center sm:text-left">
                         <span

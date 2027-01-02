@@ -287,7 +287,7 @@ const ShowcaseGlobe3D = ({
                         : 'drop-shadow(0 12px 14px rgba(0,0,0,0.72))',
                 }}
             >
-                <CrystalGlobeSvg variant={variant} year={globe.year} location={globe.location} size={size} />
+                <CrystalGlobeSvg variant={variant} year={globe.year} location={globe.location} discipline={globe.discipline} size={size} />
             </div>
 
             {/* Cast Shadow */}
@@ -313,7 +313,7 @@ const ShowcaseGlobe3D = ({
                 }}
             >
                 <div style={{ transform: 'scaleY(-1) translateY(72%)' }}>
-                    <CrystalGlobeSvg variant={variant} year={globe.year} location={globe.location} size={size} />
+                    <CrystalGlobeSvg variant={variant} year={globe.year} location={globe.location} discipline={globe.discipline} size={size} />
                 </div>
             </div>
 

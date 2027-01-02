@@ -16,12 +16,14 @@ export const CrystalGlobeSvg = ({
     variant = 'gros',
     year,
     location,
+    discipline,
     size = 110,
     className = '',
 }: {
     variant?: CrystalGlobeVariant;
     year?: number | string;
     location?: string;
+    discipline?: string;
     size?: number;
     className?: string;
 }) => {
@@ -30,16 +32,16 @@ export const CrystalGlobeSvg = ({
 
     // Bespoke site-specific 3D Crystal Globes for Petits Globes de Lieu
     const locLow = (location || '').toLowerCase();
-    const locTheme =
-        variant === 'location'
-            ? locLow.includes('meribel') || locLow.includes('méribel')
-                ? 'meribel'
-                : locLow.includes('home')
-                    ? 'le_home'
-                    : locLow.includes('feucherolles')
-                        ? 'feucherolles'
-                        : null
-            : null;
+    const siteKey: 'meribel' | 'le_home' | 'feucherolles' | 'default' =
+        locLow.includes('meribel') || locLow.includes('méribel')
+            ? 'meribel'
+            : locLow.includes('home')
+                ? 'le_home'
+                : locLow.includes('feucherolles')
+                    ? 'feucherolles'
+                    : 'default';
+
+    const locTheme = variant === 'location' && siteKey !== 'default' ? siteKey : null;
 
     if (locTheme === 'meribel') {
         // =====================================================================
@@ -486,6 +488,277 @@ export const CrystalGlobeSvg = ({
                     fontFamily="ui-monospace, SFMono-Regular, monospace"
                 >
                     {year ?? 'HOM'}
+                </text>
+            </svg>
+        );
+    }
+
+    if (variant === 'discipline') {
+        // =====================================================================
+        // PETITS GLOBES DE SPÉCIALITÉ — Concept 2 (Famille du Lieu en Rubis +
+        // Grand Médaillon de Spécialité : Sprint ⚡ · Poursuite ⟫ · Indiv 🎯 · Relais 🔗)
+        // =====================================================================
+        const discKey =
+            discipline === 'individual' || discipline === 'short_individual'
+                ? 'individual'
+                : discipline === 'pursuit'
+                    ? 'pursuit'
+                    : discipline === 'relay'
+                        ? 'relay'
+                        : 'sprint';
+
+        const siteStyle =
+            siteKey === 'meribel'
+                ? {
+                    accent: '#38bdf8',
+                    plinthTop: '#1c2b40',
+                    plinthFront: '#09111f',
+                    plinthSide: '#040812',
+                    metalHi: '#ffffff',
+                    metalTop: '#f1f5f9',
+                    metalMid: '#94a3b8',
+                    metalDeep: '#334155',
+                    plaqueBg: '#172554',
+                    plaqueBorder: '#7dd3fc',
+                    plaqueText: '#e0f2fe',
+                }
+                : siteKey === 'feucherolles'
+                    ? {
+                        accent: '#34d399',
+                        plinthTop: '#182e25',
+                        plinthFront: '#07120e',
+                        plinthSide: '#040a08',
+                        metalHi: '#fef9c3',
+                        metalTop: '#fde68a',
+                        metalMid: '#f59e0b',
+                        metalDeep: '#78350f',
+                        plaqueBg: '#064e3b',
+                        plaqueBorder: '#fde047',
+                        plaqueText: '#fef9c3',
+                    }
+                    : siteKey === 'le_home'
+                        ? {
+                            accent: '#f5c16c',
+                            plinthTop: '#2c2416',
+                            plinthFront: '#0a1214',
+                            plinthSide: '#050a0b',
+                            metalHi: '#fffbeb',
+                            metalTop: '#fde68a',
+                            metalMid: '#eab308',
+                            metalDeep: '#78350f',
+                            plaqueBg: '#042f2e',
+                            plaqueBorder: '#fde68a',
+                            plaqueText: '#fef3c7',
+                        }
+                        : {
+                            accent: '#fb7185',
+                            plinthTop: '#26141c',
+                            plinthFront: '#120b10',
+                            plinthSide: '#090508',
+                            metalHi: '#ffffff',
+                            metalTop: '#f1f5f9',
+                            metalMid: '#94a3b8',
+                            metalDeep: '#334155',
+                            plaqueBg: '#4c0519',
+                            plaqueBorder: '#fb7185',
+                            plaqueText: '#ffe4e6',
+                        };
+
+        const r = 32;
+        const isWidePlinth = siteKey === 'meribel';
+
+        return (
+            <svg
+                width={size}
+                height={Math.round(size * 1.24)}
+                viewBox="0 0 128 158"
+                fill="none"
+                className={className}
+                aria-hidden="true"
+            >
+                <defs>
+                    <radialGradient id={`cgd-halo-${uid}`} cx="50%" cy="38%" r="52%">
+                        <stop offset="0%" stopColor="#f43f5e" stopOpacity="0.30" />
+                        <stop offset="65%" stopColor={siteStyle.accent} stopOpacity="0.12" />
+                        <stop offset="100%" stopColor="#e11d48" stopOpacity="0" />
+                    </radialGradient>
+                    <radialGradient id={`cgd-glass-${uid}`} cx="32%" cy="24%" r="74%">
+                        <stop offset="0%" stopColor="#ffffff" />
+                        <stop offset="22%" stopColor="#fff1f2" stopOpacity="0.94" />
+                        <stop offset="56%" stopColor="#fda4af" stopOpacity="0.65" />
+                        <stop offset="86%" stopColor="#9f1239" stopOpacity="0.88" />
+                        <stop offset="100%" stopColor="#1e0a14" stopOpacity="0.96" />
+                    </radialGradient>
+                    <linearGradient id={`cgd-ruby-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#fecdd3" />
+                        <stop offset="40%" stopColor="#e11d48" />
+                        <stop offset="100%" stopColor="#4c0519" />
+                    </linearGradient>
+                    <linearGradient id={`cgd-metal-${uid}`} x1="0" y1="0" x2="1" y2="0">
+                        <stop offset="0%" stopColor={siteStyle.metalDeep} />
+                        <stop offset="28%" stopColor={siteStyle.metalTop} />
+                        <stop offset="52%" stopColor={siteStyle.metalHi} />
+                        <stop offset="78%" stopColor={siteStyle.metalMid} />
+                        <stop offset="100%" stopColor={siteStyle.metalDeep} />
+                    </linearGradient>
+                    <linearGradient id={`cgd-spec-${uid}`} x1="0" y1="0" x2="1" y2="1">
+                        <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+                        <stop offset="55%" stopColor="#ffffff" stopOpacity="0.20" />
+                        <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+                    </linearGradient>
+                    <clipPath id={`cgd-clip-${uid}`}>
+                        <circle cx="64" cy="54" r={r} />
+                    </clipPath>
+                </defs>
+
+                {/* Ruby-Site Ambient Halo */}
+                <circle cx="64" cy="54" r="54" fill={`url(#cgd-halo-${uid})`} />
+
+                {/* Le Home Site Frame: Nautical Armillary Meridian Ring behind sphere */}
+                {siteKey === 'le_home' && (
+                    <g>
+                        <circle cx="64" cy="54" r="39" fill="none" stroke={`url(#cgd-metal-${uid})`} strokeWidth="3.1" />
+                        <circle cx="64" cy="54" r="36.2" fill="none" stroke="#fef9c3" strokeOpacity="0.4" strokeWidth="0.7" strokeDasharray="3 3" />
+                        <rect x="22" y="52.5" width="5" height="3" rx="1" fill="#fef08a" />
+                        <rect x="101" y="52.5" width="5" height="3" rx="1" fill="#fef08a" />
+                    </g>
+                )}
+
+                {/* Main 3D Bohemian Ruby Crystal Sphere */}
+                <circle
+                    cx="64"
+                    cy="54"
+                    r={r}
+                    fill={`url(#cgd-glass-${uid})`}
+                    stroke="#fecdd3"
+                    strokeOpacity="0.86"
+                    strokeWidth="1.35"
+                />
+
+                {/* Internal Crystal Facets, Meridians & 5 Biathlon Targets */}
+                <g clipPath={`url(#cgd-clip-${uid})`}>
+                    <polygon points="64,22 82,37 64,52 46,37" fill="#ffffff" fillOpacity="0.25" />
+                    <polygon points="46,37 64,52 36,60 28,44" fill="#ffffff" fillOpacity="0.14" />
+                    <polygon points="82,37 100,44 92,60 64,52" fill="#4c0519" fillOpacity="0.18" />
+
+                    <ellipse cx="64" cy="54" rx="14" ry={r} stroke="rgba(255,255,255,0.42)" strokeWidth="0.85" fill="none" />
+                    <ellipse cx="64" cy="54" rx="25" ry={r} stroke="rgba(255,255,255,0.20)" strokeWidth="0.7" fill="none" />
+                    <ellipse cx="64" cy="54" rx={r} ry="10.5" stroke="rgba(255,255,255,0.34)" strokeWidth="0.85" fill="none" />
+
+                    {[-14, -7, 0, 7, 14].map((dx, i) => (
+                        <g key={i}>
+                            <circle cx={64 + dx} cy="54" r="2.1" fill="#ffffff" fillOpacity="0.95" />
+                            <circle cx={64 + dx} cy="54" r="3" stroke="#fda4af" strokeOpacity="0.6" strokeWidth="0.5" fill="none" />
+                        </g>
+                    ))}
+
+                    <ellipse cx="48" cy="36" rx="12.5" ry="6.5" transform="rotate(-34 48 36)" fill={`url(#cgd-spec-${uid})`} />
+                    <path d="M44 79 Q64 87 84 78" stroke={siteStyle.accent} strokeOpacity="0.86" strokeWidth="2.2" strokeLinecap="round" fill="none" />
+                </g>
+
+                {/* Crisp Specular Glint */}
+                <path d="M85 26 L86.6 29.8 L90.4 31.4 L86.6 33 L85 36.8 L83.4 33 L79.6 31.4 L83.4 29.8 Z" fill="#ffffff" opacity="0.92" />
+
+                {/* Méribel Site Frame: Anchored Mini Glacier Peaks rooted directly to wide plinth */}
+                {siteKey === 'meribel' && (
+                    <g>
+                        <polygon points="27,118 36,68 48,118" fill={`url(#cgd-metal-${uid})`} stroke="#e0f2fe" strokeWidth="0.7" strokeLinejoin="round" />
+                        <polygon points="36,68 50,90 48,118" fill="#075985" />
+                        <polygon points="36,68 32,79 37,77 41,80" fill="#ffffff" opacity="0.92" />
+
+                        <polygon points="80,118 92,68 78,90" fill={`url(#cgd-metal-${uid})`} stroke="#e0f2fe" strokeWidth="0.7" strokeLinejoin="round" />
+                        <polygon points="92,68 101,118 80,118" fill="#075985" />
+                        <polygon points="92,68 87,79 92,77 96,80" fill="#ffffff" opacity="0.92" />
+                    </g>
+                )}
+
+                {/* Feucherolles Site Frame: Tight 24k Gold Laurel Cradle hugging sphere */}
+                {siteKey === 'feucherolles' && (
+                    <g>
+                        <path
+                            d="M51 104 C28 94, 22 68, 29 44 C31 59, 36 80, 56 97 Z"
+                            fill={`url(#cgd-metal-${uid})`}
+                            stroke="#fef9c3"
+                            strokeOpacity="0.55"
+                            strokeWidth="0.6"
+                        />
+                        <path
+                            d="M77 104 C100 94, 106 68, 99 44 C97 59, 92 80, 72 97 Z"
+                            fill={`url(#cgd-metal-${uid})`}
+                            stroke="#fef9c3"
+                            strokeOpacity="0.55"
+                            strokeWidth="0.6"
+                        />
+                    </g>
+                )}
+
+                {/* Pedestal Neck + Hero Ruby-Enamel Specialty Medallion */}
+                <path d="M48 92 Q64 98 80 92 L76 112 L52 112 Z" fill={`url(#cgd-metal-${uid})`} />
+                <circle cx="64" cy="98" r="12.5" fill={`url(#cgd-ruby-${uid})`} stroke="#fef08a" strokeWidth="1.6" />
+                <circle cx="64" cy="98" r="9.6" fill="#4c0519" fillOpacity="0.55" />
+
+                {/* Specialty Emblem Inside Medallion */}
+                {discKey === 'sprint' && (
+                    <path
+                        d="M66 91 L59.5 98.5 L63.8 98.5 L62 105 L69 97 L64.6 97 Z"
+                        fill="#fef08a"
+                        stroke="#ffffff"
+                        strokeWidth="0.5"
+                        strokeLinejoin="round"
+                    />
+                )}
+                {discKey === 'pursuit' && (
+                    <g stroke="#fef08a" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none">
+                        <path d="M58.5 93.5 L63 98 L58.5 102.5" />
+                        <path d="M64.5 93.5 L69 98 L64.5 102.5" />
+                    </g>
+                )}
+                {discKey === 'individual' && (
+                    <g>
+                        <circle cx="64" cy="98" r="5.5" fill="none" stroke="#fef08a" strokeWidth="1.4" />
+                        <circle cx="64" cy="98" r="2.2" fill="#ffffff" />
+                        <line x1="64" y1="90.5" x2="64" y2="94" stroke="#fef08a" strokeWidth="1.1" />
+                        <line x1="64" y1="102" x2="64" y2="105.5" stroke="#fef08a" strokeWidth="1.1" />
+                        <line x1="56.5" y1="98" x2="60" y2="98" stroke="#fef08a" strokeWidth="1.1" />
+                        <line x1="68" y1="98" x2="71.5" y2="98" stroke="#fef08a" strokeWidth="1.1" />
+                    </g>
+                )}
+                {discKey === 'relay' && (
+                    <g fill="none" strokeWidth="1.7">
+                        <circle cx="61.2" cy="98" r="4" stroke="#fef08a" />
+                        <circle cx="66.8" cy="98" r="4" stroke="#ffffff" strokeOpacity="0.92" />
+                    </g>
+                )}
+
+                {/* Grounded 3D Beveled Plinth (Wide for Méribel Peaks, Classic for Others) */}
+                {isWidePlinth ? (
+                    <>
+                        <polygon points="24,115 104,115 107,121 21,121" fill={siteStyle.plinthTop} />
+                        <polygon points="21,121 107,121 110,146 18,146" fill={siteStyle.plinthFront} stroke="#f43f5e" strokeOpacity="0.4" strokeWidth="0.9" />
+                        <line x1="21" y1="121" x2="107" y2="121" stroke="#fb7185" strokeWidth="1.6" />
+                        <rect x="15" y="145" width="98" height="7.5" rx="3" fill={siteStyle.plinthSide} stroke={siteStyle.accent} strokeOpacity="0.55" strokeWidth="1" />
+                    </>
+                ) : (
+                    <>
+                        <polygon points="38,113 90,113 98,120 30,120" fill={siteStyle.plinthTop} />
+                        <polygon points="30,120 98,120 103,146 25,146" fill={siteStyle.plinthFront} stroke="#f43f5e" strokeOpacity="0.4" strokeWidth="0.9" />
+                        <line x1="30" y1="120" x2="98" y2="120" stroke="#fb7185" strokeWidth="1.6" />
+                        <rect x="20" y="145" width="88" height="7.5" rx="3" fill={siteStyle.plinthSide} stroke={siteStyle.accent} strokeOpacity="0.55" strokeWidth="1" />
+                    </>
+                )}
+
+                {/* Site-Colored Engraved Season Year Nameplate */}
+                <rect x="42" y="126.5" width="44" height="14" rx="2.5" fill={siteStyle.plaqueBg} stroke={siteStyle.plaqueBorder} strokeWidth="1" />
+                <text
+                    x="64"
+                    y="136.7"
+                    textAnchor="middle"
+                    fill={siteStyle.plaqueText}
+                    fontSize="9.5"
+                    fontWeight="900"
+                    fontFamily="ui-monospace, SFMono-Regular, monospace"
+                >
+                    {year ?? 'CUP'}
                 </text>
             </svg>
         );

@@ -565,7 +565,7 @@ export const UnifiedTrophyShowcaseCabinet = ({
                 maxWidth={128}
                 onClick={() => onInspectGlobe(g)}
             >
-                <CrystalGlobeSvg variant={variant} year={g.year} location={g.location} size={size} />
+                <CrystalGlobeSvg variant={variant} year={g.year} location={g.location} discipline={g.discipline} size={size} />
             </FlushTrophySlot>
         );
     };
